@@ -1,0 +1,113 @@
+/* Design tokens from ekmas/neobrutalism-components (src/styling/globals.css). */
+:root {
+  --border-radius: 5px;
+  --box-shadow-x: 4px;
+  --box-shadow-y: 4px;
+
+  --heading-font-weight: 700;
+  --base-font-weight: 500;
+  --base-font-family: 'DM Sans Variable', sans-serif;
+
+  --background: hsl(214, 95%, 93%);
+  --secondary-background: oklch(100% 0 0);
+  --foreground: oklch(0% 0 0);
+  --main-foreground: oklch(0% 0 0);
+
+  --main: hsl(217, 100%, 66%);
+  --border: oklch(0% 0 0);
+  --ring: oklch(0% 0 0);
+  --overlay: oklch(0% 0 0 / 0.8);
+
+  --shadow: var(--box-shadow-x) var(--box-shadow-y) 0px 0px var(--border);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--base-font-family);
+  font-weight: var(--base-font-weight);
+  color: var(--foreground);
+}
+
+/* Canvas: maps the tokens onto React Flow's theme variables. */
+.react-flow {
+  color-scheme: light;
+
+  --xy-background-color: var(--background);
+  --xy-background-pattern-color: #80808033;
+
+  --xy-node-color: var(--foreground);
+  --xy-node-background-color: var(--secondary-background);
+  --xy-node-border: 2px solid var(--border);
+  --xy-node-border-radius: var(--border-radius);
+  --xy-node-boxshadow-hover: var(--shadow);
+  --xy-node-boxshadow-selected: var(--shadow);
+
+  --xy-handle-background-color: var(--main);
+  --xy-handle-border-color: var(--border);
+
+  --xy-edge-stroke: var(--border);
+  --xy-edge-stroke-width: 2;
+  --xy-edge-stroke-selected: var(--main);
+  --xy-connectionline-stroke: var(--border);
+  --xy-connectionline-stroke-width: 2;
+
+  --xy-selection-background-color: color-mix(
+    in oklch,
+    var(--main) 20%,
+    transparent
+  );
+  --xy-selection-border: 2px dashed var(--border);
+
+  --xy-controls-box-shadow: var(--shadow);
+  --xy-controls-button-background-color: var(--secondary-background);
+  --xy-controls-button-background-color-hover: var(--main);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: var(--main-foreground);
+  --xy-controls-button-border-color: var(--border);
+
+  --xy-attribution-background-color: var(--secondary-background);
+}
+
+.react-flow__node-default {
+  box-shadow: var(--shadow);
+  font-size: 14px;
+}
+
+.react-flow__node-default.selected {
+  background-color: var(--main);
+  color: var(--main-foreground);
+}
+
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border-width: 2px;
+  border-radius: 2px;
+}
+
+.react-flow__controls {
+  border: 2px solid var(--border);
+  border-radius: var(--border-radius);
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  width: 32px;
+  height: 32px;
+  border-bottom-width: 2px;
+}
+
+.react-flow__controls-button:last-child {
+  border-bottom: none;
+}
