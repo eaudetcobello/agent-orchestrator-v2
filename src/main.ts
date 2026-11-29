@@ -1,6 +1,11 @@
 import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
+import { ipcMain } from 'electron/main';
+import { listTasks, watchTasks } from './main/backlog';
+
+const PROJECT_PATH = app.getAppPath();
+const BACKLOG_FOLDER = 'backlog/';
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
 if (started) {
@@ -25,12 +30,22 @@ const createWindow = () => {
       path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
     );
   }
+
+  mainWindow.webContents.openDevTools();
 };
 
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  ipcMain.handle('ping', () => 'pong');
+  ipcMain.handle('tasks:list', () => listTasks(PROJECT_PATH));
+  watchTasks(PROJECT_PATH, BACKLOG_FOLDER, (tasks) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send('tasks:changed', tasks);
+    }
+  });
+
   createWindow();
 
   // On OS X it's common to re-create a window in the app when the

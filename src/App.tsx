@@ -1,48 +1,44 @@
 import {
   type Node,
   type Edge,
-  type Connection,
-  useEdgesState,
-  addEdge,
   Background,
   BackgroundVariant,
   Controls,
   ReactFlow,
-  useNodesState,
 } from '@xyflow/react';
-
-const initialNodes: Node[] = [
-  {
-    id: '1',
-    position: { x: 100, y: 100 },
-    data: { label: 'Planner Agent ' },
-  },
-  {
-    id: '2',
-    position: { x: 400, y: 100 },
-    data: { label: 'Coding Agent ' },
-  },
-];
-
-const initialEdges: Edge[] = [{ id: 'e1-2', source: '1', target: '2' }];
+import { useEffect, useState } from 'react';
+import { Task } from './shared/types';
 
 export default function App() {
-  const [nodes, , onNodesChange] = useNodesState(initialNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+  const [tasks, setTasks] = useState<Task[]>([]);
 
-  function onConnect(connection: Connection) {
-    setEdges((current) => addEdge(connection, current));
-  }
+  useEffect(() => {
+    setInterval(() => {
+      window.electronAPI.ping().then(console.log);
+    }, 1000);
+  }, []);
+
+  useEffect(() => {
+    window.electronAPI.listTasks().then(setTasks);
+    return window.electronAPI.onTasksChanged(setTasks);
+  }, []);
+
+  const nodes: Node[] = tasks.map((task, index) => ({
+    id: task.id,
+    position: { x: 0, y: index * 100 },
+    data: { label: task.title },
+  }));
+
+  const edges: Edge[] = tasks.flatMap((task) =>
+    task.dependencies.map((dependencyId) => ({
+      id: `${dependencyId}`,
+      source: dependencyId,
+      target: task.id,
+    })),
+  );
 
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      onNodesChange={onNodesChange}
-      onEdgesChange={onEdgesChange}
-      onConnect={onConnect}
-      fitView
-    >
+    <ReactFlow nodes={nodes} edges={edges} fitView>
       <Background variant={BackgroundVariant.Lines} gap={70} />
       <Controls></Controls>
     </ReactFlow>

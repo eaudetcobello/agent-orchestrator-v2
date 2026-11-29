@@ -1,3 +1,6 @@
+backlog/
+.backlog
+
 # Logs
 logs
 *.log
