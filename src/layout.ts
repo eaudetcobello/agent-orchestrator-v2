@@ -1,9 +1,10 @@
 import dagre from '@dagrejs/dagre';
-import { type Edge, type Node, Position } from '@xyflow/react';
+import { type Edge, type Node } from '@xyflow/react';
 import type { Task } from './shared/types';
+import { TaskNodeType } from './components/TaskNode';
 
-const NODE_WIDTH = 150; // React Flow's default node width
-const NODE_HEIGHT = 40;
+const NODE_WIDTH = 260;
+const NODE_HEIGHT = 120;
 
 // Lays tasks out left to right with dagre, each task to the right of its dependencies.
 export function layoutTasks(tasks: Task[]): { nodes: Node[]; edges: Edge[] } {
@@ -29,15 +30,13 @@ export function layoutTasks(tasks: Task[]): { nodes: Node[]; edges: Edge[] } {
   }
   dagre.layout(graph);
 
-  const nodes: Node[] = tasks.map((task) => {
+  const nodes: TaskNodeType[] = tasks.map((task) => {
     const { x, y } = graph.node(task.id);
     return {
       id: task.id,
-      data: { label: task.title },
-      // dagre gives the node's center; React Flow wants its top-left corner.
+      type: 'task',
+      data: { task },
       position: { x: x - NODE_WIDTH / 2, y: y - NODE_HEIGHT / 2 },
-      sourcePosition: Position.Right,
-      targetPosition: Position.Left,
     };
   });
 

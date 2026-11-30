@@ -9,6 +9,9 @@ import {
 import { useEffect, useState } from 'react';
 import { Task } from './shared/types';
 import { layoutTasks } from './layout';
+import { TaskNode } from './components/TaskNode';
+
+const nodeTypes = { task: TaskNode };
 
 export default function App() {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -26,7 +29,14 @@ export default function App() {
   }, []);
 
   return (
-    <ReactFlow nodes={nodes} edges={edges} fitView>
+    <ReactFlow
+      nodes={nodes}
+      edges={edges}
+      fitView
+      onNodeClick={(_event, node) => console.log(node)}
+      onEdgeClick={(_event, edge) => console.log(edge)}
+      nodeTypes={nodeTypes}
+    >
       <Background variant={BackgroundVariant.Lines} gap={70} />
       <Controls></Controls>
     </ReactFlow>
