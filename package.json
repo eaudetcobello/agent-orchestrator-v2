@@ -5,7 +5,7 @@
   "private": true,
   "description": "My Electron application description",
   "keywords": [],
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "author": {
     "name": "Etienne A",
     "email": "155978570+eaudetcobello@users.noreply.github.com"
