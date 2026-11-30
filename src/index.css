@@ -134,9 +134,13 @@ body {
     font-weight: var(--heading-font-weight);
 }
 
-/* Drops the native macOS select look and draws a black chevron instead. */
+/* base-select replaces the native macOS select and its pop-up list with stylable HTML. */
+.task-node__status,
+.task-node__status::picker(select) {
+    appearance: base-select;
+}
+
 .task-node__status {
-    appearance: none;
     padding: 3px 24px 3px 8px;
     font: inherit;
     color: var(--foreground);
@@ -152,6 +156,44 @@ body {
 .task-node__status:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+}
+
+/* The chevron is the background image above. */
+.task-node__status::picker-icon {
+    display: none;
+}
+
+.task-node__status::picker(select) {
+    margin-top: 4px;
+    padding: 0;
+    border: 2px solid var(--border);
+    border-radius: var(--border-radius);
+    background: var(--secondary-background);
+    box-shadow: var(--shadow);
+}
+
+.task-node__status option {
+    padding: 6px 10px;
+    cursor: pointer;
+}
+
+.task-node__status option:not(:last-child) {
+    border-bottom: 2px solid var(--border);
+}
+
+.task-node__status option:checked {
+    background: var(--background);
+}
+
+.task-node__status option:hover,
+.task-node__status option:focus-visible {
+    background: var(--main);
+    color: var(--main-foreground);
+    outline: none;
+}
+
+.task-node__status option::checkmark {
+    display: none;
 }
 
 .task-node__title {
