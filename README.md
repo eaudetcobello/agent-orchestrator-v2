@@ -34,6 +34,46 @@ The renderer process renders React components. It does not access the filesystem
 
 Preload exposes a narrow API that allows the frontend to request operations from the main process.
 
+## Getting started
+
+Requires [Node.js](https://nodejs.org/) and Git.
+
+1. Install the [Backlog.md](https://github.com/MrLesk/Backlog.md) CLI so the `backlog` command is on your `PATH`:
+
+   ```bash
+   npm i -g backlog.md
+   # or: brew install backlog-md
+   ```
+
+2. Clone the project and install its dependencies:
+
+   ```bash
+   git clone https://github.com/eaudetcobello/orchestrator.git
+   cd orchestrator
+   npm install
+   ```
+
+3. Create a backlog in the project root. The `backlog/` folder is gitignored. Keep the default `backlog/` folder name, since the app reads tasks from there. `--agent-instructions none` keeps the committed `AGENTS.md` unchanged.
+
+   ```bash
+   backlog init orchestrator --defaults --agent-instructions none
+   ```
+
+4. Add a few tasks so the canvas has something to show:
+
+   ```bash
+   backlog task create "First task"
+   backlog task create "Second task" --dep TASK-1
+   ```
+
+5. Start the app:
+
+   ```bash
+   npm start
+   ```
+
+The app shows the tasks of the backlog in its own project folder and refreshes every 2s.
+
 ## Done
 
 - [x] Display independent tasks from Backlog.md state.
