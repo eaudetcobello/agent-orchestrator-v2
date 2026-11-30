@@ -228,7 +228,7 @@ body {
   box-shadow: none;
 }
 
-.task-node--done {
+.task-node--muted {
   opacity: 0.5;
   box-shadow: none;
 }

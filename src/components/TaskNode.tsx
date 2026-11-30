@@ -8,13 +8,11 @@ const ACTIONS = ['Research', 'Review', 'Start'] as const;
 // Canvas card for one Backlog.md task: id, status, title and the agent buttons.
 export function TaskNode({ data }: NodeProps<TaskNodeType>) {
   const { task } = data;
+  // Done tasks and tasks with an unfinished dependency are muted.
+  const muted = task.status === 'Done' || !task.isReady;
 
   return (
-    <div
-      className={
-        task.status === 'Done' ? 'task-node task-node--done' : 'task-node'
-      }
-    >
+    <div className={muted ? 'task-node task-node--muted' : 'task-node'}>
       <Handle type="target" position={Position.Left} />
       <div className="task-node__header">
         <span>{task.id}</span>
