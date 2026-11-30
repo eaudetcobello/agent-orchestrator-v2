@@ -18,6 +18,8 @@ const api: Api = {
     ipcRenderer.on('tasks:changed', listener);
     return () => ipcRenderer.removeListener('tasks:changed', listener);
   },
+  setTaskStatus: (taskId, status) =>
+    ipcRenderer.invoke('tasks:setStatus', taskId, status),
 };
 
 contextBridge.exposeInMainWorld('electronAPI', api);

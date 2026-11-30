@@ -7,8 +7,15 @@ export type Task = {
   isReady: boolean;
 };
 
+export enum TaskStatus {
+  TODO = 'To Do',
+  IN_PROGRESS = 'In Progress',
+  DONE = 'Done',
+}
+
 export type Api = {
   listTasks: () => Promise<Task[]>;
   onTasksChanged: (callback: (tasks: Task[]) => void) => () => void;
+  setTaskStatus: (taskId: string, status: TaskStatus) => Promise<void>;
   ping: () => Promise<string>;
 };

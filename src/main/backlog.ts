@@ -2,15 +2,32 @@ import { execFile } from 'node:child_process';
 import { watch } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { Task } from '../shared/types';
+import type { Task, TaskStatus } from '../shared/types';
 
 const run = promisify(execFile);
 
-export async function listTasks(projectPath: string): Promise<Task[]> {
-  const { stdout } = await run('backlog', ['task', 'list', '--json'], {
+async function runBacklogProjectCmd(projectPath: string, ...args: string[]) {
+  return run('backlog', args, {
     cwd: projectPath,
   });
+}
+
+export async function listTasks(projectPath: string): Promise<Task[]> {
+  const { stdout } = await runBacklogProjectCmd(
+    projectPath,
+    'task',
+    'list',
+    '--json',
+  );
   return JSON.parse(stdout).tasks;
+}
+
+export async function setTaskStatus(
+  projectPath: string,
+  taskId: string,
+  status: TaskStatus,
+): Promise<void> {
+  await runBacklogProjectCmd(projectPath, 'task', 'edit', taskId, '-s', status);
 }
 
 export function watchTasks(

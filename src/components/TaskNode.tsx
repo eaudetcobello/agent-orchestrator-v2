@@ -1,5 +1,5 @@
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
-import type { Task } from '../shared/types';
+import { TaskStatus, type Task } from '../shared/types';
 
 export type TaskNodeType = Node<{ task: Task }, 'task'>;
 
@@ -18,7 +18,23 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
       <Handle type="target" position={Position.Left} />
       <div className="task-node__header">
         <span>{task.id}</span>
-        <span className="task-node__status">{task.status}</span>
+        <select
+          className="task-node__status nodrag"
+          value={task.status}
+          onClick={(event) => event.stopPropagation()}
+          onChange={(event) =>
+            window.electronAPI.setTaskStatus(
+              task.id,
+              event.target.value as TaskStatus,
+            )
+          }
+        >
+          {Object.values(TaskStatus).map((status) => (
+            <option key={status} value={status}>
+              {status}
+            </option>
+          ))}
+        </select>
       </div>
       <div className="task-node__title">{task.title}</div>
       <div className="task-node__actions">

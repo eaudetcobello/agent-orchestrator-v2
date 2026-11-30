@@ -2,7 +2,8 @@ import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { ipcMain } from 'electron/main';
-import { listTasks, watchTasks } from './main/backlog';
+import { listTasks, setTaskStatus, watchTasks } from './main/backlog';
+import { TaskStatus } from './shared/types';
 
 const PROJECT_PATH = app.getAppPath();
 const BACKLOG_FOLDER = 'backlog/';
@@ -40,6 +41,11 @@ const createWindow = () => {
 app.whenReady().then(() => {
   ipcMain.handle('ping', () => 'pong');
   ipcMain.handle('tasks:list', () => listTasks(PROJECT_PATH));
+  ipcMain.handle(
+    'tasks:setStatus',
+    (_event, taskId: string, status: TaskStatus) =>
+      setTaskStatus(PROJECT_PATH, taskId, status),
+  );
   watchTasks(PROJECT_PATH, BACKLOG_FOLDER, (tasks) => {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send('tasks:changed', tasks);
