@@ -1,234 +1,234 @@
 /* Design tokens from ekmas/neobrutalism-components (src/styling/globals.css). */
 :root {
-    --border-radius: 5px;
-    --box-shadow-x: 4px;
-    --box-shadow-y: 4px;
+  --border-radius: 5px;
+  --box-shadow-x: 4px;
+  --box-shadow-y: 4px;
 
-    --heading-font-weight: 700;
-    --base-font-weight: 500;
-    --base-font-family: "DM Sans Variable", sans-serif;
+  --heading-font-weight: 700;
+  --base-font-weight: 500;
+  --base-font-family: 'DM Sans Variable', sans-serif;
 
-    --background: hsl(214, 95%, 93%);
-    --secondary-background: oklch(100% 0 0);
-    --foreground: oklch(0% 0 0);
-    --main-foreground: oklch(0% 0 0);
+  --background: hsl(214, 95%, 93%);
+  --secondary-background: oklch(100% 0 0);
+  --foreground: oklch(0% 0 0);
+  --main-foreground: oklch(0% 0 0);
 
-    --main: hsl(217, 100%, 66%);
-    --border: oklch(0% 0 0);
-    --ring: oklch(0% 0 0);
-    --overlay: oklch(0% 0 0 / 0.8);
+  --main: hsl(217, 100%, 66%);
+  --border: oklch(0% 0 0);
+  --ring: oklch(0% 0 0);
+  --overlay: oklch(0% 0 0 / 0.8);
 
-    --shadow: var(--box-shadow-x) var(--box-shadow-y) 0px 0px var(--border);
+  --shadow: var(--box-shadow-x) var(--box-shadow-y) 0px 0px var(--border);
 }
 
 * {
-    box-sizing: border-box;
+  box-sizing: border-box;
 }
 
 html,
 body,
 #root {
-    width: 100%;
-    height: 100%;
-    margin: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
 }
 
 body {
-    font-family: var(--base-font-family);
-    font-weight: var(--base-font-weight);
-    color: var(--foreground);
+  font-family: var(--base-font-family);
+  font-weight: var(--base-font-weight);
+  color: var(--foreground);
 }
 
 /* Canvas: maps the tokens onto React Flow's theme variables. */
 .react-flow {
-    color-scheme: light;
+  color-scheme: light;
 
-    --xy-background-color: var(--background);
-    --xy-background-pattern-color: #80808033;
+  --xy-background-color: var(--background);
+  --xy-background-pattern-color: #80808033;
 
-    --xy-node-color: var(--foreground);
-    --xy-node-background-color: var(--secondary-background);
-    --xy-node-border: 2px solid var(--border);
-    --xy-node-border-radius: var(--border-radius);
-    --xy-node-boxshadow-hover: var(--shadow);
-    --xy-node-boxshadow-selected: var(--shadow);
+  --xy-node-color: var(--foreground);
+  --xy-node-background-color: var(--secondary-background);
+  --xy-node-border: 2px solid var(--border);
+  --xy-node-border-radius: var(--border-radius);
+  --xy-node-boxshadow-hover: var(--shadow);
+  --xy-node-boxshadow-selected: var(--shadow);
 
-    --xy-handle-background-color: var(--main);
-    --xy-handle-border-color: var(--border);
+  --xy-handle-background-color: var(--main);
+  --xy-handle-border-color: var(--border);
 
-    --xy-edge-stroke: var(--border);
-    --xy-edge-stroke-width: 2;
-    --xy-edge-stroke-selected: var(--main);
-    --xy-connectionline-stroke: var(--border);
-    --xy-connectionline-stroke-width: 2;
+  --xy-edge-stroke: var(--border);
+  --xy-edge-stroke-width: 2;
+  --xy-edge-stroke-selected: var(--main);
+  --xy-connectionline-stroke: var(--border);
+  --xy-connectionline-stroke-width: 2;
 
-    --xy-selection-background-color: color-mix(
-        in oklch,
-        var(--main) 20%,
-        transparent
-    );
-    --xy-selection-border: 2px dashed var(--border);
+  --xy-selection-background-color: color-mix(
+    in oklch,
+    var(--main) 20%,
+    transparent
+  );
+  --xy-selection-border: 2px dashed var(--border);
 
-    --xy-controls-box-shadow: var(--shadow);
-    --xy-controls-button-background-color: var(--secondary-background);
-    --xy-controls-button-background-color-hover: var(--main);
-    --xy-controls-button-color: var(--foreground);
-    --xy-controls-button-color-hover: var(--main-foreground);
-    --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: var(--shadow);
+  --xy-controls-button-background-color: var(--secondary-background);
+  --xy-controls-button-background-color-hover: var(--main);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: var(--main-foreground);
+  --xy-controls-button-border-color: var(--border);
 
-    --xy-attribution-background-color: var(--secondary-background);
+  --xy-attribution-background-color: var(--secondary-background);
 }
 
 .react-flow__node-default {
-    box-shadow: var(--shadow);
-    font-size: 14px;
+  box-shadow: var(--shadow);
+  font-size: 14px;
 }
 
 .react-flow__node-default.selected {
-    background-color: var(--main);
-    color: var(--main-foreground);
+  background-color: var(--main);
+  color: var(--main-foreground);
 }
 
 .react-flow__handle {
-    width: 10px;
-    height: 10px;
-    border-width: 2px;
-    border-radius: 2px;
+  width: 10px;
+  height: 10px;
+  border-width: 2px;
+  border-radius: 2px;
 }
 
 .react-flow__controls {
-    border: 2px solid var(--border);
-    border-radius: var(--border-radius);
-    overflow: hidden;
+  border: 2px solid var(--border);
+  border-radius: var(--border-radius);
+  overflow: hidden;
 }
 
 .react-flow__controls-button {
-    width: 32px;
-    height: 32px;
-    border-bottom-width: 2px;
+  width: 32px;
+  height: 32px;
+  border-bottom-width: 2px;
 }
 
 .react-flow__controls-button:last-child {
-    border-bottom: none;
+  border-bottom: none;
 }
 
 .task-node {
-    width: 260px;
-    height: 120px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px;
-    border: 2px solid var(--border);
-    border-radius: var(--border-radius);
-    background: var(--secondary-background);
-    box-shadow: var(--shadow);
-    font-size: 14px;
+  width: 260px;
+  height: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 2px solid var(--border);
+  border-radius: var(--border-radius);
+  background: var(--secondary-background);
+  box-shadow: var(--shadow);
+  font-size: 14px;
 }
 
 .task-node__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 12px;
-    font-weight: var(--heading-font-weight);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: var(--heading-font-weight);
 }
 
 /* base-select replaces the native macOS select and its pop-up list with stylable HTML. */
 .task-node__status,
 .task-node__status::picker(select) {
-    appearance: base-select;
+  appearance: base-select;
 }
 
 .task-node__status {
-    padding: 3px 24px 3px 8px;
-    font: inherit;
-    color: var(--foreground);
-    background: var(--secondary-background)
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E")
-        no-repeat right 8px center;
-    border: 2px solid var(--border);
-    border-radius: var(--border-radius);
-    box-shadow: 2px 2px 0 0 var(--border);
-    cursor: pointer;
+  padding: 3px 24px 3px 8px;
+  font: inherit;
+  color: var(--foreground);
+  background: var(--secondary-background)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E")
+    no-repeat right 8px center;
+  border: 2px solid var(--border);
+  border-radius: var(--border-radius);
+  box-shadow: 2px 2px 0 0 var(--border);
+  cursor: pointer;
 }
 
 .task-node__status:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* The chevron is the background image above. */
 .task-node__status::picker-icon {
-    display: none;
+  display: none;
 }
 
 .task-node__status::picker(select) {
-    margin-top: 4px;
-    padding: 0;
-    border: 2px solid var(--border);
-    border-radius: var(--border-radius);
-    background: var(--secondary-background);
-    box-shadow: var(--shadow);
+  margin-top: 4px;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: var(--border-radius);
+  background: var(--secondary-background);
+  box-shadow: var(--shadow);
 }
 
 .task-node__status option {
-    padding: 6px 10px;
-    cursor: pointer;
+  padding: 6px 10px;
+  cursor: pointer;
 }
 
 .task-node__status option:not(:last-child) {
-    border-bottom: 2px solid var(--border);
+  border-bottom: 2px solid var(--border);
 }
 
 .task-node__status option:checked {
-    background: var(--background);
+  background: var(--background);
 }
 
 .task-node__status option:hover,
 .task-node__status option:focus-visible {
-    background: var(--main);
-    color: var(--main-foreground);
-    outline: none;
+  background: var(--main);
+  color: var(--main-foreground);
+  outline: none;
 }
 
 .task-node__status option::checkmark {
-    display: none;
+  display: none;
 }
 
 .task-node__title {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .task-node__actions {
-    display: flex;
-    gap: 8px;
+  display: flex;
+  gap: 8px;
 }
 
 .task-node__actions button {
-    padding: 4px 10px;
-    font: inherit;
-    font-size: 12px;
-    color: var(--main-foreground);
-    background: var(--main);
-    border: 2px solid var(--border);
-    border-radius: var(--border-radius);
-    box-shadow: var(--shadow);
-    cursor: pointer;
-    transition:
-        transform 0.1s,
-        box-shadow 0.1s;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--main-foreground);
+  background: var(--main);
+  border: 2px solid var(--border);
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition:
+    transform 0.1s,
+    box-shadow 0.1s;
 }
 
 .task-node__actions button:hover {
-    transform: translate(var(--box-shadow-x), var(--box-shadow-y));
-    box-shadow: none;
+  transform: translate(var(--box-shadow-x), var(--box-shadow-y));
+  box-shadow: none;
 }
 
 .task-node--done {
-    opacity: 0.5;
-    box-shadow: none;
+  opacity: 0.5;
+  box-shadow: none;
 }

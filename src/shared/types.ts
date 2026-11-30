@@ -17,5 +17,4 @@ export type Api = {
   listTasks: () => Promise<Task[]>;
   onTasksChanged: (callback: (tasks: Task[]) => void) => () => void;
   setTaskStatus: (taskId: string, status: TaskStatus) => Promise<void>;
-  ping: () => Promise<string>;
 };

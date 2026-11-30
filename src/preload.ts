@@ -10,7 +10,6 @@ import {
 import { Api, Task } from './shared/types';
 
 const api: Api = {
-  ping: () => ipcRenderer.invoke('ping'),
   listTasks: () => ipcRenderer.invoke('tasks:list'),
   onTasksChanged: (callback) => {
     const listener = (_event: IpcRendererEvent, tasks: Task[]) =>

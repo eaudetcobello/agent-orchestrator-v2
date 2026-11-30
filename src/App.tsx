@@ -1,6 +1,4 @@
 import {
-  type Node,
-  type Edge,
   Background,
   BackgroundVariant,
   Controls,
@@ -16,12 +14,6 @@ const nodeTypes = { task: TaskNode };
 export default function App() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const { nodes, edges } = layoutTasks(tasks);
-
-  useEffect(() => {
-    setInterval(() => {
-      window.electronAPI.ping().then(console.log);
-    }, 1000);
-  }, []);
 
   useEffect(() => {
     window.electronAPI.listTasks().then(setTasks);
