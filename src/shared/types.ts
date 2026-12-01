@@ -14,6 +14,7 @@ export enum TaskStatus {
 }
 
 export type Api = {
+  archiveTask(id: string): Promise<void>;
   listTasks: () => Promise<Task[]>;
   onTasksChanged: (callback: (tasks: Task[]) => void) => () => void;
   setTaskStatus: (taskId: string, status: TaskStatus) => Promise<void>;

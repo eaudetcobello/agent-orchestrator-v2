@@ -2,7 +2,12 @@ import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { ipcMain } from 'electron/main';
-import { listTasks, setTaskStatus, watchTasks } from './main/backlog';
+import {
+  archiveTask,
+  listTasks,
+  setTaskStatus,
+  watchTasks,
+} from './main/backlog';
 import { TaskStatus } from './shared/types';
 
 const PROJECT_PATH = app.getAppPath();
@@ -39,10 +44,11 @@ const createWindow = () => {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
   ipcMain.handle('tasks:list', () => listTasks(PROJECT_PATH));
-  ipcMain.handle(
-    'tasks:setStatus',
-    (_event, taskId: string, status: TaskStatus) =>
-      setTaskStatus(PROJECT_PATH, taskId, status),
+  ipcMain.handle('tasks:setStatus', (_, taskId, status) =>
+    setTaskStatus(PROJECT_PATH, taskId, status),
+  );
+  ipcMain.handle('tasks:archive', (_, taskId) =>
+    archiveTask(PROJECT_PATH, taskId),
   );
   watchTasks(PROJECT_PATH, BACKLOG_FOLDER, (tasks) => {
     for (const window of BrowserWindow.getAllWindows()) {

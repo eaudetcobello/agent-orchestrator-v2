@@ -22,6 +22,13 @@ export async function listTasks(projectPath: string): Promise<Task[]> {
   return JSON.parse(stdout).tasks;
 }
 
+export async function archiveTask(
+  projectPath: string,
+  taskId: string,
+): Promise<void> {
+  await runBacklogProjectCmd(projectPath, 'task', 'archive', taskId);
+}
+
 export async function setTaskStatus(
   projectPath: string,
   taskId: string,

@@ -19,6 +19,7 @@ const api: Api = {
   },
   setTaskStatus: (taskId, status) =>
     ipcRenderer.invoke('tasks:setStatus', taskId, status),
+  archiveTask: (taskId: string) => ipcRenderer.invoke('tasks:archive', taskId),
 };
 
 contextBridge.exposeInMainWorld('electronAPI', api);
