@@ -1,5 +1,15 @@
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
 import { TaskStatus, type Task } from '../shared/types';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 
 export type TaskNodeType = Node<{ task: Task }, 'task'>;
 
@@ -12,45 +22,58 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
   const muted = task.status === 'Done' || !task.isReady;
 
   return (
-    <div className={muted ? 'task-node task-node--muted' : 'task-node'}>
+    <>
       <Handle type="target" position={Position.Left} />
-      <div className="task-node__header">
-        <span>{task.id}</span>
-        <select
-          className="task-node__status nodrag"
-          value={task.status}
-          onClick={(event) => event.stopPropagation()}
-          onChange={(event) =>
-            window.electronAPI.setTaskStatus(
-              task.id,
-              event.target.value as TaskStatus,
-            )
-          }
-        >
-          {Object.values(TaskStatus).map((status) => (
-            <option key={status} value={status}>
-              {status}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="task-node__title">{task.title}</div>
-      <div className="task-node__actions">
-        {ACTIONS.map((action) => (
-          <button
-            key={action}
-            type="button"
-            className="nodrag"
-            onClick={(event) => {
-              event.stopPropagation();
-              console.log(action, task.id);
-            }}
-          >
-            {action}
-          </button>
-        ))}
-      </div>
+      <Card
+        size="sm"
+        className={cn('h-[120px] w-[260px] gap-2', muted && 'opacity-50')}
+      >
+        <CardContent className="flex h-full flex-col gap-2">
+          <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
+            <span>{task.id}</span>
+            <Select
+              value={task.status}
+              onValueChange={(status) =>
+                window.electronAPI.setTaskStatus(task.id, status as TaskStatus)
+              }
+            >
+              <SelectTrigger
+                size="sm"
+                className="nodrag text-xs"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              {/* The portal still bubbles React events up to the node. */}
+              <SelectContent onClick={(event) => event.stopPropagation()}>
+                {Object.values(TaskStatus).map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {status}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex-1 truncate font-medium">{task.title}</div>
+          <div className="flex gap-2">
+            {ACTIONS.map((action) => (
+              <Button
+                key={action}
+                size="xs"
+                variant={action === 'Start' ? 'default' : 'outline'}
+                className="nodrag"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  console.log(action, task.id);
+                }}
+              >
+                {action}
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
       <Handle type="source" position={Position.Right} />
-    </div>
+    </>
   );
 }

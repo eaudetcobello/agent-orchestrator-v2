@@ -1,234 +1,108 @@
-/* Design tokens from ekmas/neobrutalism-components (src/styling/globals.css). */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn/ui theme tokens (neutral base color). */
+@theme inline {
+  --font-sans: 'DM Sans Variable', sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
 :root {
-  --border-radius: 5px;
-  --box-shadow-x: 4px;
-  --box-shadow-y: 4px;
-
-  --heading-font-weight: 700;
-  --base-font-weight: 500;
-  --base-font-family: 'DM Sans Variable', sans-serif;
-
-  --background: hsl(214, 95%, 93%);
-  --secondary-background: oklch(100% 0 0);
-  --foreground: oklch(0% 0 0);
-  --main-foreground: oklch(0% 0 0);
-
-  --main: hsl(217, 100%, 66%);
-  --border: oklch(0% 0 0);
-  --ring: oklch(0% 0 0);
-  --overlay: oklch(0% 0 0 / 0.8);
-
-  --shadow: var(--box-shadow-x) var(--box-shadow-y) 0px 0px var(--border);
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
 }
 
-* {
-  box-sizing: border-box;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html,
+  body,
+  #root {
+    @apply size-full;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground;
+  }
 }
 
-html,
-body,
-#root {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  font-family: var(--base-font-family);
-  font-weight: var(--base-font-weight);
-  color: var(--foreground);
-}
-
-/* Canvas: maps the tokens onto React Flow's theme variables. */
+/* Canvas: maps the shadcn tokens onto React Flow's theme variables. */
 .react-flow {
   color-scheme: light;
 
-  --xy-background-color: var(--background);
-  --xy-background-pattern-color: #80808033;
+  --xy-background-color: var(--muted);
+  --xy-background-pattern-color: var(--border);
 
-  --xy-node-color: var(--foreground);
-  --xy-node-background-color: var(--secondary-background);
-  --xy-node-border: 2px solid var(--border);
-  --xy-node-border-radius: var(--border-radius);
-  --xy-node-boxshadow-hover: var(--shadow);
-  --xy-node-boxshadow-selected: var(--shadow);
+  --xy-edge-stroke: var(--muted-foreground);
+  --xy-edge-stroke-selected: var(--primary);
+  --xy-connectionline-stroke: var(--muted-foreground);
 
-  --xy-handle-background-color: var(--main);
-  --xy-handle-border-color: var(--border);
-
-  --xy-edge-stroke: var(--border);
-  --xy-edge-stroke-width: 2;
-  --xy-edge-stroke-selected: var(--main);
-  --xy-connectionline-stroke: var(--border);
-  --xy-connectionline-stroke-width: 2;
+  --xy-handle-background-color: var(--background);
+  --xy-handle-border-color: var(--muted-foreground);
 
   --xy-selection-background-color: color-mix(
     in oklch,
-    var(--main) 20%,
+    var(--ring) 15%,
     transparent
   );
-  --xy-selection-border: 2px dashed var(--border);
+  --xy-selection-border: 1px dashed var(--ring);
 
-  --xy-controls-box-shadow: var(--shadow);
-  --xy-controls-button-background-color: var(--secondary-background);
-  --xy-controls-button-background-color-hover: var(--main);
+  --xy-controls-button-background-color: var(--background);
+  --xy-controls-button-background-color-hover: var(--accent);
   --xy-controls-button-color: var(--foreground);
-  --xy-controls-button-color-hover: var(--main-foreground);
+  --xy-controls-button-color-hover: var(--accent-foreground);
   --xy-controls-button-border-color: var(--border);
 
-  --xy-attribution-background-color: var(--secondary-background);
-}
-
-.react-flow__node-default {
-  box-shadow: var(--shadow);
-  font-size: 14px;
-}
-
-.react-flow__node-default.selected {
-  background-color: var(--main);
-  color: var(--main-foreground);
-}
-
-.react-flow__handle {
-  width: 10px;
-  height: 10px;
-  border-width: 2px;
-  border-radius: 2px;
+  --xy-attribution-background-color: var(--background);
 }
 
 .react-flow__controls {
-  border: 2px solid var(--border);
-  border-radius: var(--border-radius);
   overflow: hidden;
-}
-
-.react-flow__controls-button {
-  width: 32px;
-  height: 32px;
-  border-bottom-width: 2px;
-}
-
-.react-flow__controls-button:last-child {
-  border-bottom: none;
-}
-
-.task-node {
-  width: 260px;
-  height: 120px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border: 2px solid var(--border);
-  border-radius: var(--border-radius);
-  background: var(--secondary-background);
-  box-shadow: var(--shadow);
-  font-size: 14px;
-}
-
-.task-node__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: var(--heading-font-weight);
-}
-
-/* base-select replaces the native macOS select and its pop-up list with stylable HTML. */
-.task-node__status,
-.task-node__status::picker(select) {
-  appearance: base-select;
-}
-
-.task-node__status {
-  padding: 3px 24px 3px 8px;
-  font: inherit;
-  color: var(--foreground);
-  background: var(--secondary-background)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E")
-    no-repeat right 8px center;
-  border: 2px solid var(--border);
-  border-radius: var(--border-radius);
-  box-shadow: 2px 2px 0 0 var(--border);
-  cursor: pointer;
-}
-
-.task-node__status:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-/* The chevron is the background image above. */
-.task-node__status::picker-icon {
-  display: none;
-}
-
-.task-node__status::picker(select) {
-  margin-top: 4px;
-  padding: 0;
-  border: 2px solid var(--border);
-  border-radius: var(--border-radius);
-  background: var(--secondary-background);
-  box-shadow: var(--shadow);
-}
-
-.task-node__status option {
-  padding: 6px 10px;
-  cursor: pointer;
-}
-
-.task-node__status option:not(:last-child) {
-  border-bottom: 2px solid var(--border);
-}
-
-.task-node__status option:checked {
-  background: var(--background);
-}
-
-.task-node__status option:hover,
-.task-node__status option:focus-visible {
-  background: var(--main);
-  color: var(--main-foreground);
-  outline: none;
-}
-
-.task-node__status option::checkmark {
-  display: none;
-}
-
-.task-node__title {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.task-node__actions {
-  display: flex;
-  gap: 8px;
-}
-
-.task-node__actions button {
-  padding: 4px 10px;
-  font: inherit;
-  font-size: 12px;
-  color: var(--main-foreground);
-  background: var(--main);
-  border: 2px solid var(--border);
-  border-radius: var(--border-radius);
-  box-shadow: var(--shadow);
-  cursor: pointer;
-  transition:
-    transform 0.1s,
-    box-shadow 0.1s;
-}
-
-.task-node__actions button:hover {
-  transform: translate(var(--box-shadow-x), var(--box-shadow-y));
-  box-shadow: none;
-}
-
-.task-node--muted {
-  opacity: 0.5;
-  box-shadow: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 }
