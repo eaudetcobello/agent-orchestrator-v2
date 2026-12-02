@@ -1,9 +1,4 @@
-import {
-  Background,
-  BackgroundVariant,
-  Controls,
-  ReactFlow,
-} from '@xyflow/react';
+import { Background, BackgroundVariant, Controls, ReactFlow } from '@xyflow/react';
 import { useEffect, useState } from 'react';
 import { Task } from './shared/types';
 import { layoutTasks } from './layout';

@@ -84,11 +84,7 @@
   --xy-handle-background-color: var(--background);
   --xy-handle-border-color: var(--muted-foreground);
 
-  --xy-selection-background-color: color-mix(
-    in oklch,
-    var(--ring) 15%,
-    transparent
-  );
+  --xy-selection-background-color: color-mix(in oklch, var(--ring) 15%, transparent);
   --xy-selection-border: 1px dashed var(--ring);
 
   --xy-controls-button-background-color: var(--background);

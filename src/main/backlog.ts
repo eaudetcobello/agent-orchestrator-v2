@@ -6,26 +6,18 @@ import type { Task, TaskStatus } from '../shared/types';
 
 const run = promisify(execFile);
 
-async function runBacklogProjectCmd(projectPath: string, ...args: string[]) {
+export async function runBacklogProjectCmd(projectPath: string, ...args: string[]) {
   return run('backlog', args, {
     cwd: projectPath,
   });
 }
 
 export async function listTasks(projectPath: string): Promise<Task[]> {
-  const { stdout } = await runBacklogProjectCmd(
-    projectPath,
-    'task',
-    'list',
-    '--json',
-  );
+  const { stdout } = await runBacklogProjectCmd(projectPath, 'task', 'list', '--json');
   return JSON.parse(stdout).tasks;
 }
 
-export async function archiveTask(
-  projectPath: string,
-  taskId: string,
-): Promise<void> {
+export async function archiveTask(projectPath: string, taskId: string): Promise<void> {
   await runBacklogProjectCmd(projectPath, 'task', 'archive', taskId);
 }
 

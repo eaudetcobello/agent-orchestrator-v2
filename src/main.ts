@@ -2,13 +2,9 @@ import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { ipcMain } from 'electron/main';
-import {
-  archiveTask,
-  listTasks,
-  setTaskStatus,
-  watchTasks,
-} from './main/backlog';
+import { archiveTask, listTasks, setTaskStatus, watchTasks } from './main/backlog';
 import { TaskStatus } from './shared/types';
+import { researchTask } from './main/claude';
 
 const PROJECT_PATH = app.getAppPath();
 const BACKLOG_FOLDER = 'backlog/';
@@ -33,9 +29,7 @@ const createWindow = () => {
     mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
     mainWindow.webContents.openDevTools();
   } else {
-    mainWindow.loadFile(
-      path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
-    );
+    mainWindow.loadFile(path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`));
   }
 };
 
@@ -43,13 +37,22 @@ const createWindow = () => {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  const running = new Map<string, AbortController>();
+
   ipcMain.handle('tasks:list', () => listTasks(PROJECT_PATH));
   ipcMain.handle('tasks:setStatus', (_, taskId, status) =>
     setTaskStatus(PROJECT_PATH, taskId, status),
   );
-  ipcMain.handle('tasks:archive', (_, taskId) =>
-    archiveTask(PROJECT_PATH, taskId),
-  );
+  ipcMain.handle('tasks:archive', (_, taskId) => archiveTask(PROJECT_PATH, taskId));
+  ipcMain.handle('agent:research', (event, taskId) => {
+    const controller = new AbortController();
+    running.set(taskId, controller);
+    const send = (msg: unknown) => event.sender.send('agent:message', taskId, msg);
+    return researchTask(PROJECT_PATH, taskId, send, controller).finally(() =>
+      running.delete(taskId),
+    );
+  });
+
   watchTasks(PROJECT_PATH, BACKLOG_FOLDER, (tasks) => {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send('tasks:changed', tasks);

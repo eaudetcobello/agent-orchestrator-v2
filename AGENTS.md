@@ -24,3 +24,7 @@ Do not edit Backlog task, draft, document, decision, or milestone markdown files
 </CRITICAL_INSTRUCTION>
 
 <!-- BACKLOG.MD GUIDELINES END -->
+
+## Code style
+
+Write code a TypeScript beginner can follow: name functions instead of nesting arrow functions, write out parameter and return types, and use an explicit `return` in multi-line bodies. One-line arrows are fine for trivial callbacks like `.map((task) => task.id)`.

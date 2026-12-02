@@ -13,9 +13,13 @@ export enum TaskStatus {
   DONE = 'Done',
 }
 
+export type StopListening = () => void;
+
 export type Api = {
-  archiveTask(id: string): Promise<void>;
   listTasks: () => Promise<Task[]>;
-  onTasksChanged: (callback: (tasks: Task[]) => void) => () => void;
   setTaskStatus: (taskId: string, status: TaskStatus) => Promise<void>;
+  archiveTask(id: string): Promise<void>;
+
+  onTasksChanged(callback: (tasks: Task[]) => void): StopListening;
+  onAgentMessage: (callback: (taskId: string, message: unknown) => void) => StopListening;
 };

@@ -34,20 +34,14 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
       <Handle type="target" position={Position.Left} />
       <ContextMenu>
         <ContextMenuTrigger>
-          <Card
-            size="sm"
-            className={cn('h-[120px] w-[260px] gap-2', muted && 'opacity-50')}
-          >
+          <Card size="sm" className={cn('h-[120px] w-[260px] gap-2', muted && 'opacity-50')}>
             <CardContent className="flex h-full flex-col gap-2">
               <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
                 <span>{task.id}</span>
                 <Select
                   value={task.status}
                   onValueChange={(status) =>
-                    window.electronAPI.setTaskStatus(
-                      task.id,
-                      status as TaskStatus,
-                    )
+                    window.electronAPI.setTaskStatus(task.id, status as TaskStatus)
                   }
                 >
                   <SelectTrigger
