@@ -1,7 +1,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { runBacklogProjectCmd } from './backlog';
 
-type ResearchResult = {
+export type ResearchResult = {
   plan: string;
   sessionId: string;
 };
@@ -30,11 +30,15 @@ export async function researchTask(
       abortController,
     },
   })) {
+    // Intermediate message, agent's thoughts.
     onMessage(msg);
+
+    // Final message, with the plan.
     if (msg.type === 'result' && msg.subtype === 'success') {
       await runBacklogProjectCmd(projectPath, 'task', 'edit', taskId, '--plan', msg.result);
       return { plan: msg.result, sessionId: msg.session_id };
     }
   }
+
   throw new Error('Agent ended without a plan.');
 }

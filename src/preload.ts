@@ -3,22 +3,24 @@
 // https://www.electronjs.org/docs/latest/tutorial/process-model#preload-scripts
 
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron/renderer';
-import { Api, Task, TaskStatus } from './shared/types';
+import { Api, Task, TaskStatus, StopListening } from './shared/types';
+import { ResearchResult } from './main/claude';
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 
 const api: Api = {
-  listTasks: (): Promise<Task[]> => {
+  listTasks(): Promise<Task[]> {
     return ipcRenderer.invoke('tasks:list');
   },
 
-  setTaskStatus: (taskId: string, status: TaskStatus): Promise<void> => {
+  setTaskStatus(taskId: string, status: TaskStatus): Promise<void> {
     return ipcRenderer.invoke('tasks:setStatus', taskId, status);
   },
 
-  archiveTask: (taskId: string): Promise<void> => {
+  archiveTask(taskId: string): Promise<void> {
     return ipcRenderer.invoke('tasks:archive', taskId);
   },
 
-  onTasksChanged: (callback: (tasks: Task[]) => void) => {
+  onTasksChanged(callback: (tasks: Task[]) => void): StopListening {
     function handleTasksChanged(_event: IpcRendererEvent, tasks: Task[]) {
       callback(tasks);
     }
@@ -31,8 +33,8 @@ const api: Api = {
     return stopListening;
   },
 
-  onAgentMessage: (callback: (taskId: string, message: unknown) => void) => {
-    function handleAgentMessage(_event: IpcRendererEvent, taskId: string, message: unknown) {
+  onAgentMessage(callback: (taskId: string, message: SDKMessage) => void): StopListening {
+    function handleAgentMessage(_event: IpcRendererEvent, taskId: string, message: SDKMessage) {
       callback(taskId, message);
     }
 
@@ -42,6 +44,14 @@ const api: Api = {
       ipcRenderer.removeListener('agent:message', handleAgentMessage);
     }
     return stopListening;
+  },
+
+  researchTask(taskId: string): Promise<ResearchResult | null> {
+    return ipcRenderer.invoke('agent:research', taskId);
+  },
+
+  cancelAgent(taskId: string): Promise<void> {
+    return ipcRenderer.invoke('agent:cancel', taskId);
   },
 };
 

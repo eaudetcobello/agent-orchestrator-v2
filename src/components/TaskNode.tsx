@@ -1,7 +1,7 @@
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
 import { TaskStatus, type Task } from '../shared/types';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import {
   Select,
   SelectContent,
@@ -17,68 +17,192 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { ArchiveIcon } from 'lucide-react';
+import { ArchiveIcon, LoaderCircleIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import {
+  BashInput,
+  FileReadInput,
+  GlobInput,
+  GrepInput,
+} from '@anthropic-ai/claude-agent-sdk/sdk-tools';
 
 export type TaskNodeType = Node<{ task: Task }, 'task'>;
 
-const ACTIONS = ['Research', 'Review', 'Start'] as const;
+// Fixed card size; dagre spaces the cards on the board with these same numbers.
+export const NODE_WIDTH = 320;
+export const NODE_HEIGHT = 136;
 
 // Canvas card for one Backlog.md task: id, status, title and the agent buttons.
 export function TaskNode({ data }: NodeProps<TaskNodeType>) {
   const { task } = data;
-  // Done tasks and tasks with an unfinished dependency are muted.
   const muted = task.status === 'Done' || !task.isReady;
+
+  const [isResearching, setIsResearching] = useState(false);
+  const [researchError, setResearchError] = useState<string | null>(null);
+
+  const [lastActivity, setLastActivity] = useState<string | null>(null);
+
+  useEffect(() => {
+    function handleAgentMessage(messageTaskId: string, message: SDKMessage) {
+      if (messageTaskId !== task.id) {
+        return;
+      }
+      console.log(task.id, message);
+      // Most messages (tool results, text) have no activity; keep the last one shown.
+      const activity = describeAgentMessage(message);
+      if (activity) {
+        setLastActivity(activity);
+      }
+    }
+    return window.electronAPI.onAgentMessage(handleAgentMessage);
+  }, [task.id]);
+
+  function describeAgentMessage(message: SDKMessage): string | null {
+    if (message.type !== 'assistant') {
+      return null;
+    }
+    const toolCall = message.message.content.find((block) => block.type === 'tool_use');
+    if (!toolCall) {
+      return null;
+    }
+    switch (toolCall.name) {
+      case 'Read':
+        return `Read ${(toolCall.input as FileReadInput).file_path.split('/').pop()}`;
+      case 'Glob':
+        return `Glob ${(toolCall.input as GlobInput).pattern}`;
+      case 'Grep':
+        return `Grep ${(toolCall.input as GrepInput).pattern}`;
+      case 'Bash':
+        return (toolCall.input as BashInput).description ?? 'Bash';
+      default:
+        return toolCall.name;
+    }
+  }
+
+  async function handleResearch(event: React.MouseEvent) {
+    event.stopPropagation();
+    setIsResearching(true);
+    setResearchError(null);
+    setLastActivity(null);
+    try {
+      await window.electronAPI.researchTask(task.id);
+    } catch (error) {
+      setResearchError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsResearching(false);
+    }
+  }
+
+  function handleCancel(event: React.MouseEvent) {
+    event.stopPropagation();
+    window.electronAPI.cancelAgent(task.id);
+  }
+
+  function handleReview(event: React.MouseEvent) {
+    event.stopPropagation();
+    console.log('Review', task.id);
+  }
+
+  function handleStart(event: React.MouseEvent) {
+    event.stopPropagation();
+    console.log('Start', task.id);
+  }
 
   return (
     <>
       <Handle type="target" position={Position.Left} />
       <ContextMenu>
         <ContextMenuTrigger>
-          <Card size="sm" className={cn('h-[120px] w-[260px] gap-2', muted && 'opacity-50')}>
-            <CardContent className="flex h-full flex-col gap-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
-                <span>{task.id}</span>
-                <Select
-                  value={task.status}
-                  onValueChange={(status) =>
-                    window.electronAPI.setTaskStatus(task.id, status as TaskStatus)
-                  }
+          <Card
+            className={cn(
+              'gap-1 rounded-md px-3 py-2 text-[13px] shadow-none',
+              muted && 'opacity-45',
+            )}
+            style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
+          >
+            <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              <span className="font-semibold">{task.id}</span>
+              <Select
+                value={task.status}
+                onValueChange={(status) =>
+                  window.electronAPI.setTaskStatus(task.id, status as TaskStatus)
+                }
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="nodrag nopan ml-auto gap-1 px-1.5 text-[10px] data-[size=sm]:h-5 [&_svg:not([class*='size-'])]:size-3"
+                  onClick={(event) => event.stopPropagation()}
                 >
-                  <SelectTrigger
-                    size="sm"
-                    className="nodrag text-xs"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  {/* The portal still bubbles React events up to the node. */}
-                  <SelectContent onClick={(event) => event.stopPropagation()}>
-                    {Object.values(TaskStatus).map((status) => (
-                      <SelectItem key={status} value={status}>
-                        {status}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex-1 truncate font-medium">{task.title}</div>
-              <div className="flex gap-2">
-                {ACTIONS.map((action) => (
+                  <SelectValue />
+                </SelectTrigger>
+                {/* The portal still bubbles React events up to the node. */}
+                <SelectContent onClick={(event) => event.stopPropagation()}>
+                  {Object.values(TaskStatus).map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {status}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="line-clamp-2 leading-tight" title={task.title}>
+              {task.title}
+            </div>
+            <div
+              className="flex h-4 min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground"
+              role="status"
+            >
+              {isResearching && (
+                <>
+                  <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
+                  <span className="min-w-0 flex-1 truncate" title={lastActivity ?? undefined}>
+                    {lastActivity ?? 'Starting...'}
+                  </span>
                   <Button
-                    key={action}
-                    size="xs"
-                    variant={action === 'Start' ? 'default' : 'outline'}
-                    className="nodrag"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      console.log(action, task.id);
-                    }}
+                    variant="outline"
+                    className="nodrag nopan h-4 shrink-0 rounded-sm px-1.5 text-[10px]"
+                    onClick={handleCancel}
                   >
-                    {action}
+                    Cancel
                   </Button>
-                ))}
-              </div>
-            </CardContent>
+                </>
+              )}
+              {!isResearching && researchError && (
+                <span className="min-w-0 truncate text-destructive" title={researchError}>
+                  {researchError}
+                </span>
+              )}
+            </div>
+            <div className="nodrag nopan mt-auto flex gap-1">
+              <Button
+                variant="outline"
+                size="xs"
+                className="h-6 px-2 text-[11px]"
+                disabled={isResearching}
+                onClick={handleResearch}
+              >
+                Research
+              </Button>
+              <Button
+                variant="outline"
+                size="xs"
+                className="h-6 px-2 text-[11px]"
+                disabled={isResearching}
+                onClick={handleReview}
+              >
+                Review
+              </Button>
+              <Button
+                variant="outline"
+                size="xs"
+                className="h-6 px-2 text-[11px]"
+                disabled={isResearching}
+                onClick={handleStart}
+              >
+                Start
+              </Button>
+            </div>
           </Card>
         </ContextMenuTrigger>
         <ContextMenuContent>

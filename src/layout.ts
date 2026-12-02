@@ -1,10 +1,7 @@
 import dagre from '@dagrejs/dagre';
 import { type Edge, type Node } from '@xyflow/react';
 import type { Task } from './shared/types';
-import { TaskNodeType } from './components/TaskNode';
-
-const NODE_WIDTH = 260;
-const NODE_HEIGHT = 120;
+import { NODE_HEIGHT, NODE_WIDTH, type TaskNodeType } from './components/TaskNode';
 
 // Lays tasks out left to right with dagre, each task to the right of its dependencies.
 export function layoutTasks(tasks: Task[]): { nodes: Node[]; edges: Edge[] } {
@@ -21,7 +18,7 @@ export function layoutTasks(tasks: Task[]): { nodes: Node[]; edges: Edge[] } {
   );
 
   const graph = new dagre.graphlib.Graph().setDefaultEdgeLabel(() => ({}));
-  graph.setGraph({ rankdir: 'LR', nodesep: 40, ranksep: 80 });
+  graph.setGraph({ rankdir: 'LR', nodesep: 24, ranksep: 80 });
   for (const task of tasks) {
     graph.setNode(task.id, { width: NODE_WIDTH, height: NODE_HEIGHT });
   }

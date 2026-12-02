@@ -44,13 +44,24 @@ app.whenReady().then(() => {
     setTaskStatus(PROJECT_PATH, taskId, status),
   );
   ipcMain.handle('tasks:archive', (_, taskId) => archiveTask(PROJECT_PATH, taskId));
-  ipcMain.handle('agent:research', (event, taskId) => {
+  ipcMain.handle('agent:research', async (event, taskId) => {
     const controller = new AbortController();
     running.set(taskId, controller);
     const send = (msg: unknown) => event.sender.send('agent:message', taskId, msg);
-    return researchTask(PROJECT_PATH, taskId, send, controller).finally(() =>
-      running.delete(taskId),
-    );
+    try {
+      return await researchTask(PROJECT_PATH, taskId, send, controller);
+    } catch (error) {
+      // A cancelled run resolves to null so the renderer does not show it as an error.
+      if (controller.signal.aborted) {
+        return null;
+      }
+      throw error;
+    } finally {
+      running.delete(taskId);
+    }
+  });
+  ipcMain.handle('agent:cancel', (_event, taskId) => {
+    running.get(taskId)?.abort();
   });
 
   watchTasks(PROJECT_PATH, BACKLOG_FOLDER, (tasks) => {
