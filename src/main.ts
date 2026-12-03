@@ -1,9 +1,8 @@
 import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
-import { ipcMain } from 'electron/main';
-import { archiveTask, listTasks, setTaskStatus, watchTasks } from './main/backlog';
-import { TaskStatus } from './shared/types';
+import { ipcMain, type IpcMainInvokeEvent } from 'electron/main';
+import { archiveTask, getTask, listTasks, setTaskStatus, watchTasks } from './main/backlog';
 import { researchTask } from './main/claude';
 
 const PROJECT_PATH = app.getAppPath();
@@ -39,6 +38,9 @@ const createWindow = () => {
 app.whenReady().then(() => {
   const running = new Map<string, AbortController>();
 
+  ipcMain.handle('tasks:get', (_event: IpcMainInvokeEvent, taskId: string) =>
+    getTask(PROJECT_PATH, taskId),
+  );
   ipcMain.handle('tasks:list', () => listTasks(PROJECT_PATH));
   ipcMain.handle('tasks:setStatus', (_, taskId, status) =>
     setTaskStatus(PROJECT_PATH, taskId, status),

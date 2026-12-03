@@ -18,7 +18,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { ArchiveIcon, LoaderCircleIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
   BashInput,
@@ -26,6 +26,7 @@ import {
   GlobInput,
   GrepInput,
 } from '@anthropic-ai/claude-agent-sdk/sdk-tools';
+import { ReviewContext } from '@/ReviewContext';
 
 export type TaskNodeType = Node<{ task: Task }, 'task'>;
 
@@ -42,6 +43,8 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
   const [researchError, setResearchError] = useState<string | null>(null);
 
   const [lastActivity, setLastActivity] = useState<string | null>(null);
+
+  const openReview = useContext(ReviewContext);
 
   useEffect(() => {
     function handleAgentMessage(messageTaskId: string, message: SDKMessage) {
@@ -101,7 +104,7 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
 
   function handleReview(event: React.MouseEvent) {
     event.stopPropagation();
-    console.log('Review', task.id);
+    openReview(task.id);
   }
 
   function handleStart(event: React.MouseEvent) {
@@ -156,7 +159,10 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
               {isResearching && (
                 <>
                   <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
-                  <span className="min-w-0 flex-1 truncate" title={lastActivity ?? undefined}>
+                  <span
+                    className="shimmer min-w-0 flex-1 truncate"
+                    title={lastActivity ?? undefined}
+                  >
                     {lastActivity ?? 'Starting...'}
                   </span>
                   <Button

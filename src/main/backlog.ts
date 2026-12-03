@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { watch } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { Task, TaskStatus } from '../shared/types';
+import type { Task, TaskDetails, TaskStatus } from '../shared/types';
 
 const run = promisify(execFile);
 
@@ -10,6 +10,11 @@ export async function runBacklogProjectCmd(projectPath: string, ...args: string[
   return run('backlog', args, {
     cwd: projectPath,
   });
+}
+
+export async function getTask(projectPath: string, taskId: string): Promise<TaskDetails> {
+  const { stdout } = await runBacklogProjectCmd(projectPath, 'task', 'view', taskId, '--json');
+  return JSON.parse(stdout).task;
 }
 
 export async function listTasks(projectPath: string): Promise<Task[]> {

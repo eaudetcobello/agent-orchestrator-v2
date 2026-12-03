@@ -10,6 +10,12 @@ export type Task = {
   isReady: boolean;
 };
 
+/** A task with the fields only `backlog task view` returns. Empty fields are null. */
+export type TaskDetails = Task & {
+  description: string | null;
+  implementationPlan: string | null;
+};
+
 export enum TaskStatus {
   TODO = 'To Do',
   IN_PROGRESS = 'In Progress',
@@ -20,6 +26,7 @@ export enum TaskStatus {
 export type StopListening = () => void;
 
 export type Api = {
+  getTask(taskId: string): Promise<TaskDetails>;
   listTasks(): Promise<Task[]>;
   setTaskStatus(taskId: string, status: TaskStatus): Promise<void>;
   archiveTask(taskId: string): Promise<void>;
