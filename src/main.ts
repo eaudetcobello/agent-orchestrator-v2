@@ -18,6 +18,9 @@ const createWindow = () => {
   const mainWindow = new BrowserWindow({
     width: 1920,
     height: 1080,
+    // The renderer draws its own title bar; Windows and Linux keep native buttons via the overlay.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: process.platform !== 'darwin',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
     },
