@@ -4,6 +4,7 @@ import started from 'electron-squirrel-startup';
 import { ipcMain, type IpcMainInvokeEvent } from 'electron/main';
 import { archiveTask, getTask, listTasks, setTaskStatus, watchTasks } from './main/backlog';
 import { researchTask } from './main/claude';
+import { open } from './main/db';
 
 const PROJECT_PATH = app.getAppPath();
 const BACKLOG_FOLDER = 'backlog/';
@@ -39,6 +40,10 @@ const createWindow = () => {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  const dbPath = path.join(app.getPath('userData'), 'app.db');
+  console.log(dbPath);
+  const db = open(dbPath);
+
   const running = new Map<string, AbortController>();
 
   ipcMain.handle('tasks:get', (_event: IpcMainInvokeEvent, taskId: string) =>

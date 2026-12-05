@@ -17,7 +17,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { ArchiveIcon, LoaderCircleIcon } from 'lucide-react';
+import { ArchiveIcon, CheckCheckIcon, LoaderCircleIcon } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
 import { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
@@ -41,6 +41,7 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
 
   const [isResearching, setIsResearching] = useState(false);
   const [researchError, setResearchError] = useState<string | null>(null);
+  const [researchSuccess, setResearchSuccess] = useState<boolean>(false);
 
   const [lastActivity, setLastActivity] = useState<string | null>(null);
 
@@ -94,6 +95,8 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
       setResearchError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsResearching(false);
+      setResearchError(null);
+      setResearchSuccess(true);
     }
   }
 
@@ -178,6 +181,14 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
                 <span className="min-w-0 truncate text-destructive" title={researchError}>
                   {researchError}
                 </span>
+              )}
+              {!isResearching && !researchError && researchSuccess && (
+                <>
+                  <CheckCheckIcon className="size-3 shrink-0 text-success" />
+                  <span className="min-w-0 truncate text-success" title="Done">
+                    Research done
+                  </span>
+                </>
               )}
             </div>
             <div className="nodrag nopan mt-auto flex gap-1">
