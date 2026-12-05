@@ -1,5 +1,6 @@
 import { type JSX, useEffect, useState } from 'react';
 import type { TaskDetails } from '../shared/types';
+import { ChatPanel } from './ChatPanel';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 type PlanViewDialogProps = {
@@ -28,7 +29,7 @@ export function PlanViewDialog({ taskId, onClose }: PlanViewDialogProps): JSX.El
 
   return (
     <Dialog open onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>
             {taskId} {details?.title}
@@ -36,9 +37,15 @@ export function PlanViewDialog({ taskId, onClose }: PlanViewDialogProps): JSX.El
           <DialogDescription>Implementation plan</DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[60vh] overflow-y-auto text-sm whitespace-pre-wrap">
-          {details === null && 'Loading...'}
-          {details && (details.implementationPlan || 'No plan yet. Press Research to write one.')}
+        <div className="flex h-[60vh] gap-4">
+          <div className="flex-1 overflow-y-auto text-sm whitespace-pre-wrap">
+            {details === null && 'Loading...'}
+            {details && (details.implementationPlan || 'No plan yet. Press Research to write one.')}
+          </div>
+
+          <div className="w-80 border-l pl-4">
+            <ChatPanel />
+          </div>
         </div>
       </DialogContent>
     </Dialog>
