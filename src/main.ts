@@ -4,7 +4,8 @@ import started from 'electron-squirrel-startup';
 import { ipcMain, type IpcMainInvokeEvent } from 'electron/main';
 import { archiveTask, getTask, listTasks, setTaskStatus, watchTasks } from './main/backlog';
 import { researchTask } from './main/claude';
-import { open } from './main/db';
+import { getTaskRecord, open } from './main/db';
+import { Task } from './shared/types';
 
 const PROJECT_PATH = app.getAppPath();
 const BACKLOG_FOLDER = 'backlog/';
@@ -46,9 +47,14 @@ app.whenReady().then(() => {
 
   const running = new Map<string, AbortController>();
 
-  ipcMain.handle('tasks:get', (_event: IpcMainInvokeEvent, taskId: string) =>
-    getTask(PROJECT_PATH, taskId),
-  );
+  ipcMain.handle('tasks:get', async (_event: IpcMainInvokeEvent, taskId: string): Promise<Task> => {
+    const backlogTask = await getTask(PROJECT_PATH, taskId);
+    const taskRecord = getTaskRecord(taskId);
+    return {
+      ...backlogTask,
+      researchModel: taskRecord?.researchModel ?? null,
+    };
+  });
   ipcMain.handle('tasks:list', () => listTasks(PROJECT_PATH));
   ipcMain.handle('tasks:setStatus', (_, taskId, status) =>
     setTaskStatus(PROJECT_PATH, taskId, status),

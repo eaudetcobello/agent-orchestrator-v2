@@ -1,5 +1,5 @@
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
-import { TaskStatus, type Task } from '../shared/types';
+import { TaskStatus, type BacklogTask } from '../shared/types';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -28,7 +28,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk/sdk-tools';
 import { ReviewContext } from '@/ReviewContext';
 
-export type TaskNodeType = Node<{ task: Task }, 'task'>;
+export type TaskNodeType = Node<{ task: BacklogTask }, 'task'>;
 
 // Fixed card size; dagre spaces the cards on the board with these same numbers.
 export const NODE_WIDTH = 320;

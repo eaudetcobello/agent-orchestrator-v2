@@ -1,10 +1,10 @@
 import dagre from '@dagrejs/dagre';
 import { type Edge, type Node } from '@xyflow/react';
-import type { Task } from './shared/types';
+import type { BacklogTask } from './shared/types';
 import { NODE_HEIGHT, NODE_WIDTH, type TaskNodeType } from './components/TaskNode';
 
 // Lays tasks out left to right with dagre, each task to the right of its dependencies.
-export function layoutTasks(tasks: Task[]): { nodes: Node[]; edges: Edge[] } {
+export function layoutTasks(tasks: BacklogTask[]): { nodes: Node[]; edges: Edge[] } {
   const taskIds = new Set(tasks.map((task) => task.id));
 
   const edges: Edge[] = tasks.flatMap((task) =>

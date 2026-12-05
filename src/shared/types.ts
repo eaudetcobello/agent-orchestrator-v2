@@ -1,20 +1,18 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { ResearchResult } from '@/main/claude';
 
-export type Task = {
+export type BacklogTask = {
   id: string;
   title: string;
   status: string;
   dependencies: string[];
   parentTaskId: string;
   isReady: boolean;
-};
-
-/** A task with the fields only `backlog task view` returns. Empty fields are null. */
-export type TaskDetails = Task & {
   description: string | null;
   implementationPlan: string | null;
 };
+
+export type Task = BacklogTask & { researchModel: string | null };
 
 export enum TaskStatus {
   TODO = 'To Do',
@@ -26,12 +24,12 @@ export enum TaskStatus {
 export type StopListening = () => void;
 
 export type Api = {
-  getTask(taskId: string): Promise<TaskDetails>;
-  listTasks(): Promise<Task[]>;
+  getTask(taskId: string): Promise<Task>;
+  listTasks(): Promise<BacklogTask[]>;
   setTaskStatus(taskId: string, status: TaskStatus): Promise<void>;
   archiveTask(taskId: string): Promise<void>;
 
-  onTasksChanged(callback: (tasks: Task[]) => void): StopListening;
+  onTasksChanged(callback: (tasks: BacklogTask[]) => void): StopListening;
   onAgentMessage(callback: (taskId: string, message: SDKMessage) => void): StopListening;
 
   researchTask(taskId: string): Promise<ResearchResult | null>;

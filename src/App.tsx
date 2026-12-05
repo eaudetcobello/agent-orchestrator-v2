@@ -1,6 +1,6 @@
 import { Background, BackgroundVariant, Controls, ReactFlow } from '@xyflow/react';
 import { useEffect, useState } from 'react';
-import { Task } from './shared/types';
+import { BacklogTask } from './shared/types';
 import { layoutTasks } from './layout';
 import { TaskNode } from './components/TaskNode';
 import { PlanViewDialog } from './components/PlanView';
@@ -19,7 +19,7 @@ import {
 const nodeTypes = { task: TaskNode };
 
 export default function App() {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<BacklogTask[]>([]);
   const [reviewTaskId, setReviewTaskId] = useState<string | null>(null);
   const { nodes, edges } = layoutTasks(tasks);
   const doneCount = tasks.filter((task) => task.status === 'Done').length;
