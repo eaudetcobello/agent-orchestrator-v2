@@ -1,5 +1,5 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { ResearchResult } from '@/main/claude';
+import type { ChatResult, ResearchResult } from '@/main/claude';
 
 export type BacklogTask = {
   id: string;
@@ -24,6 +24,8 @@ export enum TaskStatus {
 export type StopListening = () => void;
 
 export type Api = {
+  sendChatMessage(taskId: string, text: string): Promise<ChatResult | null>;
+
   getTask(taskId: string): Promise<Task>;
   listTasks(): Promise<BacklogTask[]>;
   setTaskStatus(taskId: string, status: TaskStatus): Promise<void>;

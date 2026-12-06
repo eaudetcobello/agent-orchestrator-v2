@@ -3,7 +3,7 @@ import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { ipcMain, type IpcMainInvokeEvent } from 'electron/main';
 import { archiveTask, getTask, listTasks, setTaskStatus, watchTasks } from './main/backlog';
-import { researchTask } from './main/claude';
+import { chatTask, researchTask } from './main/claude';
 import { getTaskRecord, open } from './main/db';
 import { Task } from './shared/types';
 
@@ -42,7 +42,8 @@ const createWindow = () => {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
   const dbPath = path.join(app.getPath('userData'), 'app.db');
-  console.log(dbPath);
+  console.log(`Using database at: ${dbPath}`);
+
   const db = open(dbPath);
 
   const running = new Map<string, AbortController>();
@@ -61,13 +62,18 @@ app.whenReady().then(() => {
   );
   ipcMain.handle('tasks:archive', (_, taskId) => archiveTask(PROJECT_PATH, taskId));
   ipcMain.handle('agent:research', async (event, taskId) => {
+    if (running.has(taskId)) {
+      throw new Error('Agent already running.');
+    }
+
     const controller = new AbortController();
     running.set(taskId, controller);
+
     const send = (msg: unknown) => event.sender.send('agent:message', taskId, msg);
     try {
       return await researchTask(PROJECT_PATH, taskId, send, controller);
     } catch (error) {
-      // A cancelled run resolves to null so the renderer does not show it as an error.
+      // A cancelled run returns null so the renderer does not show it as an error.
       if (controller.signal.aborted) {
         return null;
       }
@@ -78,6 +84,27 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('agent:cancel', (_event, taskId) => {
     running.get(taskId)?.abort();
+  });
+  ipcMain.handle('agent:chat', async (event, taskId, text) => {
+    if (running.has(taskId)) {
+      throw new Error('Agent already running.');
+    }
+
+    const controller = new AbortController();
+    running.set(taskId, controller);
+
+    const send = (msg: unknown) => event.sender.send('agent:message', taskId, msg);
+    try {
+      return await chatTask(PROJECT_PATH, taskId, text, send, controller);
+    } catch (error) {
+      // A cancelled run returns null so the renderer does not show it as an error.
+      if (controller.signal.aborted) {
+        return null;
+      }
+      throw error;
+    } finally {
+      running.delete(taskId);
+    }
   });
 
   watchTasks(PROJECT_PATH, BACKLOG_FOLDER, (tasks) => {

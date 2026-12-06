@@ -4,7 +4,7 @@
 
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron/renderer';
 import { Api, BacklogTask, TaskStatus, StopListening, Task } from './shared/types';
-import { ResearchResult } from './main/claude';
+import type { ChatResult, ResearchResult } from './main/claude';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 
 const api: Api = {
@@ -55,6 +55,10 @@ const api: Api = {
 
   cancelAgent(taskId: string): Promise<void> {
     return ipcRenderer.invoke('agent:cancel', taskId);
+  },
+
+  sendChatMessage(taskId: string, text: string): Promise<ChatResult | null> {
+    return ipcRenderer.invoke('agent:chat', taskId, text);
   },
 };
 
