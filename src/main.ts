@@ -1,11 +1,9 @@
 import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
-import { ipcMain, type IpcMainInvokeEvent } from 'electron/main';
-import { archiveTask, getTask, listTasks, setTaskStatus, watchTasks } from './main/backlog';
-import { chatTask, researchTask } from './main/claude';
-import { getTaskRecord, open } from './main/db';
-import type { Task } from './shared/types';
+import { watchTasks } from './main/backlog';
+import { open } from './main/db';
+import { registerIpcHandlers } from './main/ipc';
 import { appendFileSync } from 'node:fs';
 
 const PROJECT_PATH = app.getAppPath();
@@ -47,68 +45,7 @@ app.whenReady().then(() => {
 
   open(dbPath);
 
-  const running = new Map<string, AbortController>();
-
-  ipcMain.handle('tasks:get', async (_event: IpcMainInvokeEvent, taskId: string): Promise<Task> => {
-    const backlogTask = await getTask(PROJECT_PATH, taskId);
-    const taskRecord = getTaskRecord(taskId);
-    return {
-      ...backlogTask,
-      researchModel: taskRecord?.researchModel ?? null,
-    };
-  });
-  ipcMain.handle('tasks:list', () => listTasks(PROJECT_PATH));
-  ipcMain.handle('tasks:setStatus', (_, taskId, status) =>
-    setTaskStatus(PROJECT_PATH, taskId, status),
-  );
-  ipcMain.handle('tasks:archive', (_, taskId) => archiveTask(PROJECT_PATH, taskId));
-  ipcMain.handle('agent:research', async (event, taskId) => {
-    if (running.has(taskId)) {
-      throw new Error('Agent already running.');
-    }
-
-    const controller = new AbortController();
-    running.set(taskId, controller);
-
-    const send = (msg: unknown) => event.sender.send('agent:message', taskId, msg);
-    try {
-      return await researchTask(PROJECT_PATH, taskId, send, controller);
-    } catch (error) {
-      // A cancelled run returns null so the renderer does not show it as an error.
-      if (controller.signal.aborted) {
-        return null;
-      }
-      throw error;
-    } finally {
-      running.delete(taskId);
-    }
-  });
-  ipcMain.handle('agent:cancel', (_event, taskId) => {
-    running.get(taskId)?.abort();
-  });
-  ipcMain.handle('agent:chat', async (event, taskId, text) => {
-    if (running.has(taskId)) {
-      throw new Error('Agent already running.');
-    }
-
-    const controller = new AbortController();
-    running.set(taskId, controller);
-
-    const send = (msg: unknown) => {
-      event.sender.send('agent:message', taskId, msg);
-    };
-    try {
-      return await chatTask(PROJECT_PATH, taskId, text, send, controller);
-    } catch (error) {
-      // A cancelled run returns null so the renderer does not show it as an error.
-      if (controller.signal.aborted) {
-        return null;
-      }
-      throw error;
-    } finally {
-      running.delete(taskId);
-    }
-  });
+  registerIpcHandlers(PROJECT_PATH);
 
   watchTasks(PROJECT_PATH, BACKLOG_FOLDER, (tasks) => {
     for (const window of BrowserWindow.getAllWindows()) {
