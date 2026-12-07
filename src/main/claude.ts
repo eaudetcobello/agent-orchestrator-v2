@@ -22,6 +22,9 @@ export const RESEARCH_BACKLOG_TOOLS = [
   'get_backlog_instructions',
 ].map((name) => `mcp__backlog__${name}`);
 
+/** Loom, the shared memory and code index served by the local Docker install in ~/.loom. */
+export const LOOM_MCP_URL = 'http://127.0.0.1:7777/mcp?toolset=coding';
+
 const INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md'];
 
 export function projectInstructions(dir: string): string {
@@ -77,9 +80,12 @@ export function researchOptions(
   return {
     tools: RESEARCH_TOOLS,
     cwd: root,
-    allowedTools: [...RESEARCH_TOOLS, ...RESEARCH_BACKLOG_TOOLS],
+    allowedTools: [...RESEARCH_TOOLS, ...RESEARCH_BACKLOG_TOOLS, 'mcp__loom'],
     permissionMode: 'dontAsk',
-    mcpServers: { backlog: { command: 'backlog', args: ['mcp', 'start', '--cwd', root] } },
+    mcpServers: {
+      backlog: { command: 'backlog', args: ['mcp', 'start', '--cwd', root] },
+      loom: { type: 'http', url: LOOM_MCP_URL },
+    },
     strictMcpConfig: true,
     settingSources: [],
     systemPrompt: agentSystemPrompt(root),
