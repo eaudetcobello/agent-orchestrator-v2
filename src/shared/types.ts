@@ -1,5 +1,12 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { ChatResult, ResearchResult } from '@/main/claude';
+
+export type ResearchResult = {
+  summary: string;
+};
+
+export type ChatResult = {
+  text: string;
+};
 
 export type BacklogTask = {
   id: string;

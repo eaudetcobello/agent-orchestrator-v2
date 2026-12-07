@@ -17,7 +17,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { ArchiveIcon, CheckCheckIcon, LoaderCircleIcon } from 'lucide-react';
+import { ArchiveIcon, CheckCheckIcon, LoaderCircleIcon, OctagonX } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
 import { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
@@ -34,14 +34,37 @@ export type TaskNodeType = Node<{ task: BacklogTask }, 'task'>;
 export const NODE_WIDTH = 320;
 export const NODE_HEIGHT = 136;
 
+function describeAgentMessage(message: SDKMessage): string | null {
+  if (message.type !== 'assistant') {
+    return null;
+  }
+  const toolCall = message.message.content.find((block) => block.type === 'tool_use');
+  if (!toolCall) {
+    return null;
+  }
+  switch (toolCall.name) {
+    case 'Read':
+      return `Read ${(toolCall.input as FileReadInput).file_path.split('/').pop()}`;
+    case 'Glob':
+      return `Glob ${(toolCall.input as GlobInput).pattern}`;
+    case 'Grep':
+      return `Grep ${(toolCall.input as GrepInput).pattern}`;
+    case 'Bash':
+      return (toolCall.input as BashInput).description ?? 'Bash';
+    default:
+      return toolCall.name;
+  }
+}
+
 // Canvas card for one Backlog.md task: id, status, title and the agent buttons.
 export function TaskNode({ data }: NodeProps<TaskNodeType>) {
   const { task } = data;
-  const muted = task.status === 'Done' || !task.isReady;
+  const muted = task.status === TaskStatus.DONE || !task.isReady;
 
   const [isResearching, setIsResearching] = useState(false);
   const [researchError, setResearchError] = useState<string | null>(null);
   const [researchSuccess, setResearchSuccess] = useState<boolean>(false);
+  const [isCanceled, setIsCanceled] = useState<boolean>(false);
 
   const [lastActivity, setLastActivity] = useState<string | null>(null);
 
@@ -62,46 +85,28 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
     return window.electronAPI.onAgentMessage(handleAgentMessage);
   }, [task.id]);
 
-  function describeAgentMessage(message: SDKMessage): string | null {
-    if (message.type !== 'assistant') {
-      return null;
-    }
-    const toolCall = message.message.content.find((block) => block.type === 'tool_use');
-    if (!toolCall) {
-      return null;
-    }
-    switch (toolCall.name) {
-      case 'Read':
-        return `Read ${(toolCall.input as FileReadInput).file_path.split('/').pop()}`;
-      case 'Glob':
-        return `Glob ${(toolCall.input as GlobInput).pattern}`;
-      case 'Grep':
-        return `Grep ${(toolCall.input as GrepInput).pattern}`;
-      case 'Bash':
-        return (toolCall.input as BashInput).description ?? 'Bash';
-      default:
-        return toolCall.name;
-    }
-  }
-
   async function handleResearch(event: React.MouseEvent) {
     event.stopPropagation();
+    setIsCanceled(false);
     setIsResearching(true);
+    setResearchSuccess(false);
     setResearchError(null);
     setLastActivity(null);
     try {
-      await window.electronAPI.researchTask(task.id);
+      const result = await window.electronAPI.researchTask(task.id);
+      if (result !== null) {
+        setResearchSuccess(true);
+      }
     } catch (error) {
       setResearchError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsResearching(false);
-      setResearchError(null);
-      setResearchSuccess(true);
     }
   }
 
   function handleCancel(event: React.MouseEvent) {
     event.stopPropagation();
+    setIsCanceled(true);
     window.electronAPI.cancelAgent(task.id);
   }
 
@@ -187,6 +192,14 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
                   <CheckCheckIcon className="size-3 shrink-0 text-success" />
                   <span className="min-w-0 truncate text-success" title="Done">
                     Research done
+                  </span>
+                </>
+              )}
+              {!isResearching && isCanceled && (
+                <>
+                  <OctagonX className="size-3 shrink-0" />
+                  <span className="min-w-0 truncate" title="Done">
+                    Canceled
                   </span>
                 </>
               )}

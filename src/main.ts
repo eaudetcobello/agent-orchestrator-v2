@@ -5,7 +5,8 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron/main';
 import { archiveTask, getTask, listTasks, setTaskStatus, watchTasks } from './main/backlog';
 import { chatTask, researchTask } from './main/claude';
 import { getTaskRecord, open } from './main/db';
-import { Task } from './shared/types';
+import type { Task } from './shared/types';
+import { appendFileSync } from 'node:fs';
 
 const PROJECT_PATH = app.getAppPath();
 const BACKLOG_FOLDER = 'backlog/';
@@ -44,7 +45,7 @@ app.whenReady().then(() => {
   const dbPath = path.join(app.getPath('userData'), 'app.db');
   console.log(`Using database at: ${dbPath}`);
 
-  const db = open(dbPath);
+  open(dbPath);
 
   const running = new Map<string, AbortController>();
 
@@ -93,7 +94,9 @@ app.whenReady().then(() => {
     const controller = new AbortController();
     running.set(taskId, controller);
 
-    const send = (msg: unknown) => event.sender.send('agent:message', taskId, msg);
+    const send = (msg: unknown) => {
+      event.sender.send('agent:message', taskId, msg);
+    };
     try {
       return await chatTask(PROJECT_PATH, taskId, text, send, controller);
     } catch (error) {

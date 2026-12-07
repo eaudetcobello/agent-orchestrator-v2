@@ -3,8 +3,15 @@
 // https://www.electronjs.org/docs/latest/tutorial/process-model#preload-scripts
 
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron/renderer';
-import { Api, BacklogTask, TaskStatus, StopListening, Task } from './shared/types';
-import type { ChatResult, ResearchResult } from './main/claude';
+import type {
+  Api,
+  BacklogTask,
+  TaskStatus,
+  StopListening,
+  Task,
+  ResearchResult,
+  ChatResult,
+} from './shared/types';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 
 const api: Api = {

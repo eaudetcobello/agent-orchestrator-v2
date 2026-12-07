@@ -13,7 +13,7 @@ type ChatMessage = {
   text: string;
 };
 
-// Vertical chat column: message list on top, text box at the bottom. UI only, messages stay local.
+// Vertical chat column: message list on top, text box at the bottom.
 export function ChatPanel({ taskId }: ChatPanelProps): JSX.Element {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -31,18 +31,26 @@ export function ChatPanel({ taskId }: ChatPanelProps): JSX.Element {
     setDraft('');
 
     setThinking(true);
-    let result;
     try {
-      result = await window.electronAPI.sendChatMessage(taskId, text);
+      const result = await window.electronAPI.sendChatMessage(taskId, text);
+      if (result === null) {
+        return; // Cancelled.
+      }
+      setMessages((current) => [...current, { role: 'agent', text: result.text }]);
+    } catch (error) {
+      setMessages((current) => [
+        ...current,
+        {
+          role: 'agent',
+          text:
+            error instanceof Error
+              ? '{DEBUG: Agent Error}: ' + error.message
+              : '{DEBUG: Agent Error}: ' + String(error),
+        },
+      ]);
     } finally {
       setThinking(false);
     }
-
-    if (result === null) {
-      return; // Cancelled.
-    }
-
-    setMessages((current) => [...current, { role: 'agent', text: result.text }]);
   }
 
   return (
