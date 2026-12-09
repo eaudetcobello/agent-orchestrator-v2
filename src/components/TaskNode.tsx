@@ -3,6 +3,7 @@ import { type CSSProperties, type JSX, type MouseEvent, useContext } from 'react
 import {
   ArchiveIcon,
   CheckCheckIcon,
+  CheckIcon,
   CpuIcon,
   EyeIcon,
   EyeOffIcon,
@@ -313,13 +314,21 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
               {run && <RunStatus task={task} run={run} />}
             </div>
             <div className="nodrag nopan mt-auto flex gap-1">
+              {/* With a plan the step looks done but stays clickable, to research again. */}
               <Button
                 variant="outline"
                 size="xs"
-                className="h-6 px-2 text-[11px]"
+                className={cn(
+                  'h-6 px-2 text-[11px]',
+                  task.hasPlan && 'gap-1 text-muted-foreground',
+                )}
                 disabled={running}
+                title={
+                  task.hasPlan ? 'The task has a plan. Click to research it again.' : undefined
+                }
                 onClick={handleResearch}
               >
+                {task.hasPlan && <CheckIcon className="size-3 text-success" />}
                 Research
               </Button>
               <Button
