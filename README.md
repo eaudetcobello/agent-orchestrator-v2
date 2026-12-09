@@ -86,6 +86,8 @@ Requires [Node.js](https://nodejs.org/) and Git.
 
 6. Press the `+` next to Projects in the sidebar and choose the project folder.
 
+Run the unit tests with `npm test`.
+
 ## Features
 
 ### Projects
