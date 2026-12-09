@@ -1,41 +1,142 @@
-/** The IPC channel names, shared by the main process and the preload script so both sides use the same strings. */
-export const IPC = {
-  // Invoked by the renderer.
-  projectsList: 'projects:list',
-  projectsImport: 'projects:import',
-  projectsRemove: 'projects:remove',
-  projectsSelect: 'projects:select',
-  projectsSelected: 'projects:selected',
+import type {
+  BacklogTask,
+  ChatEvent,
+  ChatSubject,
+  Conversation,
+  ImportResult,
+  Model,
+  ModelKind,
+  Project,
+  Run,
+  RunKind,
+  Sequence,
+  Task,
+  TaskModels,
+  TasksChange,
+  TaskStatus,
+  WorkLogEntry,
+} from './types';
 
-  tasksList: 'tasks:list',
-  tasksGet: 'tasks:get',
-  tasksSetStatus: 'tasks:setStatus',
-  tasksArchive: 'tasks:archive',
-  tasksApprovePlan: 'tasks:approvePlan',
-  tasksDisapprovePlan: 'tasks:disapprovePlan',
+/**
+ * The operations the renderer invokes in the main process. Each one is declared only here:
+ * its name is its IPC channel, and the main process handlers are type-checked against it.
+ */
+export type Invokes = {
+  listProjects(): Promise<Project[]>;
+  /** Opens the folder dialog and imports the chosen folder. */
+  importProject(): Promise<ImportResult>;
+  /** Forgets a project and its chats. Files on disk stay. */
+  removeProject(projectId: string): Promise<void>;
+  /** Watches the project's backlog and remembers it as the selection for the next start. */
+  selectProject(projectId: string): Promise<void>;
+  getSelectedProject(): Promise<string | null>;
 
-  runsList: 'runs:list',
-  runsResearch: 'runs:research',
-  runsStart: 'runs:start',
-  runsStop: 'runs:stop',
-  runsMerge: 'runs:merge',
+  listTasks(projectId: string): Promise<BacklogTask[]>;
+  getTask(projectId: string, taskId: string): Promise<Task>;
+  setTaskStatus(projectId: string, taskId: string, status: TaskStatus): Promise<void>;
+  archiveTask(projectId: string, taskId: string): Promise<void>;
+  /** Approves the plan of a task. Rejects when the plan is no longer `shownPlan`, the plan the user read. */
+  approvePlan(projectId: string, taskId: string, shownPlan: string): Promise<void>;
+  /** Marks the current plan of a task disapproved, which removes its approval. */
+  disapprovePlan(projectId: string, taskId: string): Promise<void>;
 
-  modelsList: 'models:list',
-  modelsSet: 'models:set',
+  listRuns(projectId: string): Promise<Run[]>;
+  researchTask(projectId: string, taskId: string): Promise<Run>;
+  startTask(projectId: string, taskId: string): Promise<Run>;
+  stopRun(projectId: string, taskId: string): Promise<Run>;
+  /** Merges the branch of a done work run into the project's current branch. Resolves with the branch. */
+  mergeTask(projectId: string, taskId: string): Promise<string>;
 
-  chatGet: 'chat:get',
-  chatSend: 'chat:send',
+  listModels(projectId: string): Promise<Record<string, TaskModels>>;
+  setModel(
+    projectId: string,
+    taskId: string,
+    kind: ModelKind,
+    model: Model | null,
+  ): Promise<TaskModels>;
 
-  sequenceGet: 'sequence:get',
-  sequenceStart: 'sequence:start',
-  sequenceStop: 'sequence:stop',
+  getChat(projectId: string, subject: ChatSubject): Promise<Conversation>;
+  /** Sends a message and resolves at once. The answer streams through onChatEvent. */
+  sendChatMessage(projectId: string, subject: ChatSubject, text: string): Promise<Conversation>;
 
-  workLogList: 'workLog:list',
+  getSequence(projectId: string): Promise<Sequence | null>;
+  startSequence(projectId: string, kind: RunKind, taskIds: string[]): Promise<Sequence>;
+  stopSequence(projectId: string): Promise<Sequence>;
 
-  // Sent by the main process.
-  tasksChanged: 'tasks:changed',
-  runChanged: 'run:changed',
-  chatEvent: 'chat:event',
-  sequenceChanged: 'sequence:changed',
-  workLogEntry: 'workLog:entry',
-} as const;
+  /** The work log of a project, newest first. */
+  listWorkLog(projectId: string): Promise<WorkLogEntry[]>;
+};
+
+/** The events the main process sends to every window, each with its payload. The event name is its IPC channel. */
+export type Events = {
+  tasksChanged: TasksChange;
+  runChanged: Run;
+  chatEvent: ChatEvent;
+  sequenceChanged: Sequence;
+  workLogEntry: WorkLogEntry;
+};
+
+export type InvokeName = keyof Invokes;
+export type EventName = keyof Events;
+
+/** Call to stop receiving updates. */
+export type StopListening = () => void;
+
+/** The renderer's listener of an event: `onTasksChanged` for `tasksChanged`. */
+export type ListenerName<Event extends EventName> = `on${Capitalize<Event>}`;
+
+type Listeners = {
+  [Event in EventName as ListenerName<Event>]: (
+    callback: (payload: Events[Event]) => void,
+  ) => StopListening;
+};
+
+/** What the renderer sees as `window.electronAPI`: every operation, and a listener per event. */
+export type Api = Invokes & Listeners;
+
+// Typed as a record so the type checker fails when an operation or event is missing or unknown.
+const INVOKE_KEYS: Record<InvokeName, true> = {
+  listProjects: true,
+  importProject: true,
+  removeProject: true,
+  selectProject: true,
+  getSelectedProject: true,
+  listTasks: true,
+  getTask: true,
+  setTaskStatus: true,
+  archiveTask: true,
+  approvePlan: true,
+  disapprovePlan: true,
+  listRuns: true,
+  researchTask: true,
+  startTask: true,
+  stopRun: true,
+  mergeTask: true,
+  listModels: true,
+  setModel: true,
+  getChat: true,
+  sendChatMessage: true,
+  getSequence: true,
+  startSequence: true,
+  stopSequence: true,
+  listWorkLog: true,
+};
+
+const EVENT_KEYS: Record<EventName, true> = {
+  tasksChanged: true,
+  runChanged: true,
+  chatEvent: true,
+  sequenceChanged: true,
+  workLogEntry: true,
+};
+
+/** The names of every operation, for the preload script and the main process to wire at run time. */
+export const INVOKE_NAMES = Object.keys(INVOKE_KEYS) as InvokeName[];
+
+/** The names of every event. */
+export const EVENT_NAMES = Object.keys(EVENT_KEYS) as EventName[];
+
+export function listenerName<Event extends EventName>(event: Event): ListenerName<Event> {
+  const capitalized = event.charAt(0).toUpperCase() + event.slice(1);
+  return `on${capitalized}` as ListenerName<Event>;
+}

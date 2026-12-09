@@ -1,5 +1,6 @@
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron/main';
-import { IPC } from '../shared/ipc';
+import { INVOKE_NAMES } from '../shared/ipc';
+import type { EventName, Events, Invokes, InvokeName } from '../shared/ipc';
 import { MODELS } from '../shared/types';
 import type {
   BacklogTask,
@@ -14,7 +15,6 @@ import type {
   Sequence,
   Task,
   TaskModels,
-  TaskStatus,
 } from '../shared/types';
 import {
   approvePlan,
@@ -50,10 +50,18 @@ import {
 /** Stops watching the backlog of the selected project. */
 let stopWatching: () => void = () => {};
 
+/** The main process side of each operation: it gets the arguments the Api declares, and returns its result or a promise of it. */
+type Handlers = {
+  [Name in InvokeName]: (
+    event: IpcMainInvokeEvent,
+    ...args: Parameters<Invokes[Name]>
+  ) => Awaited<ReturnType<Invokes[Name]>> | ReturnType<Invokes[Name]>;
+};
+
 /** Sends an event to every window of the app. */
-function sendToAllWindows(channel: string, payload: unknown): void {
+function sendToAllWindows<Event extends EventName>(event: Event, payload: Events[Event]): void {
   for (const window of BrowserWindow.getAllWindows()) {
-    window.webContents.send(channel, payload);
+    window.webContents.send(event, payload);
   }
 }
 
@@ -62,7 +70,7 @@ function watchProject(project: Project): void {
   stopWatching();
 
   function sendTasks(tasks: BacklogTask[]): void {
-    sendToAllWindows(IPC.tasksChanged, { projectId: project.id, tasks });
+    sendToAllWindows('tasksChanged', { projectId: project.id, tasks });
   }
   stopWatching = watchTasks(project, sendTasks);
 }
@@ -218,93 +226,77 @@ function handleStartSequence(
   return logged(projectId, { action: 'startSequence', taskId: null, detail }, start);
 }
 
-/** Registers every handler the renderer calls through window.electronAPI, and forwards the run, chat and sequence changes to the renderer. */
-export function registerIpcHandlers(): void {
-  onRunChanged((run) => sendToAllWindows(IPC.runChanged, run));
-  onChatEvent((event) => sendToAllWindows(IPC.chatEvent, event));
-  onSequenceChanged((sequence) => sendToAllWindows(IPC.sequenceChanged, sequence));
-  onWorkLogEntry((entry) => sendToAllWindows(IPC.workLogEntry, entry));
+const handlers: Handlers = {
+  listProjects: () => listProjects(),
+  importProject: handleImportProject,
+  removeProject: handleRemoveProject,
+  selectProject: handleSelectProject,
+  getSelectedProject: () => getSelectedProjectId(),
 
-  ipcMain.handle(IPC.projectsList, () => listProjects());
-  ipcMain.handle(IPC.projectsImport, handleImportProject);
-  ipcMain.handle(IPC.projectsRemove, handleRemoveProject);
-  ipcMain.handle(IPC.projectsSelect, handleSelectProject);
-  ipcMain.handle(IPC.projectsSelected, () => getSelectedProjectId());
-
-  ipcMain.handle(IPC.tasksList, (_event, projectId: string) => {
-    return listTasks(getProject(projectId));
-  });
-  ipcMain.handle(IPC.tasksGet, handleGetTask);
-  ipcMain.handle(
-    IPC.tasksSetStatus,
-    (_event, projectId: string, taskId: string, status: TaskStatus) =>
-      logged(projectId, { action: 'setStatus', taskId, detail: `Set status to ${status}` }, () =>
-        setTaskStatus(getProject(projectId).path, taskId, status),
-      ),
-  );
-  ipcMain.handle(IPC.tasksArchive, (_event, projectId: string, taskId: string) =>
+  listTasks: (_event, projectId) => listTasks(getProject(projectId)),
+  getTask: handleGetTask,
+  setTaskStatus: (_event, projectId, taskId, status) =>
+    logged(projectId, { action: 'setStatus', taskId, detail: `Set status to ${status}` }, () =>
+      setTaskStatus(getProject(projectId).path, taskId, status),
+    ),
+  archiveTask: (_event, projectId, taskId) =>
     logged(projectId, { action: 'archive', taskId, detail: 'Archived the task' }, () =>
       archiveTask(getProject(projectId).path, taskId),
     ),
-  );
-  ipcMain.handle(
-    IPC.tasksApprovePlan,
-    (_event, projectId: string, taskId: string, shownPlan: string) =>
-      logged(projectId, { action: 'approvePlan', taskId, detail: 'Approved the plan' }, () =>
-        approvePlan(getProject(projectId), taskId, String(shownPlan)),
-      ),
-  );
-  ipcMain.handle(IPC.tasksDisapprovePlan, (_event, projectId: string, taskId: string) =>
+  approvePlan: (_event, projectId, taskId, shownPlan) =>
+    logged(projectId, { action: 'approvePlan', taskId, detail: 'Approved the plan' }, () =>
+      approvePlan(getProject(projectId), taskId, String(shownPlan)),
+    ),
+  disapprovePlan: (_event, projectId, taskId) =>
     logged(projectId, { action: 'disapprovePlan', taskId, detail: 'Disapproved the plan' }, () =>
       disapprovePlan(getProject(projectId), taskId),
     ),
-  );
 
-  ipcMain.handle(IPC.runsList, handleListRuns);
-  ipcMain.handle(IPC.runsResearch, (_event, projectId: string, taskId: string) =>
+  listRuns: handleListRuns,
+  researchTask: (_event, projectId, taskId) =>
     logged(projectId, { action: 'research', taskId, detail: 'Started research' }, () =>
       researchTask(getProject(projectId), taskId),
     ),
-  );
-  ipcMain.handle(IPC.runsStart, (_event, projectId: string, taskId: string) =>
+  startTask: (_event, projectId, taskId) =>
     logged(projectId, { action: 'start', taskId, detail: 'Started work' }, () =>
       workOnTask(getProject(projectId), taskId),
     ),
-  );
-  ipcMain.handle(IPC.runsStop, (_event, projectId: string, taskId: string) =>
+  stopRun: (_event, projectId, taskId) =>
     logged(projectId, { action: 'stop', taskId, detail: 'Stopped the run' }, () =>
       stopRun(getProject(projectId).id, taskId),
     ),
-  );
-  ipcMain.handle(IPC.runsMerge, (_event, projectId: string, taskId: string) =>
+  mergeTask: (_event, projectId, taskId) =>
     logged(projectId, { action: 'merge', taskId, detail: 'Merged the task branch' }, () =>
       mergeTask(getProject(projectId), taskId),
     ),
-  );
 
-  ipcMain.handle(IPC.modelsList, (_event, projectId: string) =>
-    listModels(getProject(projectId).id),
-  );
-  ipcMain.handle(IPC.modelsSet, handleLoggedSetModel);
+  listModels: (_event, projectId) => listModels(getProject(projectId).id),
+  setModel: handleLoggedSetModel,
 
-  ipcMain.handle(IPC.chatGet, (_event, projectId: string, subject: ChatSubject) =>
+  getChat: (_event, projectId, subject) =>
     getConversation(getProject(projectId).id, checkSubject(projectId, subject)),
-  );
-  ipcMain.handle(IPC.chatSend, handleSendChat);
+  sendChatMessage: handleSendChat,
 
-  ipcMain.handle(IPC.sequenceGet, (_event, projectId: string) =>
-    getSequence(getProject(projectId).id),
-  );
-  ipcMain.handle(IPC.sequenceStart, handleStartSequence);
-  ipcMain.handle(IPC.sequenceStop, (_event, projectId: string) =>
+  getSequence: (_event, projectId) => getSequence(getProject(projectId).id),
+  startSequence: handleStartSequence,
+  stopSequence: (_event, projectId) =>
     logged(
       projectId,
       { action: 'stopSequence', taskId: null, detail: 'Stopped the sequence' },
       () => stopSequence(getProject(projectId).id),
     ),
-  );
 
-  ipcMain.handle(IPC.workLogList, (_event, projectId: string) =>
-    listWorkLog(getProject(projectId).id),
-  );
+  listWorkLog: (_event, projectId) => listWorkLog(getProject(projectId).id),
+};
+
+/** Registers every handler the renderer calls through window.electronAPI, and forwards the run, chat and sequence changes to the renderer. */
+export function registerIpcHandlers(): void {
+  onRunChanged((run) => sendToAllWindows('runChanged', run));
+  onChatEvent((event) => sendToAllWindows('chatEvent', event));
+  onSequenceChanged((sequence) => sendToAllWindows('sequenceChanged', sequence));
+  onWorkLogEntry((entry) => sendToAllWindows('workLogEntry', entry));
+
+  for (const name of INVOKE_NAMES) {
+    ipcMain.handle(name, handlers[name]);
+  }
 }

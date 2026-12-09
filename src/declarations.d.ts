@@ -6,5 +6,5 @@ declare module '*.md?raw' {
 }
 
 interface Window {
-  electronAPI: import('./shared/types').Api;
+  electronAPI: import('./shared/ipc').Api;
 }

@@ -33,7 +33,7 @@ interacts with the operating system, handles persistence and communicates with a
 The renderer process renders React components. It does not access the filesystem or execute commands.
 
 Preload exposes a narrow API that allows the frontend to request operations from the main process.
-The IPC channel names are declared once in `src/shared/ipc.ts`, and the payload types in `src/shared/types.ts`.
+Each IPC operation and event is declared once, in the `Invokes` and `Events` types of `src/shared/ipc.ts`. Its name is its channel, the preload script builds `window.electronAPI` from the name lists, and the type checker fails when a main process handler is missing or does not match its declaration. The payload types are in `src/shared/types.ts`.
 
 Main process modules (`src/main/`):
 
