@@ -61,6 +61,8 @@ export type TaskNodeData = {
   hiddenCount?: number;
   /** The border color of the task's milestone when Color by milestone is on. */
   milestoneColor?: string;
+  /** True when a task of the same milestone is hovered: the border turns blue and glows. */
+  focused?: boolean;
 };
 
 export type TaskNodeType = Node<TaskNodeData, 'task'>;
@@ -219,7 +221,7 @@ function ModelMenu({ taskId, models }: ModelMenuProps): JSX.Element {
 
 // Canvas card for one Backlog.md task: id, status, title, the state of its agent run and the agent buttons.
 export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
-  const { task, run, hasDependents = false, hiddenCount = 0, milestoneColor } = data;
+  const { task, run, hasDependents = false, hiddenCount = 0, milestoneColor, focused } = data;
   const models = data.models ?? { research: null, work: null };
   const muted = isDone(task.status) || !task.isReady;
   const running = run?.state === 'running';
@@ -250,9 +252,11 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
   }
 
   // The Card draws its border with a ring, so the milestone color goes in the ring color variable.
-  const milestoneStyle = milestoneColor
-    ? ({ '--tw-ring-color': milestoneColor } as CSSProperties)
-    : undefined;
+  // The focus border wins over it.
+  const milestoneStyle =
+    milestoneColor && !focused
+      ? ({ '--tw-ring-color': milestoneColor } as CSSProperties)
+      : undefined;
 
   return (
     <>
@@ -264,6 +268,7 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
               'gap-1 rounded-md px-3 py-2 text-[13px] shadow-none',
               muted && 'opacity-45',
               milestoneColor && 'ring-2',
+              focused && 'task-node--focused ring-2 ring-blue-500',
             )}
             style={{ width: NODE_WIDTH, height: NODE_HEIGHT, ...milestoneStyle }}
           >
