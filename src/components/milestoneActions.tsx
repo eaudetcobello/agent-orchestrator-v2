@@ -127,26 +127,33 @@ const VERBS: Record<RunKind, { doing: string; noun: string }> = {
   work: { doing: 'Working on', noun: 'Work' },
 };
 
-/** The progress line of a sequence: `Researching task 2/5 · TASK-3` while it runs, then how it ended. */
+/** The progress line of a sequence: `Researching task 2/5 · TASK-3` while it runs, then how it ended. Clicking it goes to the current task, or the last one once done. */
 export function sequenceStatus(sequence: Sequence, onStop: () => void): ProgressStatus {
   const { doing, noun } = VERBS[sequence.kind];
   const total = sequence.taskIds.length;
   const at = `task ${Math.min(sequence.index + 1, total)}/${total}`;
   const taskId = sequence.taskIds[sequence.index];
+  // The task the line goes to: the current one, or the last one once the sequence is done.
+  const goTo = sequence.taskIds[Math.min(sequence.index, total - 1)];
 
   switch (sequence.state) {
     case 'running':
-      return { text: `${doing} ${at} · ${taskId}`, busy: true, onStop };
+      return { text: `${doing} ${at} · ${taskId}`, busy: true, taskId: goTo, onStop };
     case 'done':
-      return { text: `${noun} done: ${total} ${total === 1 ? 'task' : 'tasks'}`, busy: false };
+      return {
+        text: `${noun} done: ${total} ${total === 1 ? 'task' : 'tasks'}`,
+        busy: false,
+        taskId: goTo,
+      };
     case 'stopped':
-      return { text: `${noun} stopped at ${at} · ${taskId}`, busy: false };
+      return { text: `${noun} stopped at ${at} · ${taskId}`, busy: false, taskId: goTo };
     case 'failed':
       return {
         text: `${noun} failed at ${at}: ${sequence.error ?? ''}`,
         busy: false,
         failed: true,
         detail: sequence.error ?? undefined,
+        taskId: goTo,
       };
   }
 }

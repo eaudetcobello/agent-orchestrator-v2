@@ -31,6 +31,12 @@ const HOVER_CLEAR_DELAY = 120;
 /** How long the canvas takes to fade out, and then in again, when the milestone changes, in milliseconds. Matches the viewport transition in index.css. */
 const FADE_DURATION = 150;
 
+/** How long the view takes to move to a task of the milestone already shown, in milliseconds. */
+const GO_TO_DURATION = 300;
+
+/** The task to move the view to. An object, so going to the same task twice moves the view again. */
+type GoToTarget = { taskId: string };
+
 type TaskGraphProps = {
   tasks: BacklogTask[];
   runs: Record<string, Run>;
@@ -46,7 +52,7 @@ type TaskGraphProps = {
   onProjectChat: (milestone: ChatTarget | undefined) => void;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each; clicking a line shows the milestone of its task and centers the task. Mount it again (with a key) to reset the folds and the filter. */
 export function TaskGraph({
   tasks,
   runs,
@@ -74,6 +80,8 @@ export function TaskGraph({
   // True while the canvas fades out before showing another milestone, and until the view fits the new tasks.
   const [faded, setFaded] = useState(false);
   const fadeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The task to center once it is on the canvas, null when there is none.
+  const [goToTarget, setGoToTarget] = useState<GoToTarget | null>(null);
 
   useEffect(() => {
     function cancelTimers(): void {
@@ -124,6 +132,34 @@ export function TaskGraph({
     return cancelFit;
   }, [flow, shownMilestoneId, milestone]);
 
+  // Centers the target task once it is in the layout. Its frame comes after the frame of the
+  // milestone fit, so it wins when both run. The move is instant while the canvas is faded out.
+  useEffect(() => {
+    if (flow === null || goToTarget === null) {
+      return;
+    }
+
+    const { taskId } = goToTarget;
+    const inLayout = layout.nodes.some((node) => node.id === taskId);
+    if (!inLayout) {
+      return;
+    }
+
+    const frame = requestAnimationFrame(() => {
+      void flow.fitView({
+        nodes: [{ id: taskId }],
+        maxZoom: 1,
+        duration: faded ? 0 : GO_TO_DURATION,
+      });
+      setGoToTarget(null);
+    });
+
+    function cancelGoTo(): void {
+      cancelAnimationFrame(frame);
+    }
+    return cancelGoTo;
+  }, [flow, goToTarget, layout, faded]);
+
   // A run event changes the node data only, so the layout is not computed again.
   const nodes = useMemo(() => {
     function withState(node: TaskNodeType): TaskNodeType {
@@ -168,14 +204,49 @@ export function TaskGraph({
   }
 
   // Fades the canvas out, then shows the milestone; the fit effect fades it back in.
-  function focusMilestone(milestoneId: string | null): void {
+  // With a task, the view then centers it instead of fitting the whole milestone.
+  function focusMilestone(milestoneId: string | null, taskId?: string): void {
     if (milestoneId === shownMilestoneId) {
+      if (taskId !== undefined) {
+        setGoToTarget({ taskId });
+      }
       return;
+    }
+
+    function showMilestone(): void {
+      setMilestone(milestoneId);
+      if (taskId !== undefined) {
+        setGoToTarget({ taskId });
+      }
     }
 
     clearTimeout(fadeTimer.current);
     setFaded(true);
-    fadeTimer.current = setTimeout(() => setMilestone(milestoneId), FADE_DURATION);
+    fadeTimer.current = setTimeout(showMilestone, FADE_DURATION);
+  }
+
+  function handleMilestone(milestoneId: string | null): void {
+    focusMilestone(milestoneId);
+  }
+
+  // Shows the milestone of the task, or all tasks for a task without one, unfolds the tasks that
+  // hide it, and centers it.
+  function goToTask(taskId: string): void {
+    const task = tasks.find((candidate) => candidate.id === taskId);
+    if (!task) {
+      return;
+    }
+
+    function unfoldAbove(current: ReadonlySet<string>): ReadonlySet<string> {
+      const hiding = [...current].filter((root) => dependentsOf(dependents, root).has(taskId));
+      if (hiding.length === 0) {
+        return current;
+      }
+      return new Set([...current].filter((root) => !hiding.includes(root)));
+    }
+
+    setCollapsed(unfoldAbove);
+    focusMilestone(task.milestone?.id ?? null, taskId);
   }
 
   // A task without a milestone keeps the current view.
@@ -330,7 +401,7 @@ export function TaskGraph({
               <FilterMenu
                 milestones={milestones}
                 milestone={shownMilestone?.id ?? null}
-                onMilestone={focusMilestone}
+                onMilestone={handleMilestone}
                 colorByMilestone={colorByMilestone}
                 onColorByMilestone={setColorByMilestone}
               />
@@ -340,6 +411,7 @@ export function TaskGraph({
                 sequence={sequence && sequenceStatus(sequence, onStopSequence)}
                 runs={runningRuns}
                 onStop={actions.stop}
+                onGoToTask={goToTask}
               />
             </div>
           </div>
