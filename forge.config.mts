@@ -30,7 +30,7 @@ function ignoreFile(file: string): boolean {
 }
 
 /**
- * Signs a packaged macOS app again, ad hoc. The fuses change the Electron binary after packaging,
+ * Signs a packaged macOS app again, ad hoc, when no Developer ID identity signs it. The fuses change the Electron binary after packaging,
  * which breaks its signature, and macOS then calls the downloaded app damaged instead of offering Open Anyway.
  */
 function signAdHoc(outputPaths: string[], appName: string): void {
@@ -40,11 +40,54 @@ function signAdHoc(outputPaths: string[], appName: string): void {
   }
 }
 
+/** The Developer ID identity that signs the macOS app, from APPLE_SIGNING_IDENTITY. Without it the app is signed ad hoc. */
+const SIGNING_IDENTITY = process.env.APPLE_SIGNING_IDENTITY;
+
+/**
+ * Entitlements of the Claude and Backlog.md binaries. Both are Bun executables, which need JIT
+ * and writable executable memory under the hardened runtime.
+ */
+const BUN_ENTITLEMENTS = [
+  'com.apple.security.cs.allow-jit',
+  'com.apple.security.cs.allow-unsigned-executable-memory',
+  'com.apple.security.cs.disable-library-validation',
+];
+
+/** The signing options of one file: the Bun entitlements for the shipped binaries, the osx-sign defaults for the rest. */
+function signOptionsForFile(filePath: string): { entitlements?: string[] } {
+  if (filePath.includes('app.asar.unpacked')) {
+    return { entitlements: BUN_ENTITLEMENTS };
+  }
+
+  return {};
+}
+
+/** The App Store Connect API key that notarizes the signed app, or nothing when its variables are missing. */
+function notarizeOptions(): NonNullable<ForgeConfig['packagerConfig']>['osxNotarize'] {
+  const { APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER } = process.env;
+
+  if (!APPLE_API_KEY || !APPLE_API_KEY_ID || !APPLE_API_ISSUER) {
+    return undefined;
+  }
+
+  return {
+    appleApiKey: APPLE_API_KEY,
+    appleApiKeyId: APPLE_API_KEY_ID,
+    appleApiIssuer: APPLE_API_ISSUER,
+  };
+}
+
 const config: ForgeConfig = {
   packagerConfig: {
     // The Claude and Backlog.md binaries must sit outside the archive to be spawned.
     asar: { unpack: '**/node_modules/{@anthropic-ai/claude-agent-sdk-*,backlog.md-*}/**' },
     ignore: ignoreFile,
+    ...(SIGNING_IDENTITY
+      ? {
+          osxSign: { identity: SIGNING_IDENTITY, optionsForFile: signOptionsForFile },
+          osxNotarize: notarizeOptions(),
+        }
+      : {}),
   },
   rebuildConfig: {},
   makers: [
@@ -56,7 +99,7 @@ const config: ForgeConfig = {
   ],
   hooks: {
     async postPackage(forgeConfig, { platform, outputPaths }) {
-      if (platform !== 'darwin') {
+      if (platform !== 'darwin' || SIGNING_IDENTITY) {
         return;
       }
 
