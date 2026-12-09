@@ -1,4 +1,4 @@
-import { ClipboardCheckIcon, PlayIcon, SearchIcon } from 'lucide-react';
+import { ClipboardCheckIcon, MessageSquareIcon, PlayIcon, SearchIcon } from 'lucide-react';
 import { isDone } from '../shared/types';
 import type { BacklogTask, Milestone, RunKind, Sequence } from '../shared/types';
 import { inDependencyOrder } from '../order';
@@ -19,7 +19,7 @@ function list(ids: string[]): string {
   return ids.join(', ');
 }
 
-/** The bar actions of a milestone: Research, Review and Work on its tasks that are not Done, in dependency order. Research takes the tasks without a plan, Review the tasks with one, Work all of them and needs a plan on each. */
+/** The bar actions of a milestone: Chat about it, then Research, Review and Work on its tasks that are not Done, in dependency order. Research takes the tasks without a plan, Review the tasks with one, Work all of them and needs a plan on each. */
 export function milestoneActions(
   tasks: BacklogTask[],
   milestone: Milestone,
@@ -51,6 +51,14 @@ export function milestoneActions(
 
   return [
     {
+      id: 'chat',
+      label: 'Chat',
+      icon: <MessageSquareIcon />,
+      title: 'Chat about this milestone',
+      // The milestone chat is not built yet.
+      onClick: doNothing,
+    },
+    {
       id: 'research',
       label: 'Research this milestone',
       icon: <SearchIcon />,
@@ -80,39 +88,7 @@ export function milestoneActions(
   ];
 }
 
-const PICK = 'Choose a milestone in the filter menu to run its tasks';
-
 function doNothing(): void {}
-
-/** The bar actions outside the milestone view: the same buttons, disabled, with a tooltip that says to choose a milestone. */
-export function noMilestoneActions(): BarAction[] {
-  return [
-    {
-      id: 'research',
-      label: 'Research this milestone',
-      icon: <SearchIcon />,
-      disabled: true,
-      title: PICK,
-      onClick: doNothing,
-    },
-    {
-      id: 'review',
-      label: 'Review this milestone',
-      icon: <ClipboardCheckIcon />,
-      disabled: true,
-      title: PICK,
-      onClick: doNothing,
-    },
-    {
-      id: 'work',
-      label: 'Work on this milestone',
-      icon: <PlayIcon />,
-      disabled: true,
-      title: PICK,
-      onClick: doNothing,
-    },
-  ];
-}
 
 const VERBS: Record<RunKind, { doing: string; noun: string }> = {
   research: { doing: 'Researching', noun: 'Research' },
