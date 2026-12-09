@@ -26,10 +26,12 @@ type EventCounts = {
   tasks: number;
   runs: Map<string, number>;
   sequence: number;
+  /** Model choices made by the user. */
+  models: number;
 };
 
 function newEventCounts(): EventCounts {
-  return { tasks: 0, runs: new Map(), sequence: 0 };
+  return { tasks: 0, runs: new Map(), sequence: 0, models: 0 };
 }
 
 function showError(action: string, error: unknown): void {
@@ -148,8 +150,9 @@ export default function App(): JSX.Element {
       }
     }, console.error);
 
+    const modelsBefore = counts.models;
     window.electronAPI.listModels(projectId).then((next) => {
-      if (!ignore) {
+      if (!ignore && counts.models === modelsBefore) {
         setModels(next);
       }
     }, console.error);
@@ -171,8 +174,9 @@ export default function App(): JSX.Element {
       const counts = eventCounts.current;
       const before = counts.runs.get(taskId) ?? 0;
 
+      // The answer of another project's start, or an answer older than a run event, is dropped.
       function apply(run: Run): void {
-        if ((counts.runs.get(taskId) ?? 0) === before) {
+        if (eventCounts.current === counts && (counts.runs.get(taskId) ?? 0) === before) {
           setRuns((current) => ({ ...current, [taskId]: run }));
         }
       }
@@ -237,25 +241,27 @@ export default function App(): JSX.Element {
       }
     }
 
-    // Shows the choice at once and puts the previous one back when the save fails.
+    // Shows the choice at once. A failed save reloads the choices, so the screen matches what is saved.
     function setModel(taskId: string, kind: ModelKind, model: Model | null): void {
       if (projectId === null) {
         return;
       }
+      const counts = eventCounts.current;
+      counts.models += 1;
 
-      let previous: Model | null = null;
       setModels((current) => {
         const taskModels = current[taskId] ?? { research: null, work: null };
-        previous = taskModels[kind];
         return { ...current, [taskId]: { ...taskModels, [kind]: model } };
       });
 
       window.electronAPI.setModel(projectId, taskId, kind, model).catch((error: unknown) => {
-        setModels((current) => {
-          const taskModels = current[taskId] ?? { research: null, work: null };
-          return { ...current, [taskId]: { ...taskModels, [kind]: previous } };
-        });
         showError(`Cannot change the model of ${taskId}`, error);
+        const before = counts.models;
+        window.electronAPI.listModels(projectId).then((saved) => {
+          if (eventCounts.current === counts && counts.models === before) {
+            setModels(saved);
+          }
+        }, console.error);
       });
     }
 
@@ -285,7 +291,7 @@ export default function App(): JSX.Element {
     const before = counts.sequence;
     window.electronAPI.startSequence(projectId, kind, taskIds).then(
       (next) => {
-        if (counts.sequence === before) {
+        if (eventCounts.current === counts && counts.sequence === before) {
           setSequence(next);
         }
       },

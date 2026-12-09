@@ -3,6 +3,7 @@ import {
   type KeyboardEvent,
   type SubmitEvent,
   useEffect,
+  useRef,
   useReducer,
   useState,
 } from 'react';
@@ -62,10 +63,19 @@ export function ChatPanel({ projectId, taskId }: ChatPanelProps): JSX.Element {
   const [sendError, setSendError] = useState<string | null>(null);
   const { conversation } = state;
 
+  // Counts the events of this chat, so a load that crossed an event is done again.
+  const eventCount = useRef(0);
+  const [reloads, setReloads] = useState(0);
+
   // Listens before the first load, so no event sent during the load is missed.
   useEffect(() => {
-    return window.electronAPI.onChatEvent((event) => dispatch({ type: 'event', event }));
-  }, []);
+    return window.electronAPI.onChatEvent((event) => {
+      if (event.projectId === projectId && event.taskId === taskId) {
+        eventCount.current += 1;
+        dispatch({ type: 'event', event });
+      }
+    });
+  }, [projectId, taskId]);
 
   // Loads the conversation on mount and each time an event could not be applied.
   const needsLoad = conversation === null || state.stale;
@@ -75,12 +85,19 @@ export function ChatPanel({ projectId, taskId }: ChatPanelProps): JSX.Element {
     }
 
     let ignore = false;
+    const before = eventCount.current;
     window.electronAPI.getChat(projectId, taskId).then(
       (loaded) => {
-        if (!ignore) {
-          setLoadError(null);
-          dispatch({ type: 'loaded', conversation: loaded });
+        if (ignore) {
+          return;
         }
+        // An event that came during the load may be missing from it, and the panel may have dropped it.
+        if (eventCount.current !== before) {
+          setReloads((count) => count + 1);
+          return;
+        }
+        setLoadError(null);
+        dispatch({ type: 'loaded', conversation: loaded });
       },
       (error: unknown) => {
         if (!ignore) {
@@ -92,7 +109,7 @@ export function ChatPanel({ projectId, taskId }: ChatPanelProps): JSX.Element {
     return () => {
       ignore = true;
     };
-  }, [projectId, taskId, needsLoad]);
+  }, [projectId, taskId, needsLoad, reloads]);
 
   const disabled = !conversation || conversation.answering || sending;
 
