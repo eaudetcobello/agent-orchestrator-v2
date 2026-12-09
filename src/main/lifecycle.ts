@@ -4,7 +4,7 @@ import { getTask, listTasks } from './backlog';
 import type { BacklogTaskDetail } from './backlog';
 import { isAnswering } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
-import { getModels, listPlanReviews, saveResearch } from './db';
+import { getModels, saveResearch } from './db';
 import { getRun, listRuns, markMerged, reserveTask, restoreRun, startRun } from './runs';
 import {
   ensureWorktree,
@@ -39,7 +39,7 @@ function refuseWhileAnswering(project: Project, taskId: string): void {
 
 /** Starts a research run on a task. A done research run leaves a new, non-empty plan in the task, and its session is saved for the chat. */
 export async function researchTask(project: Project, taskId: string): Promise<Run> {
-  const task = await getTask(project.path, taskId);
+  const task = await getTask(project, taskId);
   refuseWhileAnswering(project, task.id);
 
   // A research run replaces the task's last run, which would drop the Merge of an unmerged work run.
@@ -51,7 +51,7 @@ export async function researchTask(project: Project, taskId: string): Promise<Ru
   const model = getModels(project.id, task.id).research;
 
   async function checkNewPlan(): Promise<string | null> {
-    const after = await getTask(project.path, task.id);
+    const after = await getTask(project, task.id);
     const plan = after.implementationPlan?.trim() ?? '';
     if (plan === '' || plan === (task.implementationPlan?.trim() ?? '')) {
       return 'The agent ended without writing a new plan';
@@ -78,7 +78,7 @@ export async function researchTask(project: Project, taskId: string): Promise<Ru
 
 /** Starts a work run on a task in its git worktree. A done work run leaves a clean worktree and the task Done. Throws RunRefusedError when the task has no approved plan or a dependency that is not Done, and WorktreeError when git cannot prepare the worktree. */
 export async function workOnTask(project: Project, taskId: string): Promise<Run> {
-  const task = await getTask(project.path, taskId, listPlanReviews(project.id));
+  const task = await getTask(project, taskId);
   if (!task.hasPlan) {
     throw new RunRefusedError(`Task ${task.id} has no plan`);
   }
@@ -106,7 +106,7 @@ export async function workOnTask(project: Project, taskId: string): Promise<Run>
     if (!(await isClean(worktreeFolder))) {
       return `The agent left uncommitted changes in ${worktreeFolder}`;
     }
-    const after = await getTask(project.path, task.id);
+    const after = await getTask(project, task.id);
     return isDone(after.status) ? null : 'The agent ended without setting the task Done';
   }
 
@@ -164,12 +164,12 @@ export const sequenceSteps: Record<RunKind, SequenceStep> = {
 };
 
 async function startResearchStep(project: Project, taskId: string): Promise<Run | null> {
-  const task = await getTask(project.path, taskId);
+  const task = await getTask(project, taskId);
   return isDone(task.status) ? null : researchTask(project, task.id);
 }
 
 async function startWorkStep(project: Project, taskId: string): Promise<Run | null> {
-  const task = await getTask(project.path, taskId);
+  const task = await getTask(project, taskId);
   return isDone(task.status) ? null : workOnTask(project, task.id);
 }
 
@@ -218,6 +218,6 @@ async function firstUnfinishedDependency(
 }
 
 async function taskStatuses(project: Project): Promise<Map<string, string>> {
-  const tasks = await listTasks(project.path);
+  const tasks = await listTasks(project);
   return new Map(tasks.map((task) => [task.id, task.status]));
 }

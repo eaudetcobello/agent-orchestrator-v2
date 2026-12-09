@@ -10,11 +10,9 @@ import type {
   WorkLogEntry,
 } from '../shared/types';
 import { MODELS } from '../shared/types';
+import type { PlanReview } from './verdict';
 
 let db: DatabaseSync;
-
-/** The user's verdict on a plan, and the hash of the plan text it was given on. */
-export type PlanReview = { planHash: string; verdict: 'approved' | 'disapproved' };
 
 /** The agent session of a task: the research run that wrote its plan, resumed by its chat. */
 export type TaskSession = {

@@ -1,12 +1,19 @@
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, watch } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { AcceptanceCriterion, BacklogTask, Milestone, TaskStatus } from '../shared/types';
+import type {
+  AcceptanceCriterion,
+  BacklogTask,
+  Milestone,
+  Project,
+  TaskStatus,
+} from '../shared/types';
 import { backlogCommand } from './binaries';
-import type { PlanReview } from './db';
+import { listPlanReviews, savePlanReview } from './db';
+import { currentVerdict, planHash } from './verdict';
+import type { PlanReview, Verdict } from './verdict';
 
 const run = promisify(execFile);
 
@@ -28,9 +35,9 @@ type CliTask = {
 };
 
 /** Task id, upper case, to the user's last verdict on its plan. */
-export type PlanReviews = ReadonlyMap<string, PlanReview>;
+type PlanReviews = ReadonlyMap<string, PlanReview>;
 
-/** A task from `backlog task view`, with the content the plan view shows. */
+/** A task from `backlog task view`, with the content the plan view shows. `implementationPlan` is the plan section of its file. */
 export type BacklogTaskDetail = BacklogTask & {
   description: string | null;
   implementationPlan: string | null;
@@ -54,37 +61,30 @@ export function findBacklogDir(projectPath: string): string | null {
   return null;
 }
 
-export async function getTask(
-  projectPath: string,
-  taskId: string,
-  reviews: PlanReviews = new Map(),
-): Promise<BacklogTaskDetail> {
-  const { stdout } = await runBacklogProjectCmd(projectPath, 'task', 'view', taskId, '--json');
+/** One task with its plan and the verdict on it. The plan is the plan section of the task file, never the CLI text. */
+export async function getTask(project: Project, taskId: string): Promise<BacklogTaskDetail> {
+  const { stdout } = await runBacklogProjectCmd(project.path, 'task', 'view', taskId, '--json');
   const task: CliTask = JSON.parse(stdout).task;
-  const milestones = await readMilestones(projectPath);
-
-  // The approval hashes the plan section of the file, like the task list does, not the CLI text.
-  const plan = task.implementationPlan?.trim() ? await readTaskPlan(projectPath, task.id) : null;
+  const milestones = await readMilestones(project.path);
+  const plan = await readTaskPlan(project.path, task.id);
 
   return {
-    ...toBacklogTask(task, plan, milestones, reviews),
-    hasPlan: Boolean(task.implementationPlan?.trim()),
+    ...toBacklogTask(task, plan, milestones, listPlanReviews(project.id)),
     description: task.description ?? null,
-    implementationPlan: task.implementationPlan ?? null,
+    implementationPlan: plan,
     acceptanceCriteria: task.acceptanceCriteria ?? [],
   };
 }
 
-export async function listTasks(
-  projectPath: string,
-  reviews: PlanReviews = new Map(),
-): Promise<BacklogTask[]> {
-  const { stdout } = await runBacklogProjectCmd(projectPath, 'task', 'list', '--json');
+/** Every task of a project with the verdict on its plan. */
+export async function listTasks(project: Project): Promise<BacklogTask[]> {
+  const { stdout } = await runBacklogProjectCmd(project.path, 'task', 'list', '--json');
   const tasks: CliTask[] = JSON.parse(stdout).tasks;
 
   // The list output has no plan and no milestone title, so both come from the files.
-  const plans = await readTaskPlans(projectPath);
-  const milestones = await readMilestones(projectPath);
+  const plans = await readTaskPlans(project.path);
+  const milestones = await readMilestones(project.path);
+  const reviews = listPlanReviews(project.id);
 
   function withPlan(task: CliTask): BacklogTask {
     const plan = plans.get(task.id.toUpperCase()) ?? null;
@@ -93,14 +93,40 @@ export async function listTasks(
   return tasks.map(withPlan);
 }
 
-/** The hash an approval stores for a plan text. Line endings and outer whitespace do not count. */
-export function planHash(plan: string): string {
-  const normalized = plan.replace(/\r\n/g, '\n').trim();
-  return createHash('sha256').update(normalized).digest('hex');
+/** Approves the plan of a task. Refused when the plan is no longer `shownPlan`, the plan the user read. */
+export async function approvePlan(
+  project: Project,
+  taskId: string,
+  shownPlan: string,
+): Promise<void> {
+  const plan = await readTaskPlan(project.path, taskId);
+  if (plan === null || plan !== shownPlan.trim()) {
+    throw new Error(`The plan of ${taskId} changed. Read it again before approving it.`);
+  }
+  saveVerdict(project, taskId, plan, 'approved');
+}
+
+/** Disapproves the current plan of a task, which removes its approval. */
+export async function disapprovePlan(project: Project, taskId: string): Promise<void> {
+  const plan = await readTaskPlan(project.path, taskId);
+  if (plan === null) {
+    throw new Error(`Task ${taskId} has no plan to disapprove`);
+  }
+  saveVerdict(project, taskId, plan, 'disapproved');
+}
+
+/** Called with the project id after each verdict, so watchers send the tasks again. */
+const verdictListeners = new Set<(projectId: string) => void>();
+
+function saveVerdict(project: Project, taskId: string, plan: string, verdict: Verdict): void {
+  savePlanReview(project.id, taskId, { planHash: planHash(plan), verdict });
+  for (const listener of verdictListeners) {
+    listener(project.id);
+  }
 }
 
 /** The plan section of a task file, null when the task has none. */
-export async function readTaskPlan(projectPath: string, taskId: string): Promise<string | null> {
+async function readTaskPlan(projectPath: string, taskId: string): Promise<string | null> {
   const plans = await readTaskPlans(projectPath);
   return plans.get(taskId.toUpperCase()) ?? null;
 }
@@ -117,13 +143,9 @@ export async function setTaskStatus(
   await runBacklogProjectCmd(projectPath, 'task', 'edit', taskId, '-s', status);
 }
 
-/** Calls back with the fresh task list after each change of the backlog files. `reviews` gives the plan reviews at each read. Returns the function that stops watching. */
-export function watchTasks(
-  projectPath: string,
-  reviews: () => PlanReviews,
-  onChange: (tasks: BacklogTask[]) => void,
-): () => void {
-  const backlogDir = findBacklogDir(projectPath);
+/** Calls back with the fresh task list after each change of the backlog files and after each verdict on a plan of the project. Returns the function that stops watching. */
+export function watchTasks(project: Project, onChange: (tasks: BacklogTask[]) => void): () => void {
+  const backlogDir = findBacklogDir(project.path);
   if (backlogDir === null) {
     return () => {};
   }
@@ -132,7 +154,7 @@ export function watchTasks(
   let closed = false;
 
   function readAndNotify(): void {
-    listTasks(projectPath, reviews()).then((tasks) => {
+    listTasks(project).then((tasks) => {
       if (!closed) {
         onChange(tasks);
       }
@@ -144,6 +166,14 @@ export function watchTasks(
     timer = setTimeout(readAndNotify, WATCH_DEBOUNCE_MS);
   }
 
+  // A verdict changes no file, so the file watcher cannot see it.
+  function handleVerdict(projectId: string): void {
+    if (projectId === project.id) {
+      readAndNotify();
+    }
+  }
+  verdictListeners.add(handleVerdict);
+
   try {
     const watcher = watch(backlogDir, { recursive: true }, handleFileEvent);
     watcher.on('error', console.error);
@@ -152,11 +182,16 @@ export function watchTasks(
       closed = true;
       clearTimeout(timer);
       watcher.close();
+      verdictListeners.delete(handleVerdict);
     }
     return stopWatching;
   } catch (error) {
     console.error(`Cannot watch ${backlogDir}:`, error);
-    return () => {};
+    function stopListening(): void {
+      closed = true;
+      verdictListeners.delete(handleVerdict);
+    }
+    return stopListening;
   }
 }
 
@@ -167,9 +202,7 @@ function toBacklogTask(
   milestones: Milestone[],
   reviews: PlanReviews,
 ): BacklogTask {
-  // A verdict counts only for the plan text it was given on.
-  const review = reviews.get(task.id.toUpperCase());
-  const verdict = plan !== null && review?.planHash === planHash(plan) ? review.verdict : null;
+  const verdict = currentVerdict(plan, reviews.get(task.id.toUpperCase()));
   return {
     id: task.id,
     title: task.title,

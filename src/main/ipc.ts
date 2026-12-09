@@ -17,25 +17,16 @@ import type {
   TaskStatus,
 } from '../shared/types';
 import {
+  approvePlan,
   archiveTask,
+  disapprovePlan,
   getTask,
   listTasks,
-  planHash,
-  readTaskPlan,
   setTaskStatus,
   watchTasks,
 } from './backlog';
 import { forgetChats, getConversation, onChatEvent, sendChatMessage } from './chat';
-import {
-  getTaskSession,
-  listModels,
-  listPlanReviews,
-  listProjects,
-  savePlanReview,
-  setModel,
-} from './db';
-import type { PlanReview } from './db';
-import { listWorkLog } from './db';
+import { getTaskSession, listModels, listProjects, listWorkLog, setModel } from './db';
 import { logged, onWorkLogEntry } from './worklog';
 import type { WorkLogFields } from './worklog';
 import { mergeTask, researchTask, restoreRuns, workOnTask } from './lifecycle';
@@ -73,16 +64,7 @@ function watchProject(project: Project): void {
   function sendTasks(tasks: BacklogTask[]): void {
     sendToAllWindows(IPC.tasksChanged, { projectId: project.id, tasks });
   }
-  function reviews(): Map<string, PlanReview> {
-    return listPlanReviews(project.id);
-  }
-  stopWatching = watchTasks(project.path, reviews, sendTasks);
-}
-
-/** Sends the tasks of a project again after a change the file watcher cannot see, such as a plan approval. */
-async function resendTasks(project: Project): Promise<void> {
-  const tasks = await listTasks(project.path, listPlanReviews(project.id));
-  sendToAllWindows(IPC.tasksChanged, { projectId: project.id, tasks });
+  stopWatching = watchTasks(project, sendTasks);
 }
 
 async function handleImportProject(event: IpcMainInvokeEvent): Promise<ImportResult> {
@@ -128,45 +110,9 @@ async function handleGetTask(
   taskId: string,
 ): Promise<Task> {
   const project = getProject(projectId);
-  const backlogTask = await getTask(project.path, taskId, listPlanReviews(project.id));
+  const backlogTask = await getTask(project, taskId);
   const session = getTaskSession(project.id, backlogTask.id);
   return { ...backlogTask, researchModel: session?.researchModel ?? null };
-}
-
-/** Approves the plan of a task, refused when it is no longer the plan the user read. */
-async function handleApprovePlan(
-  _event: IpcMainInvokeEvent,
-  projectId: string,
-  taskId: string,
-  shownPlan: string,
-): Promise<void> {
-  const project = getProject(projectId);
-  const task = await getTask(project.path, taskId);
-  const current = task.implementationPlan?.trim() ?? '';
-  if (current === '' || current !== String(shownPlan).trim()) {
-    throw new Error(`The plan of ${task.id} changed. Read it again before approving it.`);
-  }
-
-  const plan = await readTaskPlan(project.path, task.id);
-  if (plan === null) {
-    throw new Error(`Cannot read the plan section of ${task.id}`);
-  }
-  savePlanReview(project.id, task.id, { planHash: planHash(plan), verdict: 'approved' });
-  await resendTasks(project);
-}
-
-async function handleDisapprovePlan(
-  _event: IpcMainInvokeEvent,
-  projectId: string,
-  taskId: string,
-): Promise<void> {
-  const project = getProject(projectId);
-  const plan = await readTaskPlan(project.path, taskId);
-  if (plan === null) {
-    throw new Error(`Task ${taskId} has no plan to disapprove`);
-  }
-  savePlanReview(project.id, taskId, { planHash: planHash(plan), verdict: 'disapproved' });
-  await resendTasks(project);
 }
 
 async function handleListRuns(_event: IpcMainInvokeEvent, projectId: string): Promise<Run[]> {
@@ -286,8 +232,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.projectsSelected, () => getSelectedProjectId());
 
   ipcMain.handle(IPC.tasksList, (_event, projectId: string) => {
-    const project = getProject(projectId);
-    return listTasks(project.path, listPlanReviews(project.id));
+    return listTasks(getProject(projectId));
   });
   ipcMain.handle(IPC.tasksGet, handleGetTask);
   ipcMain.handle(
@@ -304,14 +249,14 @@ export function registerIpcHandlers(): void {
   );
   ipcMain.handle(
     IPC.tasksApprovePlan,
-    (event, projectId: string, taskId: string, shownPlan: string) =>
+    (_event, projectId: string, taskId: string, shownPlan: string) =>
       logged(projectId, { action: 'approvePlan', taskId, detail: 'Approved the plan' }, () =>
-        handleApprovePlan(event, projectId, taskId, shownPlan),
+        approvePlan(getProject(projectId), taskId, String(shownPlan)),
       ),
   );
-  ipcMain.handle(IPC.tasksDisapprovePlan, (event, projectId: string, taskId: string) =>
+  ipcMain.handle(IPC.tasksDisapprovePlan, (_event, projectId: string, taskId: string) =>
     logged(projectId, { action: 'disapprovePlan', taskId, detail: 'Disapproved the plan' }, () =>
-      handleDisapprovePlan(event, projectId, taskId),
+      disapprovePlan(getProject(projectId), taskId),
     ),
   );
 
