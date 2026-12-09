@@ -2,7 +2,7 @@ import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatSubject, Model } from '../shared/types';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import researchPromptRaw from './prompts/research.md?raw';
 import chatPromptRaw from './prompts/chat.md?raw';
 import milestoneChatPromptRaw from './prompts/milestone-chat.md?raw';
@@ -101,6 +101,22 @@ export function workPrompt(values: {
   return fillTemplate(workPromptRaw, values);
 }
 
+/**
+ * The Claude Code binary unpacked from the asar archive of a packaged app, or nothing in development.
+ * The SDK resolves its binary inside app.asar, where it cannot be spawned.
+ */
+function packagedClaudeExecutable(): Pick<Options, 'pathToClaudeCodeExecutable'> {
+  const binaryPackage = `claude-agent-sdk-${process.platform}-${process.arch}`;
+  const unpackedDir = join(process.resourcesPath ?? '', 'app.asar.unpacked');
+  const binary = join(unpackedDir, 'node_modules', '@anthropic-ai', binaryPackage, 'claude');
+
+  if (!process.resourcesPath || !existsSync(binary)) {
+    return {};
+  }
+
+  return { pathToClaudeCodeExecutable: binary };
+}
+
 /** The backlog MCP server of a project, started by the backlog CLI. */
 function backlogServer(root: string): NonNullable<Options['mcpServers']>[string] {
   return { command: 'backlog', args: ['mcp', 'start', '--cwd', root] };
@@ -121,6 +137,7 @@ export function researchOptions(root: string, model: Model | null): Options {
     settingSources: [],
     systemPrompt: agentSystemPrompt(root),
     env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    ...packagedClaudeExecutable(),
     ...(model ? { model } : {}),
   };
 }
@@ -151,6 +168,7 @@ export function projectChatOptions(root: string, sessionId: string | null): Opti
     settingSources: [],
     systemPrompt: agentSystemPrompt(root),
     env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    ...packagedClaudeExecutable(),
     includePartialMessages: true,
     ...(sessionId ? { resume: sessionId } : {}),
   };
@@ -171,6 +189,7 @@ export function workOptions(root: string, worktree: string, model: Model | null)
     settingSources: [],
     systemPrompt: agentSystemPrompt(worktree),
     env: { ...process.env, BACKLOG_CWD: root, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    ...packagedClaudeExecutable(),
     ...(model ? { model } : {}),
   };
 }
