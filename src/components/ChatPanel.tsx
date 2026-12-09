@@ -3,6 +3,7 @@ import {
   type KeyboardEvent,
   type SubmitEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useReducer,
   useState,
@@ -14,6 +15,9 @@ import { chatReducer, initialChatState } from '../chat';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+
+/** How close to the bottom, in pixels, the message column counts as scrolled to the end. */
+const STICK_DISTANCE = 48;
 
 type ChatPanelProps = {
   projectId: string;
@@ -172,9 +176,45 @@ export function ChatPanel({ projectId, subject }: ChatPanelProps): JSX.Element {
   const lastId = messages.length - 1;
   const hints = chatHints(subject);
 
+  // Follows the newest message while the column is scrolled to its end. Scrolling up stops it.
+  const column = useRef<HTMLDivElement>(null);
+  const stuckToBottom = useRef(true);
+
+  function scrollToBottom(): void {
+    const element = column.current;
+    if (element && stuckToBottom.current) {
+      element.scrollTop = element.scrollHeight;
+    }
+  }
+
+  function handleScroll(): void {
+    const element = column.current;
+    if (element) {
+      const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+      stuckToBottom.current = distance <= STICK_DISTANCE;
+    }
+  }
+
+  useLayoutEffect(scrollToBottom, [messages]);
+
+  // A panel shown again after being hidden, or resized, scrolls back to its end.
+  useEffect(() => {
+    const element = column.current;
+    if (!element) {
+      return;
+    }
+    const observer = new ResizeObserver(scrollToBottom);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div className="flex h-full flex-col gap-2">
-      <div className="flex flex-1 flex-col gap-2 overflow-y-auto text-sm">
+      <div
+        ref={column}
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto text-sm"
+        onScroll={handleScroll}
+      >
         {loadError && <p className="text-destructive">Cannot load the chat: {loadError}</p>}
         {conversation && messages.length === 0 && (
           <p className="text-muted-foreground">{hints.empty}</p>
