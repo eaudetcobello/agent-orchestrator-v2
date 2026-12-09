@@ -131,7 +131,7 @@ Run the unit tests with `npm test`.
 
 ### Work log
 
-- The Work log button at the right of the title bar opens a modal with your actions in the selected project, newest first: research, start, stop, merge, approve and disapprove a plan, status change, archive, model change, chat message, and the start and stop of a sequence. Each line shows the time, the task, what was done and, for a failed action, its error. The log is kept across restarts, holds the last 500 actions on screen, and the open modal adds new actions as they happen.
+- The Work log button at the right of the title bar opens a modal with your actions in the selected project, newest first: research, start, stop, merge, approve and disapprove a plan, status change, archive, model change, chat message, and the start and stop of a sequence. Each line shows the time, the task, what was done and, for a failed action, its error. The log is kept across restarts, holds the last 500 actions on screen, and the open modal adds new actions as they happen. A successful merge has a View changes button that opens the changes view of that merge. A merge from before the app recorded merges shows an error instead.
 
 ### Milestones and sequences
 
