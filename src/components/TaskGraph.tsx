@@ -46,7 +46,7 @@ type TaskGraphProps = {
   onProjectChat: (milestone: ChatTarget | undefined) => void;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom, with a button on its left that opens the project chat. With a milestone chosen, two buttons on its right focus the previous and next milestone, and the bar can open a chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
 export function TaskGraph({
   tasks,
   runs,
@@ -244,7 +244,7 @@ export function TaskGraph({
   }
 
   function chatInProject(): void {
-    onProjectChat(shownMilestone && milestoneChat(shownMilestone));
+    onProjectChat(undefined);
   }
 
   // The milestones before and after the shown one, in the order of the filter menu. Null at either end.
@@ -271,7 +271,15 @@ export function TaskGraph({
         onReviewAll,
         onChat: chatAboutMilestone,
       })
-    : [];
+    : [
+        {
+          id: 'chat',
+          label: 'Chat about this project',
+          icon: <MessageSquareIcon />,
+          title: "Chat in the project's root folder. The agent can edit files and run commands.",
+          onClick: chatInProject,
+        },
+      ];
 
   return (
     <TaskActionsContext.Provider value={actions}>
@@ -323,17 +331,7 @@ export function TaskGraph({
             <div className="pointer-events-auto justify-self-start">
               <Controls showInteractive={false} style={{ position: 'static', margin: 0 }} />
             </div>
-            {/* The project chat button hangs off the left of the bar, so the bar stays centered. */}
             <div className="pointer-events-auto relative min-w-0">
-              <Button
-                variant="outline"
-                className="absolute right-full bottom-0 mr-2 h-11 gap-2 rounded-lg bg-background shadow-lg"
-                title="Chat in the project's root folder. The agent can edit files and run commands."
-                onClick={chatInProject}
-              >
-                <MessageSquareIcon />
-                Project chat
-              </Button>
               <ActionBar title={shownMilestone?.title ?? 'All tasks'} actions={barActions} />
 
               {/* With a milestone shown, the previous and next milestone buttons hang off the right of the bar. */}
