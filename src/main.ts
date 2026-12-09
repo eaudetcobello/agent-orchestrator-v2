@@ -1,13 +1,10 @@
 import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
-import { watchTasks } from './main/backlog';
+import { stopAllChats } from './main/chat';
 import { open } from './main/db';
 import { registerIpcHandlers } from './main/ipc';
-import { appendFileSync } from 'node:fs';
-
-const PROJECT_PATH = app.getAppPath();
-const BACKLOG_FOLDER = 'backlog/';
+import { stopAllRuns } from './main/runs';
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
 if (started) {
@@ -45,13 +42,8 @@ app.whenReady().then(() => {
 
   open(dbPath);
 
-  registerIpcHandlers(PROJECT_PATH);
-
-  watchTasks(PROJECT_PATH, BACKLOG_FOLDER, (tasks) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send('tasks:changed', tasks);
-    }
-  });
+  // The renderer selects a project at start, which starts watching its backlog.
+  registerIpcHandlers();
 
   createWindow();
 
@@ -64,6 +56,12 @@ app.whenReady().then(() => {
   });
 });
 
+// Aborting a run or a chat answer ends its Claude Code process, so no agent outlives the app.
+app.on('before-quit', () => {
+  stopAllRuns();
+  stopAllChats();
+});
+
 // Quit when all windows are closed, except on macOS. There, it's common
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
@@ -72,6 +70,3 @@ app.on('window-all-closed', () => {
     app.quit();
   }
 });
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and import them here.

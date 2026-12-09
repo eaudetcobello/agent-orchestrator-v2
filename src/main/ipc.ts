@@ -1,71 +1,208 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron/main';
-import { archiveTask, getTask, listTasks, setTaskStatus } from './backlog';
-import { chatTask, researchTask } from './claude';
-import { getTaskRecord } from './db';
-import type { Task } from '../shared/types';
+import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron/main';
+import { IPC } from '../shared/ipc';
+import { MODELS } from '../shared/types';
+import type {
+  BacklogTask,
+  Conversation,
+  ImportResult,
+  Model,
+  ModelKind,
+  Project,
+  Run,
+  RunKind,
+  Sequence,
+  Task,
+  TaskModels,
+  TaskStatus,
+} from '../shared/types';
+import { archiveTask, getTask, listTasks, setTaskStatus, watchTasks } from './backlog';
+import { forgetChats, getConversation, onChatEvent, sendChatMessage } from './chat';
+import { getTaskSession, listModels, listProjects, setModel } from './db';
+import { mergeTask, researchTask, restoreRuns, workOnTask } from './lifecycle';
+import {
+  getProject,
+  getSelectedProjectId,
+  importProject,
+  InvalidProjectError,
+  removeProject,
+  setSelectedProjectId,
+} from './projects';
+import { forgetRuns, listRuns, onRunChanged, stopRun } from './runs';
+import {
+  forgetSequence,
+  getSequence,
+  onSequenceChanged,
+  startSequence,
+  stopSequence,
+} from './sequence';
 
-/** Registers every handler the renderer calls through window.electronAPI. */
-export function registerIpcHandlers(projectPath: string): void {
-  const running = new Map<string, AbortController>();
+/** Stops watching the backlog of the selected project. */
+let stopWatching: () => void = () => {};
 
-  ipcMain.handle('tasks:get', async (_event: IpcMainInvokeEvent, taskId: string): Promise<Task> => {
-    const backlogTask = await getTask(projectPath, taskId);
-    const taskRecord = getTaskRecord(taskId);
-    return {
-      ...backlogTask,
-      researchModel: taskRecord?.researchModel ?? null,
-    };
-  });
-  ipcMain.handle('tasks:list', () => listTasks(projectPath));
-  ipcMain.handle('tasks:setStatus', (_, taskId, status) =>
-    setTaskStatus(projectPath, taskId, status),
+/** Sends an event to every window of the app. */
+function sendToAllWindows(channel: string, payload: unknown): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.webContents.send(channel, payload);
+  }
+}
+
+/** Watches the backlog of a project and sends its tasks to the renderer after each change. */
+function watchProject(project: Project): void {
+  stopWatching();
+
+  function sendTasks(tasks: BacklogTask[]): void {
+    sendToAllWindows(IPC.tasksChanged, { projectId: project.id, tasks });
+  }
+  stopWatching = watchTasks(project.path, sendTasks);
+}
+
+async function handleImportProject(event: IpcMainInvokeEvent): Promise<ImportResult> {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const options = { title: 'Import a project', properties: ['openDirectory' as const] };
+  const choice = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  if (choice.canceled || choice.filePaths.length === 0) {
+    return null;
+  }
+
+  try {
+    return { project: await importProject(choice.filePaths[0]) };
+  } catch (error) {
+    if (error instanceof InvalidProjectError) {
+      return { error: error.message };
+    }
+    throw error;
+  }
+}
+
+function handleRemoveProject(_event: IpcMainInvokeEvent, projectId: string): void {
+  if (getSelectedProjectId() === projectId) {
+    stopWatching();
+    stopWatching = () => {};
+  }
+  forgetSequence(projectId);
+  forgetRuns(projectId);
+  forgetChats(projectId);
+  removeProject(projectId);
+}
+
+function handleSelectProject(_event: IpcMainInvokeEvent, projectId: string): void {
+  const project = getProject(projectId);
+  setSelectedProjectId(project.id);
+  watchProject(project);
+}
+
+async function handleGetTask(
+  _event: IpcMainInvokeEvent,
+  projectId: string,
+  taskId: string,
+): Promise<Task> {
+  const project = getProject(projectId);
+  const backlogTask = await getTask(project.path, taskId);
+  const session = getTaskSession(project.id, backlogTask.id);
+  return { ...backlogTask, researchModel: session?.researchModel ?? null };
+}
+
+async function handleListRuns(_event: IpcMainInvokeEvent, projectId: string): Promise<Run[]> {
+  const project = getProject(projectId);
+  await restoreRuns(project);
+  return listRuns(project.id);
+}
+
+function handleSetModel(
+  _event: IpcMainInvokeEvent,
+  projectId: string,
+  taskId: string,
+  kind: ModelKind,
+  model: Model | null,
+): TaskModels {
+  const validKind = kind === 'research' || kind === 'work';
+  const validModel = model === null || (MODELS as readonly string[]).includes(model);
+  if (!validKind || !validModel) {
+    throw new Error(`Unknown model choice: ${kind} ${model}`);
+  }
+  return setModel(getProject(projectId).id, taskId, kind, model);
+}
+
+function handleSendChat(
+  _event: IpcMainInvokeEvent,
+  projectId: string,
+  taskId: string,
+  text: string,
+): Conversation {
+  if (text.trim() === '') {
+    throw new Error('The message is empty');
+  }
+  return sendChatMessage(getProject(projectId), taskId, text);
+}
+
+function handleStartSequence(
+  _event: IpcMainInvokeEvent,
+  projectId: string,
+  kind: RunKind,
+  taskIds: string[],
+): Sequence {
+  if (taskIds.length === 0) {
+    throw new Error('A sequence needs at least one task');
+  }
+  return startSequence(getProject(projectId), kind, taskIds);
+}
+
+/** Registers every handler the renderer calls through window.electronAPI, and forwards the run, chat and sequence changes to the renderer. */
+export function registerIpcHandlers(): void {
+  onRunChanged((run) => sendToAllWindows(IPC.runChanged, run));
+  onChatEvent((event) => sendToAllWindows(IPC.chatEvent, event));
+  onSequenceChanged((sequence) => sendToAllWindows(IPC.sequenceChanged, sequence));
+
+  ipcMain.handle(IPC.projectsList, () => listProjects());
+  ipcMain.handle(IPC.projectsImport, handleImportProject);
+  ipcMain.handle(IPC.projectsRemove, handleRemoveProject);
+  ipcMain.handle(IPC.projectsSelect, handleSelectProject);
+  ipcMain.handle(IPC.projectsSelected, () => getSelectedProjectId());
+
+  ipcMain.handle(IPC.tasksList, (_event, projectId: string) =>
+    listTasks(getProject(projectId).path),
   );
-  ipcMain.handle('tasks:archive', (_, taskId) => archiveTask(projectPath, taskId));
-  ipcMain.handle('agent:research', async (event, taskId) => {
-    if (running.has(taskId)) {
-      throw new Error('Agent already running.');
-    }
+  ipcMain.handle(IPC.tasksGet, handleGetTask);
+  ipcMain.handle(
+    IPC.tasksSetStatus,
+    (_event, projectId: string, taskId: string, status: TaskStatus) =>
+      setTaskStatus(getProject(projectId).path, taskId, status),
+  );
+  ipcMain.handle(IPC.tasksArchive, (_event, projectId: string, taskId: string) =>
+    archiveTask(getProject(projectId).path, taskId),
+  );
 
-    const controller = new AbortController();
-    running.set(taskId, controller);
+  ipcMain.handle(IPC.runsList, handleListRuns);
+  ipcMain.handle(IPC.runsResearch, (_event, projectId: string, taskId: string) =>
+    researchTask(getProject(projectId), taskId),
+  );
+  ipcMain.handle(IPC.runsStart, (_event, projectId: string, taskId: string) =>
+    workOnTask(getProject(projectId), taskId),
+  );
+  ipcMain.handle(IPC.runsStop, (_event, projectId: string, taskId: string) =>
+    stopRun(getProject(projectId).id, taskId),
+  );
+  ipcMain.handle(IPC.runsMerge, (_event, projectId: string, taskId: string) =>
+    mergeTask(getProject(projectId), taskId),
+  );
 
-    const send = (msg: unknown) => event.sender.send('agent:message', taskId, msg);
-    try {
-      return await researchTask(projectPath, taskId, send, controller);
-    } catch (error) {
-      // A cancelled run returns null so the renderer does not show it as an error.
-      if (controller.signal.aborted) {
-        return null;
-      }
-      throw error;
-    } finally {
-      running.delete(taskId);
-    }
-  });
-  ipcMain.handle('agent:cancel', (_event, taskId) => {
-    running.get(taskId)?.abort();
-  });
-  ipcMain.handle('agent:chat', async (event, taskId, text) => {
-    if (running.has(taskId)) {
-      throw new Error('Agent already running.');
-    }
+  ipcMain.handle(IPC.modelsList, (_event, projectId: string) =>
+    listModels(getProject(projectId).id),
+  );
+  ipcMain.handle(IPC.modelsSet, handleSetModel);
 
-    const controller = new AbortController();
-    running.set(taskId, controller);
+  ipcMain.handle(IPC.chatGet, (_event, projectId: string, taskId: string) =>
+    getConversation(getProject(projectId).id, taskId),
+  );
+  ipcMain.handle(IPC.chatSend, handleSendChat);
 
-    const send = (msg: unknown) => {
-      event.sender.send('agent:message', taskId, msg);
-    };
-    try {
-      return await chatTask(projectPath, taskId, text, send, controller);
-    } catch (error) {
-      // A cancelled run returns null so the renderer does not show it as an error.
-      if (controller.signal.aborted) {
-        return null;
-      }
-      throw error;
-    } finally {
-      running.delete(taskId);
-    }
-  });
+  ipcMain.handle(IPC.sequenceGet, (_event, projectId: string) =>
+    getSequence(getProject(projectId).id),
+  );
+  ipcMain.handle(IPC.sequenceStart, handleStartSequence);
+  ipcMain.handle(IPC.sequenceStop, (_event, projectId: string) =>
+    stopSequence(getProject(projectId).id),
+  );
 }

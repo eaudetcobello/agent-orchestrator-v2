@@ -1,71 +1,127 @@
-// oxlint-disable eslint-plugin-unicorn/no-empty-file
 // See the Electron documentation for details on how to use preload scripts:
 // https://www.electronjs.org/docs/latest/tutorial/process-model#preload-scripts
 
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron/renderer';
+import { IPC } from './shared/ipc';
 import type {
   Api,
   BacklogTask,
-  TaskStatus,
+  ChatEvent,
+  Conversation,
+  ImportResult,
+  Model,
+  ModelKind,
+  Project,
+  Run,
+  RunKind,
+  Sequence,
   StopListening,
   Task,
-  ResearchResult,
-  ChatResult,
+  TaskModels,
+  TasksChange,
+  TaskStatus,
 } from './shared/types';
-import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+
+/** Calls back with the payload of each event sent on a channel, until the returned function is called. */
+function listen<T>(channel: string, callback: (payload: T) => void): StopListening {
+  function handleEvent(_event: IpcRendererEvent, payload: T): void {
+    callback(payload);
+  }
+
+  ipcRenderer.on(channel, handleEvent);
+
+  function stopListening(): void {
+    ipcRenderer.removeListener(channel, handleEvent);
+  }
+  return stopListening;
+}
 
 const api: Api = {
-  getTask(taskId: string): Promise<Task> {
-    return ipcRenderer.invoke('tasks:get', taskId);
+  listProjects(): Promise<Project[]> {
+    return ipcRenderer.invoke(IPC.projectsList);
   },
-  listTasks(): Promise<BacklogTask[]> {
-    return ipcRenderer.invoke('tasks:list');
+  importProject(): Promise<ImportResult> {
+    return ipcRenderer.invoke(IPC.projectsImport);
   },
-
-  setTaskStatus(taskId: string, status: TaskStatus): Promise<void> {
-    return ipcRenderer.invoke('tasks:setStatus', taskId, status);
+  removeProject(projectId: string): Promise<void> {
+    return ipcRenderer.invoke(IPC.projectsRemove, projectId);
   },
-
-  archiveTask(taskId: string): Promise<void> {
-    return ipcRenderer.invoke('tasks:archive', taskId);
+  selectProject(projectId: string): Promise<void> {
+    return ipcRenderer.invoke(IPC.projectsSelect, projectId);
   },
-
-  onTasksChanged(callback: (tasks: BacklogTask[]) => void): StopListening {
-    function handleTasksChanged(_event: IpcRendererEvent, tasks: BacklogTask[]) {
-      callback(tasks);
-    }
-
-    ipcRenderer.on('tasks:changed', handleTasksChanged);
-
-    function stopListening() {
-      ipcRenderer.removeListener('tasks:changed', handleTasksChanged);
-    }
-    return stopListening;
+  getSelectedProject(): Promise<string | null> {
+    return ipcRenderer.invoke(IPC.projectsSelected);
   },
 
-  onAgentMessage(callback: (taskId: string, message: SDKMessage) => void): StopListening {
-    function handleAgentMessage(_event: IpcRendererEvent, taskId: string, message: SDKMessage) {
-      callback(taskId, message);
-    }
-
-    ipcRenderer.on('agent:message', handleAgentMessage);
-
-    function stopListening() {
-      ipcRenderer.removeListener('agent:message', handleAgentMessage);
-    }
-    return stopListening;
+  listTasks(projectId: string): Promise<BacklogTask[]> {
+    return ipcRenderer.invoke(IPC.tasksList, projectId);
+  },
+  getTask(projectId: string, taskId: string): Promise<Task> {
+    return ipcRenderer.invoke(IPC.tasksGet, projectId, taskId);
+  },
+  setTaskStatus(projectId: string, taskId: string, status: TaskStatus): Promise<void> {
+    return ipcRenderer.invoke(IPC.tasksSetStatus, projectId, taskId, status);
+  },
+  archiveTask(projectId: string, taskId: string): Promise<void> {
+    return ipcRenderer.invoke(IPC.tasksArchive, projectId, taskId);
   },
 
-  researchTask(taskId: string): Promise<ResearchResult | null> {
-    return ipcRenderer.invoke('agent:research', taskId);
+  listRuns(projectId: string): Promise<Run[]> {
+    return ipcRenderer.invoke(IPC.runsList, projectId);
+  },
+  researchTask(projectId: string, taskId: string): Promise<Run> {
+    return ipcRenderer.invoke(IPC.runsResearch, projectId, taskId);
+  },
+  startTask(projectId: string, taskId: string): Promise<Run> {
+    return ipcRenderer.invoke(IPC.runsStart, projectId, taskId);
+  },
+  stopRun(projectId: string, taskId: string): Promise<Run> {
+    return ipcRenderer.invoke(IPC.runsStop, projectId, taskId);
+  },
+  mergeTask(projectId: string, taskId: string): Promise<string> {
+    return ipcRenderer.invoke(IPC.runsMerge, projectId, taskId);
   },
 
-  cancelAgent(taskId: string): Promise<void> {
-    return ipcRenderer.invoke('agent:cancel', taskId);
+  listModels(projectId: string): Promise<Record<string, TaskModels>> {
+    return ipcRenderer.invoke(IPC.modelsList, projectId);
+  },
+  setModel(
+    projectId: string,
+    taskId: string,
+    kind: ModelKind,
+    model: Model | null,
+  ): Promise<TaskModels> {
+    return ipcRenderer.invoke(IPC.modelsSet, projectId, taskId, kind, model);
   },
 
-  sendChatMessage(taskId: string, text: string): Promise<ChatResult | null> {
-    return ipcRenderer.invoke('agent:chat', taskId, text);
+  getChat(projectId: string, taskId: string): Promise<Conversation> {
+    return ipcRenderer.invoke(IPC.chatGet, projectId, taskId);
+  },
+  sendChatMessage(projectId: string, taskId: string, text: string): Promise<Conversation> {
+    return ipcRenderer.invoke(IPC.chatSend, projectId, taskId, text);
+  },
+
+  getSequence(projectId: string): Promise<Sequence | null> {
+    return ipcRenderer.invoke(IPC.sequenceGet, projectId);
+  },
+  startSequence(projectId: string, kind: RunKind, taskIds: string[]): Promise<Sequence> {
+    return ipcRenderer.invoke(IPC.sequenceStart, projectId, kind, taskIds);
+  },
+  stopSequence(projectId: string): Promise<Sequence> {
+    return ipcRenderer.invoke(IPC.sequenceStop, projectId);
+  },
+
+  onTasksChanged(callback: (change: TasksChange) => void): StopListening {
+    return listen(IPC.tasksChanged, callback);
+  },
+  onRunChanged(callback: (run: Run) => void): StopListening {
+    return listen(IPC.runChanged, callback);
+  },
+  onChatEvent(callback: (event: ChatEvent) => void): StopListening {
+    return listen(IPC.chatEvent, callback);
+  },
+  onSequenceChanged(callback: (sequence: Sequence) => void): StopListening {
+    return listen(IPC.sequenceChanged, callback);
   },
 };
 

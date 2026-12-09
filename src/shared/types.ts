@@ -1,25 +1,52 @@
-import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-
-export type ResearchResult = {
-  summary: string;
+/** A folder with a Backlog.md backlog that the user imported. */
+export type Project = {
+  id: string;
+  name: string;
+  path: string;
 };
 
-export type ChatResult = {
-  text: string;
+/** What importing a folder gives: the project, an error to show, or null when the user cancelled the dialog. */
+export type ImportResult = { project: Project } | { error: string } | null;
+
+/** A Backlog milestone. `title` equals `id` when no milestone file has this id. */
+export type Milestone = {
+  id: string;
+  title: string;
 };
 
+/** A task as the canvas shows it. */
 export type BacklogTask = {
   id: string;
   title: string;
   status: string;
   dependencies: string[];
-  parentTaskId: string;
+  parentTaskId: string | null;
+  /** True when every dependency is done, as the backlog CLI reports it. */
   isReady: boolean;
-  description: string | null;
-  implementationPlan: string | null;
+  hasPlan: boolean;
+  milestone: Milestone | null;
 };
 
-export type Task = BacklogTask & { researchModel: string | null };
+export type AcceptanceCriterion = {
+  index: number;
+  text: string;
+  checked: boolean;
+};
+
+/** A task with the content the plan view shows. */
+export type Task = BacklogTask & {
+  description: string | null;
+  implementationPlan: string | null;
+  acceptanceCriteria: AcceptanceCriterion[];
+  /** The model of the research run that wrote the plan, null when no run wrote it. */
+  researchModel: string | null;
+};
+
+/** The tasks of a project after a change of its backlog files. */
+export type TasksChange = {
+  projectId: string;
+  tasks: BacklogTask[];
+};
 
 export enum TaskStatus {
   TODO = 'To Do',
@@ -27,20 +54,131 @@ export enum TaskStatus {
   DONE = 'Done',
 }
 
+/** True for a task in the Backlog final status. */
+export function isDone(status: string | undefined): boolean {
+  return status?.trim().toLowerCase() === 'done';
+}
+
+/** The model aliases a task can choose. The Agent SDK accepts them as its `model` option. */
+export const MODELS = ['opus', 'sonnet', 'haiku'] as const;
+
+export type Model = (typeof MODELS)[number];
+
+/** Research covers the research run and the chat, work covers the work run. */
+export type ModelKind = 'research' | 'work';
+
+/** The models of one task. Null leaves the Claude Code default. */
+export type TaskModels = Record<ModelKind, Model | null>;
+
+/** What a run does on its task: write the plan or implement it. */
+export type RunKind = 'research' | 'work';
+
+export type RunState = 'running' | 'done' | 'failed' | 'stopped';
+
+/** One agent run on a task. Runs live in the main process memory only. */
+export type Run = {
+  projectId: string;
+  taskId: string;
+  kind: RunKind;
+  state: RunState;
+  /** The last tool call or text of the agent, empty until the first one. */
+  step: string;
+  /** The Agent SDK session id, null until the agent reports it. */
+  sessionId: string | null;
+  /** The error text of a failed run, null otherwise. */
+  error: string | null;
+  /** The task branch of a work run that is not merged yet, null otherwise. */
+  branch: string | null;
+};
+
+/** Runs of one kind on a list of tasks, one after another. */
+export type Sequence = {
+  projectId: string;
+  kind: RunKind;
+  /** The tasks in the order they run. */
+  taskIds: string[];
+  /** The position of the task being run, or where the sequence failed or stopped. Equals the length of taskIds once done. */
+  index: number;
+  state: RunState;
+  /** The error text of a failed sequence, prefixed with the task id, null otherwise. */
+  error: string | null;
+};
+
+/** One message of a task chat. `id` is its index in the conversation. */
+export type ChatMessage = {
+  id: number;
+  role: 'user' | 'assistant';
+  text: string;
+  /** The error text of an answer that failed or was stopped, null otherwise. */
+  error: string | null;
+};
+
+/** The chat of one task with its agent. */
+export type Conversation = {
+  projectId: string;
+  taskId: string;
+  /** True while the agent answers the last message. */
+  answering: boolean;
+  messages: ChatMessage[];
+};
+
+/** A change of a conversation, streamed to the renderer while the agent answers. */
+export type ChatEvent =
+  | { kind: 'message'; projectId: string; taskId: string; message: ChatMessage }
+  /** Text appended to a message. `offset` is the length of its text before the append. */
+  | {
+      kind: 'delta';
+      projectId: string;
+      taskId: string;
+      messageId: number;
+      offset: number;
+      text: string;
+    }
+  | { kind: 'end'; projectId: string; taskId: string; messageId: number; error: string | null };
+
 /** Call to stop receiving updates. */
 export type StopListening = () => void;
 
 export type Api = {
-  sendChatMessage(taskId: string, text: string): Promise<ChatResult | null>;
+  listProjects(): Promise<Project[]>;
+  /** Opens the folder dialog and imports the chosen folder. */
+  importProject(): Promise<ImportResult>;
+  /** Forgets a project and its chats. Files on disk stay. */
+  removeProject(projectId: string): Promise<void>;
+  /** Watches the project's backlog and remembers it as the selection for the next start. */
+  selectProject(projectId: string): Promise<void>;
+  getSelectedProject(): Promise<string | null>;
 
-  getTask(taskId: string): Promise<Task>;
-  listTasks(): Promise<BacklogTask[]>;
-  setTaskStatus(taskId: string, status: TaskStatus): Promise<void>;
-  archiveTask(taskId: string): Promise<void>;
+  listTasks(projectId: string): Promise<BacklogTask[]>;
+  getTask(projectId: string, taskId: string): Promise<Task>;
+  setTaskStatus(projectId: string, taskId: string, status: TaskStatus): Promise<void>;
+  archiveTask(projectId: string, taskId: string): Promise<void>;
 
-  onTasksChanged(callback: (tasks: BacklogTask[]) => void): StopListening;
-  onAgentMessage(callback: (taskId: string, message: SDKMessage) => void): StopListening;
+  listRuns(projectId: string): Promise<Run[]>;
+  researchTask(projectId: string, taskId: string): Promise<Run>;
+  startTask(projectId: string, taskId: string): Promise<Run>;
+  stopRun(projectId: string, taskId: string): Promise<Run>;
+  /** Merges the branch of a done work run into the project's current branch. Resolves with the branch. */
+  mergeTask(projectId: string, taskId: string): Promise<string>;
 
-  researchTask(taskId: string): Promise<ResearchResult | null>;
-  cancelAgent(taskId: string): Promise<void>;
+  listModels(projectId: string): Promise<Record<string, TaskModels>>;
+  setModel(
+    projectId: string,
+    taskId: string,
+    kind: ModelKind,
+    model: Model | null,
+  ): Promise<TaskModels>;
+
+  getChat(projectId: string, taskId: string): Promise<Conversation>;
+  /** Sends a message and resolves at once. The answer streams through onChatEvent. */
+  sendChatMessage(projectId: string, taskId: string, text: string): Promise<Conversation>;
+
+  getSequence(projectId: string): Promise<Sequence | null>;
+  startSequence(projectId: string, kind: RunKind, taskIds: string[]): Promise<Sequence>;
+  stopSequence(projectId: string): Promise<Sequence>;
+
+  onTasksChanged(callback: (change: TasksChange) => void): StopListening;
+  onRunChanged(callback: (run: Run) => void): StopListening;
+  onChatEvent(callback: (event: ChatEvent) => void): StopListening;
+  onSequenceChanged(callback: (sequence: Sequence) => void): StopListening;
 };
