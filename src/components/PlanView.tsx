@@ -117,7 +117,7 @@ function ApprovalBar({
 }
 
 // Shows a task's description, acceptance criteria and plan, with its chat in a sidebar the header button shows or hides. Refetches when Backlog.md files change.
-// Approve records the approval and moves to the next plan of the walk, or closes; Disapprove removes it and focuses the chat.
+// Approve records the approval and moves to the next plan of the walk; the view stays open; Disapprove removes it and focuses the chat.
 export function PlanViewDialog({
   projectId,
   taskId,
@@ -186,8 +186,6 @@ export function PlanViewDialog({
 
     if (walk && walk.index < walk.total - 1) {
       walk.onMove(1);
-    } else {
-      onClose();
     }
   }
 
