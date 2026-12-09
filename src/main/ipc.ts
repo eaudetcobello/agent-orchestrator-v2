@@ -126,10 +126,12 @@ function handleSetModel(
   return setModel(getProject(projectId).id, taskId, kind, model);
 }
 
-/** Checks a chat subject sent by the renderer. */
-function checkSubject(subject: ChatSubject): ChatSubject {
-  const validKind = subject?.kind === 'task' || subject?.kind === 'milestone';
-  if (!validKind || typeof subject.id !== 'string' || subject.id === '') {
+/** Checks a chat subject sent by the renderer. A project subject must name the project of the call. */
+function checkSubject(projectId: string, subject: ChatSubject): ChatSubject {
+  const kinds = ['task', 'milestone', 'project'];
+  const valid =
+    kinds.includes(subject?.kind) && typeof subject.id === 'string' && subject.id !== '';
+  if (!valid || (subject.kind === 'project' && subject.id !== projectId)) {
     throw new Error('Unknown chat subject');
   }
   return { kind: subject.kind, id: subject.id };
@@ -144,7 +146,7 @@ function handleSendChat(
   if (text.trim() === '') {
     throw new Error('The message is empty');
   }
-  return sendChatMessage(getProject(projectId), checkSubject(subject), text);
+  return sendChatMessage(getProject(projectId), checkSubject(projectId, subject), text);
 }
 
 function handleStartSequence(
@@ -204,7 +206,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.modelsSet, handleSetModel);
 
   ipcMain.handle(IPC.chatGet, (_event, projectId: string, subject: ChatSubject) =>
-    getConversation(getProject(projectId).id, checkSubject(subject)),
+    getConversation(getProject(projectId).id, checkSubject(projectId, subject)),
   );
   ipcMain.handle(IPC.chatSend, handleSendChat);
 

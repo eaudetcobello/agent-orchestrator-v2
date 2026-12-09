@@ -12,12 +12,14 @@ import { dependentsMap, dependentsOf, hiddenTasks } from '../hide';
 import { layoutTasks } from '../layout';
 import { milestoneColors, milestonesOf } from '../milestones';
 import { type TaskActions, TaskActionsContext } from '../TaskActionsContext';
+import { MessageSquareIcon } from 'lucide-react';
 import { ActionBar } from './ActionBar';
 import type { ChatTarget } from './ChatDialog';
 import { FilterMenu } from './FilterMenu';
 import { ProgressCard } from './ProgressCard';
 import { type BarHandlers, milestoneActions, sequenceStatus } from './milestoneActions';
 import { TaskNode, type TaskNodeType } from './TaskNode';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 // Declared outside the component: a new object on each render makes React Flow remount every node.
@@ -40,9 +42,11 @@ type TaskGraphProps = {
   onStopSequence: () => void;
   /** Opens a chat about what the action bar is about. */
   onChat: (target: ChatTarget) => void;
+  /** Opens the chat in the project's root folder. */
+  onProjectChat: () => void;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With a milestone chosen it can open a chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom, with a button on its left that opens the project chat. With a milestone chosen it can open a chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
 export function TaskGraph({
   tasks,
   runs,
@@ -52,6 +56,7 @@ export function TaskGraph({
   onReviewAll,
   onStopSequence,
   onChat,
+  onProjectChat,
 }: TaskGraphProps): JSX.Element {
   const parentActions = useContext(TaskActionsContext);
 
@@ -272,7 +277,17 @@ export function TaskGraph({
             <div className="pointer-events-auto justify-self-start">
               <Controls showInteractive={false} style={{ position: 'static', margin: 0 }} />
             </div>
-            <div className="pointer-events-auto min-w-0">
+            {/* The project chat button hangs off the left of the bar, so the bar stays centered. */}
+            <div className="pointer-events-auto relative min-w-0">
+              <Button
+                variant="outline"
+                className="absolute right-full bottom-0 mr-2 h-11 gap-2 rounded-lg bg-background shadow-lg"
+                title="Chat in the project's root folder. The agent can edit files and run commands."
+                onClick={onProjectChat}
+              >
+                <MessageSquareIcon />
+                Project chat
+              </Button>
               <ActionBar title={shownMilestone?.title ?? 'All tasks'} actions={barActions} />
             </div>
           </div>

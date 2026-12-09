@@ -1,22 +1,17 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type {
-  ChatEvent,
-  ChatMessage,
-  ChatSubject,
-  Conversation,
-  Model,
-  Project,
-} from '../shared/types';
-import { chatOptions, chatPrompt } from './claude';
+import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { ChatEvent, ChatMessage, ChatSubject, Conversation, Project } from '../shared/types';
+import { chatOptions, chatPrompt, projectChatOptions } from './claude';
 import {
   getMilestoneSession,
   getModels,
+  getProjectSession,
   getTaskSession,
   listChatMessages,
   saveChatMessage,
   saveChatSession,
   saveMilestoneSession,
+  saveProjectSession,
 } from './db';
 import { isBusy, RunConflictError } from './runs';
 
@@ -48,7 +43,8 @@ export function onChatEvent(listener: (event: ChatEvent) => void): void {
 
 /** "Task TASK-1" or "Milestone m-1", for error texts. */
 function subjectName(subject: ChatSubject): string {
-  return `${subject.kind === 'task' ? 'Task' : 'Milestone'} ${subject.id}`;
+  const names = { task: 'Task', milestone: 'Milestone', project: 'Project' };
+  return `${names[subject.kind]} ${subject.id}`;
 }
 
 /** The key of a subject in a project's chats, so a task and a milestone never share one. */
@@ -93,21 +89,21 @@ export function isAnswering(projectId: string, subject: ChatSubject): boolean {
   return chatsByProject.get(projectId)?.get(subjectKey(subject))?.conversation.answering ?? false;
 }
 
-/** The session the agent resumes and the model it answers with. A task chat resumes the session of the task's research run, so it remembers the research, and uses the task's research model. A milestone chat resumes its own session with the default model. */
-function chatSetup(
-  projectId: string,
-  subject: ChatSubject,
-): { sessionId: string | null; model: Model | null } {
-  if (subject.kind === 'milestone') {
-    return { sessionId: getMilestoneSession(projectId, subject.id), model: null };
+/** The SDK options of a chat message. A task chat resumes the session of the task's research run, so it remembers the research, and uses the task's research model. A milestone chat resumes its own session with the default model. Both can read files and change tasks only. The project chat resumes its own session and can also edit files and run commands in the project root. */
+function chatSetup(project: Project, subject: ChatSubject): Options {
+  switch (subject.kind) {
+    case 'task': {
+      const sessionId = getTaskSession(project.id, subject.id)?.sessionId ?? null;
+      return chatOptions(project.path, sessionId, getModels(project.id, subject.id).research);
+    }
+    case 'milestone':
+      return chatOptions(project.path, getMilestoneSession(project.id, subject.id), null);
+    case 'project':
+      return projectChatOptions(project.path, getProjectSession(project.id));
   }
-  return {
-    sessionId: getTaskSession(projectId, subject.id)?.sessionId ?? null,
-    model: getModels(projectId, subject.id).research,
-  };
 }
 
-/** Sends a message to the agent of a task or milestone and returns the conversation at once. The answer streams as chat events. Throws RunConflictError while a run is running on the task of a task chat, and ChatBusyError while the agent answers. */
+/** Sends a message to the agent of a task, a milestone or the project and returns the conversation at once. The answer streams as chat events. Throws RunConflictError while a run is running on the task of a task chat, and ChatBusyError while the agent answers. */
 export function sendChatMessage(
   project: Project,
   subject: ChatSubject,
@@ -139,8 +135,7 @@ export function sendChatMessage(
   emit({ kind: 'message', projectId: project.id, subject, message: { ...question } });
   emit({ kind: 'message', projectId: project.id, subject, message: { ...answer } });
 
-  const { sessionId, model } = chatSetup(project.id, subject);
-  const options = chatOptions(project.path, sessionId, model);
+  const options = chatSetup(project, subject);
 
   let stream: AsyncIterable<SDKMessage> | undefined;
   try {
@@ -257,10 +252,16 @@ function saveSession(projectId: string, subject: ChatSubject, sessionId: string 
   if (sessionId === null) {
     return;
   }
-  if (subject.kind === 'task') {
-    saveChatSession(projectId, subject.id, sessionId);
-  } else {
-    saveMilestoneSession(projectId, subject.id, sessionId);
+  switch (subject.kind) {
+    case 'task':
+      saveChatSession(projectId, subject.id, sessionId);
+      break;
+    case 'milestone':
+      saveMilestoneSession(projectId, subject.id, sessionId);
+      break;
+    case 'project':
+      saveProjectSession(projectId, sessionId);
+      break;
   }
 }
 

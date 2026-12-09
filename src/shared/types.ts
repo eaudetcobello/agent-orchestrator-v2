@@ -104,8 +104,11 @@ export type Sequence = {
   error: string | null;
 };
 
-/** What a chat is about: one task, or one milestone and its tasks. */
-export type ChatSubject = { kind: 'task'; id: string } | { kind: 'milestone'; id: string };
+/** What a chat is about: one task, one milestone and its tasks, or the whole project. A project subject's id is the project id. */
+export type ChatSubject =
+  | { kind: 'task'; id: string }
+  | { kind: 'milestone'; id: string }
+  | { kind: 'project'; id: string };
 
 /** True when both subjects name the same task or the same milestone. */
 export function sameSubject(a: ChatSubject, b: ChatSubject): boolean {

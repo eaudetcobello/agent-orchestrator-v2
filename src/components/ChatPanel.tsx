@@ -22,16 +22,23 @@ type ChatPanelProps = {
 
 /** The hint shown in an empty chat and the placeholder of its text box. */
 function chatHints(subject: ChatSubject): { empty: string; placeholder: string } {
-  if (subject.kind === 'milestone') {
-    return {
-      empty: `Ask the agent about milestone ${subject.id} and its tasks.`,
-      placeholder: 'Ask about the milestone',
-    };
+  switch (subject.kind) {
+    case 'task':
+      return {
+        empty: `Ask the agent about the plan of ${subject.id}.`,
+        placeholder: 'Ask about the plan',
+      };
+    case 'milestone':
+      return {
+        empty: `Ask the agent about milestone ${subject.id} and its tasks.`,
+        placeholder: 'Ask about the milestone',
+      };
+    case 'project':
+      return {
+        empty: 'Ask the agent anything about the project. It can edit files and run commands.',
+        placeholder: 'Ask or give a command',
+      };
   }
-  return {
-    empty: `Ask the agent about the plan of ${subject.id}.`,
-    placeholder: 'Ask about the plan',
-  };
 }
 
 type MessageBubbleProps = {

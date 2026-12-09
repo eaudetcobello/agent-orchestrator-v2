@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import researchPromptRaw from './prompts/research.md?raw';
 import chatPromptRaw from './prompts/chat.md?raw';
 import milestoneChatPromptRaw from './prompts/milestone-chat.md?raw';
+import projectChatPromptRaw from './prompts/project-chat.md?raw';
 import workPromptRaw from './prompts/work.md?raw';
 
 export const RESEARCH_TOOLS = ['Read', 'Glob', 'Grep'];
@@ -73,13 +74,21 @@ export function researchPrompt(taskId: string): string {
   return fillTemplate(researchPromptRaw, { taskId });
 }
 
-/** The prompt of a chat message: how to handle its task or milestone, then the user's text. */
+/** The instructions of a chat about a subject, read from its file in prompts/. */
+function chatContext(subject: ChatSubject): string {
+  switch (subject.kind) {
+    case 'task':
+      return fillTemplate(chatPromptRaw, { taskId: subject.id });
+    case 'milestone':
+      return fillTemplate(milestoneChatPromptRaw, { milestoneId: subject.id });
+    case 'project':
+      return projectChatPromptRaw;
+  }
+}
+
+/** The prompt of a chat message: how to handle its subject, then the user's text. */
 export function chatPrompt(subject: ChatSubject, text: string): string {
-  const context =
-    subject.kind === 'task'
-      ? fillTemplate(chatPromptRaw, { taskId: subject.id })
-      : fillTemplate(milestoneChatPromptRaw, { milestoneId: subject.id });
-  return `${context}\n\nUser message:\n${text}`;
+  return `${chatContext(subject)}\n\nUser message:\n${text}`;
 }
 
 /** The prompt of a work run, read from prompts/work.md and filled with the task, its branch, its worktree and the project root. */
@@ -122,6 +131,26 @@ export function chatOptions(root: string, sessionId: string | null, model: Model
   return {
     ...options,
     allowedTools: [...(options.allowedTools ?? []), ...CHAT_BACKLOG_TOOLS],
+    includePartialMessages: true,
+    ...(sessionId ? { resume: sessionId } : {}),
+  };
+}
+
+/** The SDK options of one message of the project chat: every tool, shell commands included, with no permission prompts in the project root, streamed text, and the session to resume. */
+export function projectChatOptions(root: string, sessionId: string | null): Options {
+  return {
+    cwd: root,
+    tools: { type: 'preset', preset: 'claude_code' },
+    permissionMode: 'bypassPermissions',
+    allowDangerouslySkipPermissions: true,
+    mcpServers: {
+      backlog: backlogServer(root),
+      loom: { type: 'http', url: LOOM_MCP_URL },
+    },
+    strictMcpConfig: true,
+    settingSources: [],
+    systemPrompt: agentSystemPrompt(root),
+    env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
     includePartialMessages: true,
     ...(sessionId ? { resume: sessionId } : {}),
   };

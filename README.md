@@ -43,7 +43,7 @@ Main process modules (`src/main/`):
 - `lifecycle.ts`: when a research or work run may start, what a done run must leave behind, and the merge of a done work run.
 - `worktree.ts`: the git worktree and branch of each work run.
 - `sequence.ts`: research or work runs on a list of tasks, one after another.
-- `chat.ts`: the chat of each task and each milestone, streamed to the renderer.
+- `chat.ts`: the chat of each task, each milestone and the project, streamed to the renderer.
 - `claude.ts` and `prompts/`: the Agent SDK options and prompts of each kind of agent.
 
 ## Getting started
@@ -119,6 +119,7 @@ Requires [Node.js](https://nodejs.org/) and Git.
 
 - Review opens the plan view: the description, the acceptance criteria and the implementation plan, rendered as markdown, and the model that wrote the plan. It follows edits of the task file while it is open.
 - The right side is the chat of the task. The agent resumes the session of the research run, so it remembers its research. It reads and edits tasks through the backlog tools, and creates, archives and restores tasks when asked. It cannot edit source files. Enter sends, Shift+Enter makes a new line. The answer streams as it is written, and the conversation is kept across restarts.
+- The Project chat button, left of the action bar, opens a chat in the project's root folder. Its agent has every Claude Code tool with no permission prompts, so it edits files and runs shell commands directly in the project checkout, not in a worktree. It has its own session, uses the default model, and its conversation is kept across restarts.
 
 ### Milestones and sequences
 

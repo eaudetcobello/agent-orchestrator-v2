@@ -379,6 +379,9 @@ export default function App(): JSX.Element {
         onReviewAll={reviewAll}
         onStopSequence={stopRunningSequence}
         onChat={setChat}
+        onProjectChat={() =>
+          setChat({ subject: { kind: 'project', id: project.id }, title: project.name })
+        }
       />
     );
   }
