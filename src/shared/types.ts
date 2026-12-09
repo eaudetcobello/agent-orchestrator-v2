@@ -24,6 +24,8 @@ export type BacklogTask = {
   /** True when every dependency is done, as the backlog CLI reports it. */
   isReady: boolean;
   hasPlan: boolean;
+  /** True when the user approved the current plan in the plan view. A plan changed since then is not approved. */
+  planApproved: boolean;
   milestone: Milestone | null;
 };
 
@@ -171,6 +173,10 @@ export type Api = {
   getTask(projectId: string, taskId: string): Promise<Task>;
   setTaskStatus(projectId: string, taskId: string, status: TaskStatus): Promise<void>;
   archiveTask(projectId: string, taskId: string): Promise<void>;
+  /** Approves the plan of a task. Rejects when the plan is no longer `shownPlan`, the plan the user read. */
+  approvePlan(projectId: string, taskId: string, shownPlan: string): Promise<void>;
+  /** Removes the approval of a task's plan. */
+  disapprovePlan(projectId: string, taskId: string): Promise<void>;
 
   listRuns(projectId: string): Promise<Run[]>;
   researchTask(projectId: string, taskId: string): Promise<Run>;

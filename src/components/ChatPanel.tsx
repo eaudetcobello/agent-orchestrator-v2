@@ -1,6 +1,7 @@
 import {
   type JSX,
   type KeyboardEvent,
+  type Ref,
   type SubmitEvent,
   useEffect,
   useLayoutEffect,
@@ -22,6 +23,8 @@ const STICK_DISTANCE = 48;
 type ChatPanelProps = {
   projectId: string;
   subject: ChatSubject;
+  /** Receives the text box, so the parent can focus it. */
+  inputRef?: Ref<HTMLTextAreaElement>;
 };
 
 /** The hint shown in an empty chat and the placeholder of its text box. */
@@ -85,7 +88,7 @@ function MessageBubble({ message, thinking }: MessageBubbleProps): JSX.Element {
 }
 
 // Vertical chat column: the conversation of its subject on top, updated as the agent answers, and a text box at the bottom.
-export function ChatPanel({ projectId, subject }: ChatPanelProps): JSX.Element {
+export function ChatPanel({ projectId, subject, inputRef }: ChatPanelProps): JSX.Element {
   const { kind, id } = subject;
   const [state, dispatch] = useReducer(chatReducer, initialChatState);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -236,6 +239,7 @@ export function ChatPanel({ projectId, subject }: ChatPanelProps): JSX.Element {
 
       <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
         <textarea
+          ref={inputRef}
           aria-label="Message"
           className="min-h-16 w-full resize-none rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
           value={draft}

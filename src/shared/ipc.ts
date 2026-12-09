@@ -11,6 +11,8 @@ export const IPC = {
   tasksGet: 'tasks:get',
   tasksSetStatus: 'tasks:setStatus',
   tasksArchive: 'tasks:archive',
+  tasksApprovePlan: 'tasks:approvePlan',
+  tasksDisapprovePlan: 'tasks:disapprovePlan',
 
   runsList: 'runs:list',
   runsResearch: 'runs:research',

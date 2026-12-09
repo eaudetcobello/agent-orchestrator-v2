@@ -21,7 +21,7 @@ function list(ids: string[]): string {
   return ids.join(', ');
 }
 
-/** The bar actions of a milestone: Chat about it, then Research, Review and Work on its tasks that are not Done, in dependency order. Research takes the tasks without a plan, Review the tasks with one, Work all of them and needs a plan on each. */
+/** The bar actions of a milestone: Chat about it, then Research, Review and Work on its tasks that are not Done, in dependency order. Research takes the tasks without a plan, Review the tasks with one, Work all of them and needs an approved plan on each. */
 export function milestoneActions(
   tasks: BacklogTask[],
   milestone: Milestone,
@@ -31,8 +31,10 @@ export function milestoneActions(
   const open = tasks.filter((task) => task.milestone?.id === milestone.id && !isDone(task.status));
   const hasPlan = new Map(open.map((task) => [task.id, task.hasPlan]));
   const ids = inDependencyOrder(tasks, hasPlan.keys());
+  const approved = new Set(open.filter((task) => task.planApproved).map((task) => task.id));
   const unplanned = ids.filter((id) => !hasPlan.get(id));
   const planned = ids.filter((id) => hasPlan.get(id));
+  const unapproved = planned.filter((id) => !approved.has(id));
   const busy = sequence?.state === 'running';
 
   let researchTitle = `Plans ${list(unplanned)} one after another`;
@@ -49,6 +51,8 @@ export function milestoneActions(
     workTitle = 'Every task of the milestone is Done';
   } else if (unplanned.length > 0) {
     workTitle = `${list(unplanned)} ${unplanned.length === 1 ? 'has' : 'have'} no plan`;
+  } else if (unapproved.length > 0) {
+    workTitle = `The plan of ${list(unapproved)} ${unapproved.length === 1 ? 'is' : 'are'} not approved`;
   }
 
   return [
@@ -82,7 +86,7 @@ export function milestoneActions(
       id: 'work',
       label: 'Work on this milestone',
       icon: <PlayIcon />,
-      disabled: busy || ids.length === 0 || unplanned.length > 0,
+      disabled: busy || ids.length === 0 || unplanned.length > 0 || unapproved.length > 0,
       title: workTitle,
       onClick: () => handlers.onSequence('work', ids),
     },

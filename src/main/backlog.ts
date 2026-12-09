@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, watch } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -24,6 +25,9 @@ type CliTask = {
   acceptanceCriteria?: AcceptanceCriterion[];
 };
 
+/** Task id, upper case, to the hash of its approved plan. */
+export type PlanApprovals = ReadonlyMap<string, string>;
+
 /** A task from `backlog task view`, with the content the plan view shows. */
 export type BacklogTaskDetail = BacklogTask & {
   description: string | null;
@@ -47,28 +51,55 @@ export function findBacklogDir(projectPath: string): string | null {
   return null;
 }
 
-export async function getTask(projectPath: string, taskId: string): Promise<BacklogTaskDetail> {
+export async function getTask(
+  projectPath: string,
+  taskId: string,
+  approvals: PlanApprovals = new Map(),
+): Promise<BacklogTaskDetail> {
   const { stdout } = await runBacklogProjectCmd(projectPath, 'task', 'view', taskId, '--json');
   const task: CliTask = JSON.parse(stdout).task;
   const milestones = await readMilestones(projectPath);
 
+  // The approval hashes the plan section of the file, like the task list does, not the CLI text.
+  const plan = task.implementationPlan?.trim() ? await readTaskPlan(projectPath, task.id) : null;
+
   return {
-    ...toBacklogTask(task, Boolean(task.implementationPlan?.trim()), milestones),
+    ...toBacklogTask(task, plan, milestones, approvals),
+    hasPlan: Boolean(task.implementationPlan?.trim()),
     description: task.description ?? null,
     implementationPlan: task.implementationPlan ?? null,
     acceptanceCriteria: task.acceptanceCriteria ?? [],
   };
 }
 
-export async function listTasks(projectPath: string): Promise<BacklogTask[]> {
+export async function listTasks(
+  projectPath: string,
+  approvals: PlanApprovals = new Map(),
+): Promise<BacklogTask[]> {
   const { stdout } = await runBacklogProjectCmd(projectPath, 'task', 'list', '--json');
   const tasks: CliTask[] = JSON.parse(stdout).tasks;
 
   // The list output has no plan and no milestone title, so both come from the files.
-  const planned = await readTasksWithPlan(projectPath);
+  const plans = await readTaskPlans(projectPath);
   const milestones = await readMilestones(projectPath);
 
-  return tasks.map((task) => toBacklogTask(task, planned.has(task.id.toUpperCase()), milestones));
+  function withPlan(task: CliTask): BacklogTask {
+    const plan = plans.get(task.id.toUpperCase()) ?? null;
+    return toBacklogTask(task, plan, milestones, approvals);
+  }
+  return tasks.map(withPlan);
+}
+
+/** The hash an approval stores for a plan text. Line endings and outer whitespace do not count. */
+export function planHash(plan: string): string {
+  const normalized = plan.replace(/\r\n/g, '\n').trim();
+  return createHash('sha256').update(normalized).digest('hex');
+}
+
+/** The plan section of a task file, null when the task has none. */
+export async function readTaskPlan(projectPath: string, taskId: string): Promise<string | null> {
+  const plans = await readTaskPlans(projectPath);
+  return plans.get(taskId.toUpperCase()) ?? null;
 }
 
 export async function archiveTask(projectPath: string, taskId: string): Promise<void> {
@@ -83,9 +114,10 @@ export async function setTaskStatus(
   await runBacklogProjectCmd(projectPath, 'task', 'edit', taskId, '-s', status);
 }
 
-/** Calls back with the fresh task list after each change of the backlog files. Returns the function that stops watching. */
+/** Calls back with the fresh task list after each change of the backlog files. `approvals` gives the plan approvals at each read. Returns the function that stops watching. */
 export function watchTasks(
   projectPath: string,
+  approvals: () => PlanApprovals,
   onChange: (tasks: BacklogTask[]) => void,
 ): () => void {
   const backlogDir = findBacklogDir(projectPath);
@@ -97,7 +129,7 @@ export function watchTasks(
   let closed = false;
 
   function readAndNotify(): void {
-    listTasks(projectPath).then((tasks) => {
+    listTasks(projectPath, approvals()).then((tasks) => {
       if (!closed) {
         onChange(tasks);
       }
@@ -125,7 +157,14 @@ export function watchTasks(
   }
 }
 
-function toBacklogTask(task: CliTask, hasPlan: boolean, milestones: Milestone[]): BacklogTask {
+/** The task the canvas shows. `plan` is the plan section of its file, null without one. */
+function toBacklogTask(
+  task: CliTask,
+  plan: string | null,
+  milestones: Milestone[],
+  approvals: PlanApprovals,
+): BacklogTask {
+  const approvedHash = approvals.get(task.id.toUpperCase());
   return {
     id: task.id,
     title: task.title,
@@ -133,7 +172,8 @@ function toBacklogTask(task: CliTask, hasPlan: boolean, milestones: Milestone[])
     dependencies: task.dependencies ?? [],
     parentTaskId: task.parentTaskId ?? null,
     isReady: task.isReady,
-    hasPlan,
+    hasPlan: plan !== null,
+    planApproved: plan !== null && approvedHash === planHash(plan),
     milestone: resolveMilestone(task.milestone, milestones),
   };
 }
@@ -161,22 +201,23 @@ function frontmatterField(content: string, field: string): string | null {
   return match[1].trim().replace(/^(['"])(.*)\1$/, '$2');
 }
 
-/** The ids of the task files whose implementation plan section is not empty. */
-async function readTasksWithPlan(projectPath: string): Promise<Set<string>> {
-  const planned = new Set<string>();
+/** Task id, upper case, to the trimmed plan section of its file, for each task file whose plan is not empty. */
+async function readTaskPlans(projectPath: string): Promise<Map<string, string>> {
+  const plans = new Map<string, string>();
   const backlogDir = findBacklogDir(projectPath);
   if (backlogDir === null) {
-    return planned;
+    return plans;
   }
 
-  const plan = /<!-- SECTION:PLAN:BEGIN -->([\s\S]*?)<!-- SECTION:PLAN:END -->/;
+  const section = /<!-- SECTION:PLAN:BEGIN -->([\s\S]*?)<!-- SECTION:PLAN:END -->/;
   for (const content of await readMarkdownFiles(path.join(backlogDir, 'tasks'))) {
     const id = frontmatterField(content, 'id');
-    if (id !== null && plan.exec(content)?.[1].trim()) {
-      planned.add(id.toUpperCase());
+    const plan = section.exec(content)?.[1].trim();
+    if (id !== null && plan) {
+      plans.set(id.toUpperCase(), plan);
     }
   }
-  return planned;
+  return plans;
 }
 
 /** The milestones of the active and archived milestone files. */

@@ -4,7 +4,7 @@ import { getTask, listTasks } from './backlog';
 import type { BacklogTaskDetail } from './backlog';
 import { isAnswering } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
-import { getModels, saveResearch } from './db';
+import { getModels, listPlanApprovals, saveResearch } from './db';
 import { getRun, listRuns, markMerged, reserveTask, restoreRun, startRun } from './runs';
 import {
   ensureWorktree,
@@ -76,11 +76,14 @@ export async function researchTask(project: Project, taskId: string): Promise<Ru
   });
 }
 
-/** Starts a work run on a task in its git worktree. A done work run leaves a clean worktree and the task Done. Throws RunRefusedError when the task has no plan or a dependency that is not Done, and WorktreeError when git cannot prepare the worktree. */
+/** Starts a work run on a task in its git worktree. A done work run leaves a clean worktree and the task Done. Throws RunRefusedError when the task has no approved plan or a dependency that is not Done, and WorktreeError when git cannot prepare the worktree. */
 export async function workOnTask(project: Project, taskId: string): Promise<Run> {
-  const task = await getTask(project.path, taskId);
+  const task = await getTask(project.path, taskId, listPlanApprovals(project.id));
   if (!task.hasPlan) {
     throw new RunRefusedError(`Task ${task.id} has no plan`);
+  }
+  if (!task.planApproved) {
+    throw new RunRefusedError(`The plan of ${task.id} is not approved. Review it first.`);
   }
 
   const blocking = await firstUnfinishedDependency(project, task);

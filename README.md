@@ -106,7 +106,7 @@ Requires [Node.js](https://nodejs.org/) and Git.
 ### Agent runs
 
 - Research starts a research run: the agent reads the project (Read, Glob, Grep), the backlog and Loom, and writes the implementation plan into the task. It has no shell and cannot edit files. A run that ends without a new plan fails.
-- Start is enabled once the task has a plan and every dependency is Done. It starts a work run in the git worktree `<project>/.worktrees/<task id>` on the branch `<task id>-<title slug>`, created from the current `HEAD`. The agent has every tool with no permission prompts, commits in the worktree and sets the task Done. Backlog edits go to the main checkout, so the canvas shows them live. A run that leaves uncommitted changes or a task that is not Done fails. Before it adds a worktree, the app adds `.worktrees/` to the project's `.gitignore` unless git already ignores it.
+- Start is enabled once the task's plan is approved and every dependency is Done. It starts a work run in the git worktree `<project>/.worktrees/<task id>` on the branch `<task id>-<title slug>`, created from the current `HEAD`. The agent has every tool with no permission prompts, commits in the worktree and sets the task Done. Backlog edits go to the main checkout, so the canvas shows them live. A run that leaves uncommitted changes or a task that is not Done fails. Before it adds a worktree, the app adds `.worktrees/` to the project's `.gitignore` unless git already ignores it.
 - While a run is active, the node shows the last step of the agent and a Stop button. A finished run shows done, failed (with the error) or stopped.
 - A done work run shows Merge: it merges the task branch into the project's current branch, then removes the worktree and the branch. Merge stays available after an app restart for each worktree whose task is Done.
 - Quitting the app stops every agent.
@@ -119,6 +119,7 @@ Requires [Node.js](https://nodejs.org/) and Git.
 ### Review and chat
 
 - Review opens the plan view: the description, the acceptance criteria and the implementation plan, rendered as markdown, and the model that wrote the plan. It follows edits of the task file while it is open.
+- Approve and Disapprove sit under the plan. Approve records the approval of the plan as it is now, then opens the next plan of a milestone review or closes the view. A plan changed afterwards, by new research or a chat edit, is no longer approved. Disapprove removes the approval and puts the cursor in the chat, to ask for changes. An approved plan shows a check on the Review button.
 - The right side is the plan chat of the task. The agent resumes the session of the research run, so it remembers its research. It reads and edits tasks through the backlog tools, and creates, archives and restores tasks when asked. It cannot edit source files. Enter sends, Shift+Enter makes a new line. The answer streams as it is written, and the conversation is kept across restarts.
 - Every chat scrolls to its newest message while it is scrolled to the end. Scrolling up stops that until you scroll back down.
 - The Project chat button, left of the action bar, opens a chat in the project's root folder. Its agent has every Claude Code tool with no permission prompts, so it edits files and runs shell commands directly in the project checkout, not in a worktree. It has its own session, uses the default model, and its conversation is kept across restarts.
@@ -129,7 +130,7 @@ Requires [Node.js](https://nodejs.org/) and Git.
   - Chat opens a milestone chat in a modal. Its header shows a "Milestone chat" badge in the milestone's color with the milestone's title. The badge is a menu that switches the modal to the project chat and back at once; each chat keeps its own conversation. The project chat's badge is the same menu: it switches to the chat of the milestone shown on the canvas, and its Milestone chat item is disabled with all tasks shown. The agent finds the milestone's tasks through the backlog tools and changes them when asked. A milestone chat has its own agent session and uses the default model, and the conversation is kept across restarts.
   - Research this milestone researches the tasks without a plan, one after another.
   - Review this milestone opens the plan view of each task with a plan, with Previous and Next.
-  - Work on this milestone works on every task one after another, and merges each done run before the next one starts. It is disabled while a task has no plan.
+  - Work on this milestone works on every task one after another, and merges each done run before the next one starts. It is disabled while a task has no plan or an unapproved plan.
 - A card at the top right shows the progress of the sequence (`Researching task 2/5 · TASK-3`) with a Stop button, then how the sequence ended. A failed or stopped run ends the sequence.
 - The card also lists every running run, started by a sequence or by a task card, each with its own Stop button.
 - Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue.

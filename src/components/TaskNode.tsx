@@ -92,6 +92,15 @@ function stopPropagation(event: MouseEvent): void {
   event.stopPropagation();
 }
 
+function reviewTitle(task: BacklogTask): string {
+  if (!task.hasPlan) {
+    return 'Research the task first: it has no plan';
+  }
+  return task.planApproved
+    ? 'The plan is approved. Click to read it again.'
+    : 'Read the plan, then approve it';
+}
+
 type RunStatusProps = {
   task: BacklogTask;
   run: Run;
@@ -250,6 +259,8 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
   let startTitle: string | undefined;
   if (!task.hasPlan) {
     startTitle = 'Research the task first: it has no plan';
+  } else if (!task.planApproved) {
+    startTitle = 'Approve the plan first: press Review';
   } else if (!task.isReady) {
     startTitle = 'A task it depends on is not Done';
   }
@@ -336,18 +347,22 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
               <Button
                 variant="outline"
                 size="xs"
-                className="h-6 px-2 text-[11px]"
+                className={cn(
+                  'h-6 px-2 text-[11px]',
+                  task.planApproved && 'gap-1 text-muted-foreground',
+                )}
                 disabled={running || !task.hasPlan}
-                title={task.hasPlan ? undefined : 'Research the task first: it has no plan'}
+                title={reviewTitle(task)}
                 onClick={handleReview}
               >
+                {task.planApproved && <CheckIcon className="size-3 text-success" />}
                 Review
               </Button>
               <Button
                 variant="outline"
                 size="xs"
                 className="h-6 px-2 text-[11px]"
-                disabled={running || !task.hasPlan || !task.isReady}
+                disabled={running || !task.planApproved || !task.isReady}
                 title={startTitle}
                 onClick={handleStart}
               >

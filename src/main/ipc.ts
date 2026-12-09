@@ -16,9 +16,25 @@ import type {
   TaskModels,
   TaskStatus,
 } from '../shared/types';
-import { archiveTask, getTask, listTasks, setTaskStatus, watchTasks } from './backlog';
+import {
+  archiveTask,
+  getTask,
+  listTasks,
+  planHash,
+  readTaskPlan,
+  setTaskStatus,
+  watchTasks,
+} from './backlog';
 import { forgetChats, getConversation, onChatEvent, sendChatMessage } from './chat';
-import { getTaskSession, listModels, listProjects, setModel } from './db';
+import {
+  deletePlanApproval,
+  getTaskSession,
+  listModels,
+  listPlanApprovals,
+  listProjects,
+  savePlanApproval,
+  setModel,
+} from './db';
 import { mergeTask, researchTask, restoreRuns, workOnTask } from './lifecycle';
 import {
   getProject,
@@ -54,7 +70,16 @@ function watchProject(project: Project): void {
   function sendTasks(tasks: BacklogTask[]): void {
     sendToAllWindows(IPC.tasksChanged, { projectId: project.id, tasks });
   }
-  stopWatching = watchTasks(project.path, sendTasks);
+  function approvals(): Map<string, string> {
+    return listPlanApprovals(project.id);
+  }
+  stopWatching = watchTasks(project.path, approvals, sendTasks);
+}
+
+/** Sends the tasks of a project again after a change the file watcher cannot see, such as a plan approval. */
+async function resendTasks(project: Project): Promise<void> {
+  const tasks = await listTasks(project.path, listPlanApprovals(project.id));
+  sendToAllWindows(IPC.tasksChanged, { projectId: project.id, tasks });
 }
 
 async function handleImportProject(event: IpcMainInvokeEvent): Promise<ImportResult> {
@@ -100,9 +125,41 @@ async function handleGetTask(
   taskId: string,
 ): Promise<Task> {
   const project = getProject(projectId);
-  const backlogTask = await getTask(project.path, taskId);
+  const backlogTask = await getTask(project.path, taskId, listPlanApprovals(project.id));
   const session = getTaskSession(project.id, backlogTask.id);
   return { ...backlogTask, researchModel: session?.researchModel ?? null };
+}
+
+/** Approves the plan of a task, refused when it is no longer the plan the user read. */
+async function handleApprovePlan(
+  _event: IpcMainInvokeEvent,
+  projectId: string,
+  taskId: string,
+  shownPlan: string,
+): Promise<void> {
+  const project = getProject(projectId);
+  const task = await getTask(project.path, taskId);
+  const current = task.implementationPlan?.trim() ?? '';
+  if (current === '' || current !== String(shownPlan).trim()) {
+    throw new Error(`The plan of ${task.id} changed. Read it again before approving it.`);
+  }
+
+  const plan = await readTaskPlan(project.path, task.id);
+  if (plan === null) {
+    throw new Error(`Cannot read the plan section of ${task.id}`);
+  }
+  savePlanApproval(project.id, task.id, planHash(plan));
+  await resendTasks(project);
+}
+
+async function handleDisapprovePlan(
+  _event: IpcMainInvokeEvent,
+  projectId: string,
+  taskId: string,
+): Promise<void> {
+  const project = getProject(projectId);
+  deletePlanApproval(project.id, taskId);
+  await resendTasks(project);
 }
 
 async function handleListRuns(_event: IpcMainInvokeEvent, projectId: string): Promise<Run[]> {
@@ -173,9 +230,10 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.projectsSelect, handleSelectProject);
   ipcMain.handle(IPC.projectsSelected, () => getSelectedProjectId());
 
-  ipcMain.handle(IPC.tasksList, (_event, projectId: string) =>
-    listTasks(getProject(projectId).path),
-  );
+  ipcMain.handle(IPC.tasksList, (_event, projectId: string) => {
+    const project = getProject(projectId);
+    return listTasks(project.path, listPlanApprovals(project.id));
+  });
   ipcMain.handle(IPC.tasksGet, handleGetTask);
   ipcMain.handle(
     IPC.tasksSetStatus,
@@ -185,6 +243,8 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.tasksArchive, (_event, projectId: string, taskId: string) =>
     archiveTask(getProject(projectId).path, taskId),
   );
+  ipcMain.handle(IPC.tasksApprovePlan, handleApprovePlan);
+  ipcMain.handle(IPC.tasksDisapprovePlan, handleDisapprovePlan);
 
   ipcMain.handle(IPC.runsList, handleListRuns);
   ipcMain.handle(IPC.runsResearch, (_event, projectId: string, taskId: string) =>

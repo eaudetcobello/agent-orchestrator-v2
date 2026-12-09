@@ -73,6 +73,14 @@ function createSchema(): void {
       PRIMARY KEY (project_id, task_id)
     ) STRICT;
 
+    CREATE TABLE IF NOT EXISTS plan_approvals(
+      project_id TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      plan_hash TEXT NOT NULL,
+      approved_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (project_id, task_id)
+    ) STRICT;
+
     CREATE TABLE IF NOT EXISTS chat_messages(
       project_id TEXT NOT NULL,
       kind TEXT NOT NULL,
@@ -193,7 +201,14 @@ export function insertProject(project: Project): void {
 
 /** Deletes a project and everything the app stored about its tasks. */
 export function deleteProject(projectId: string): void {
-  const tables = ['projects', 'task_sessions', 'task_models', 'chat_messages', 'chat_sessions'];
+  const tables = [
+    'projects',
+    'task_sessions',
+    'task_models',
+    'plan_approvals',
+    'chat_messages',
+    'chat_sessions',
+  ];
   for (const table of tables) {
     const column = table === 'projects' ? 'id' : 'project_id';
     db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).run(projectId);
@@ -333,6 +348,31 @@ export function setModel(
       DO UPDATE SET research_model = excluded.research_model, work_model = excluded.work_model`;
   db.prepare(query).run(projectId, taskId, models.research, models.work);
   return models;
+}
+
+// Plan approvals.
+
+/** Task id, upper case, to the hash of the plan the user approved, for every approved task of a project. */
+export function listPlanApprovals(projectId: string): Map<string, string> {
+  const rows = db
+    .prepare('SELECT task_id, plan_hash FROM plan_approvals WHERE project_id = ?')
+    .all(projectId);
+  return new Map(rows.map((row) => [String(row.task_id).toUpperCase(), String(row.plan_hash)]));
+}
+
+export function savePlanApproval(projectId: string, taskId: string, planHash: string): void {
+  const query = `INSERT INTO plan_approvals (project_id, task_id, plan_hash, approved_at)
+    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT (project_id, task_id)
+      DO UPDATE SET plan_hash = excluded.plan_hash, approved_at = excluded.approved_at`;
+  db.prepare(query).run(projectId, taskId.toUpperCase(), planHash);
+}
+
+export function deletePlanApproval(projectId: string, taskId: string): void {
+  db.prepare('DELETE FROM plan_approvals WHERE project_id = ? AND task_id = ?').run(
+    projectId,
+    taskId.toUpperCase(),
+  );
 }
 
 // Chat messages.

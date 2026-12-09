@@ -66,6 +66,12 @@ const api: Api = {
   archiveTask(projectId: string, taskId: string): Promise<void> {
     return ipcRenderer.invoke(IPC.tasksArchive, projectId, taskId);
   },
+  approvePlan(projectId: string, taskId: string, shownPlan: string): Promise<void> {
+    return ipcRenderer.invoke(IPC.tasksApprovePlan, projectId, taskId, shownPlan);
+  },
+  disapprovePlan(projectId: string, taskId: string): Promise<void> {
+    return ipcRenderer.invoke(IPC.tasksDisapprovePlan, projectId, taskId);
+  },
 
   listRuns(projectId: string): Promise<Run[]> {
     return ipcRenderer.invoke(IPC.runsList, projectId);
