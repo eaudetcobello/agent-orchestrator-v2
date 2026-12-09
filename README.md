@@ -1,5 +1,7 @@
 # Agent Orchestrator
 
+
+
 [![CI](https://github.com/eaudetcobello/agent-orchestrator-v2/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/eaudetcobello/agent-orchestrator-v2/actions/workflows/ci.yml)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
@@ -12,7 +14,7 @@
 This is an agent orchestrator specifically built for my workflow. The workflow is described below. It provides a node-based interface
 over Backlog.md's task management, and Claude agents.
 
-![Task graph canvas, colored by milestone](docs/screenshots/canvas.png)
+https://github.com/user-attachments/assets/6f7be100-7455-485b-b91e-777dcd598d79
 
 ## Workflow
 
