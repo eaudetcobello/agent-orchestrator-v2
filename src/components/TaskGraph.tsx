@@ -42,8 +42,8 @@ type TaskGraphProps = {
   onStopSequence: () => void;
   /** Opens a chat about what the action bar is about. */
   onChat: (target: ChatTarget) => void;
-  /** Opens the chat in the project's root folder. */
-  onProjectChat: () => void;
+  /** Opens the chat in the project's root folder, given the chat of the milestone shown, if any, so its menu can switch to it. */
+  onProjectChat: (milestone: ChatTarget | undefined) => void;
 };
 
 /** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom, with a button on its left that opens the project chat. With a milestone chosen it can open a chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
@@ -211,12 +211,20 @@ export function TaskGraph({
     return running;
   }, [tasks, runs]);
 
-  function chatAboutMilestone(chosen: Milestone): void {
-    onChat({
+  function milestoneChat(chosen: Milestone): ChatTarget {
+    return {
       subject: { kind: 'milestone', id: chosen.id },
       title: chosen.title,
       color: colors.get(chosen.id),
-    });
+    };
+  }
+
+  function chatAboutMilestone(chosen: Milestone): void {
+    onChat(milestoneChat(chosen));
+  }
+
+  function chatInProject(): void {
+    onProjectChat(shownMilestone && milestoneChat(shownMilestone));
   }
 
   const barActions = shownMilestone
@@ -283,7 +291,7 @@ export function TaskGraph({
                 variant="outline"
                 className="absolute right-full bottom-0 mr-2 h-11 gap-2 rounded-lg bg-background shadow-lg"
                 title="Chat in the project's root folder. The agent can edit files and run commands."
-                onClick={onProjectChat}
+                onClick={chatInProject}
               >
                 <MessageSquareIcon />
                 Project chat
