@@ -1,18 +1,30 @@
 import { type JSX, useEffect, useState } from 'react';
-import { CheckIcon, TriangleAlertIcon } from 'lucide-react';
+import { CheckIcon, GitCompareIcon, TriangleAlertIcon } from 'lucide-react';
 import type { WorkLogEntry } from '../shared/types';
 import { errorMessage } from '@/lib/errors';
+import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 type WorkLogDialogProps = {
   projectId: string;
   projectName: string;
+  /** Opens the changes view of a recorded merge of a task. */
+  onShowChanges(taskId: string, mergeCommit: string): void;
   onClose(): void;
 };
 
 type WorkLogRowProps = {
   entry: WorkLogEntry;
+  onShowChanges(taskId: string, mergeCommit: string): void;
 };
+
+/** The merge commit a merge entry of the work log names: the newest recorded merge of its task made before the entry. Null when the app recorded none, for a merge older than its merge records. */
+async function entryMergeCommit(entry: WorkLogEntry, taskId: string): Promise<string | null> {
+  const history = await window.electronAPI.getTaskHistory(entry.projectId, taskId);
+  // Merges come newest first, and ISO times compare as text.
+  const merge = history.merges.find((candidate) => candidate.mergedAt <= entry.at);
+  return merge?.commit ?? null;
+}
 
 /** The time of an entry in the user's locale, for example `Dec 9, 14:05:31`. */
 function formatTime(at: string): string {
@@ -33,8 +45,29 @@ function addEntries(current: WorkLogEntry[], added: WorkLogEntry[]): WorkLogEntr
 }
 
 // One action: a check or a warning sign, the time, the task and what was done, with the error below when it failed.
-function WorkLogRow({ entry }: WorkLogRowProps): JSX.Element {
+function WorkLogRow({ entry, onShowChanges }: WorkLogRowProps): JSX.Element {
   const failed = entry.error !== null;
+  const [finding, setFinding] = useState(false);
+  const [changesError, setChangesError] = useState<string | null>(null);
+  const taskId = entry.taskId;
+  const showsChanges = entry.action === 'merge' && !failed && taskId !== null;
+
+  async function showChanges(id: string): Promise<void> {
+    setFinding(true);
+    setChangesError(null);
+    try {
+      const commit = await entryMergeCommit(entry, id);
+      if (commit === null) {
+        setChangesError('The app did not record this merge, so its changes cannot be shown.');
+        return;
+      }
+      onShowChanges(id, commit);
+    } catch (error) {
+      setChangesError(errorMessage(error));
+    } finally {
+      setFinding(false);
+    }
+  }
 
   return (
     <li className="flex items-start gap-3 border-b py-2 last:border-b-0">
@@ -50,7 +83,20 @@ function WorkLogRow({ entry }: WorkLogRowProps): JSX.Element {
       <div className="min-w-0 flex-1">
         <p className="break-words">{entry.detail}</p>
         {failed && <p className="break-words text-destructive">{entry.error}</p>}
+        {changesError && <p className="break-words text-destructive">{changesError}</p>}
       </div>
+      {showsChanges && (
+        <Button
+          variant="outline"
+          size="xs"
+          className="shrink-0 gap-1"
+          disabled={finding}
+          onClick={() => void showChanges(taskId)}
+        >
+          <GitCompareIcon />
+          View changes
+        </Button>
+      )}
     </li>
   );
 }
@@ -59,6 +105,7 @@ function WorkLogRow({ entry }: WorkLogRowProps): JSX.Element {
 export function WorkLogDialog({
   projectId,
   projectName,
+  onShowChanges,
   onClose,
 }: WorkLogDialogProps): JSX.Element {
   const [entries, setEntries] = useState<WorkLogEntry[] | null>(null);
@@ -116,7 +163,7 @@ export function WorkLogDialog({
           {entries !== null && entries.length > 0 && (
             <ul>
               {entries.map((entry) => (
-                <WorkLogRow key={entry.id} entry={entry} />
+                <WorkLogRow key={entry.id} entry={entry} onShowChanges={onShowChanges} />
               ))}
             </ul>
           )}

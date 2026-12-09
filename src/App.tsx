@@ -495,7 +495,16 @@ export default function App(): JSX.Element {
         />
       )}
 
-      {/* After the history and the plan view, so it opens above them. */}
+      {workLogOpen && project && (
+        <WorkLogDialog
+          projectId={project.id}
+          projectName={project.name}
+          onShowChanges={(taskId, mergeCommit) => setChanges({ taskId, mergeCommit })}
+          onClose={() => setWorkLogOpen(false)}
+        />
+      )}
+
+      {/* After the history, the plan view and the work log, so it opens above them. */}
       {changes && projectId && (
         <ChangesViewDialog
           projectId={projectId}
@@ -503,14 +512,6 @@ export default function App(): JSX.Element {
           mergeCommit={changes.mergeCommit}
           title={taskTitle(changes.taskId)}
           onClose={() => setChanges(null)}
-        />
-      )}
-
-      {workLogOpen && project && (
-        <WorkLogDialog
-          projectId={project.id}
-          projectName={project.name}
-          onClose={() => setWorkLogOpen(false)}
         />
       )}
 
