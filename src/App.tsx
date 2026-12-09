@@ -14,6 +14,7 @@ import {
 import { errorMessage } from './lib/errors';
 import { TaskGraph } from './components/TaskGraph';
 import { PlanViewDialog } from './components/PlanView';
+import { ChatDialog, type ChatTarget } from './components/ChatDialog';
 import { ProjectSidebar } from './components/ProjectSidebar';
 import { type TaskActions, TaskActionsContext } from './TaskActionsContext';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
@@ -50,6 +51,7 @@ export default function App(): JSX.Element {
   const [models, setModels] = useState<Record<string, TaskModels>>({});
   const [sequence, setSequence] = useState<Sequence | null>(null);
   const [review, setReview] = useState<Review | null>(null);
+  const [chat, setChat] = useState<ChatTarget | null>(null);
 
   const eventCounts = useRef<EventCounts>(newEventCounts());
 
@@ -77,6 +79,7 @@ export default function App(): JSX.Element {
     setModels({});
     setSequence(null);
     setReview(null);
+    setChat(null);
     if (projectId === null) {
       return;
     }
@@ -375,6 +378,7 @@ export default function App(): JSX.Element {
         onSequence={runSequence}
         onReviewAll={reviewAll}
         onStopSequence={stopRunningSequence}
+        onChat={setChat}
       />
     );
   }
@@ -433,6 +437,10 @@ export default function App(): JSX.Element {
               : undefined
           }
         />
+      )}
+
+      {chat && projectId && (
+        <ChatDialog projectId={projectId} target={chat} onClose={() => setChat(null)} />
       )}
     </SidebarProvider>
   );

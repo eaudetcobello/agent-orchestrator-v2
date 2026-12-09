@@ -11,6 +11,8 @@ export type BarHandlers = {
   onSequence: (kind: RunKind, taskIds: string[]) => void;
   /** Opens the plan view of each task in turn, in this order. */
   onReviewAll: (taskIds: string[]) => void;
+  /** Opens the chat about the milestone. */
+  onChat: (milestone: Milestone) => void;
 };
 
 const BUSY = 'Another sequence is running';
@@ -54,8 +56,8 @@ export function milestoneActions(
       id: 'chat',
       label: 'Chat about this milestone',
       icon: <MessageSquareIcon />,
-      // The milestone chat is not built yet.
-      onClick: doNothing,
+      title: 'Opens a chat with an agent about the milestone and its tasks',
+      onClick: () => handlers.onChat(milestone),
     },
     {
       id: 'research',
@@ -86,8 +88,6 @@ export function milestoneActions(
     },
   ];
 }
-
-function doNothing(): void {}
 
 const VERBS: Record<RunKind, { doing: string; noun: string }> = {
   research: { doing: 'Researching', noun: 'Research' },

@@ -7,12 +7,13 @@ import {
   type ReactFlowInstance,
 } from '@xyflow/react';
 import { type JSX, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { BacklogTask, Run, Sequence, TaskModels } from '../shared/types';
+import type { BacklogTask, Milestone, Run, Sequence, TaskModels } from '../shared/types';
 import { dependentsMap, dependentsOf, hiddenTasks } from '../hide';
 import { layoutTasks } from '../layout';
 import { milestoneColors, milestonesOf } from '../milestones';
 import { type TaskActions, TaskActionsContext } from '../TaskActionsContext';
 import { ActionBar } from './ActionBar';
+import type { ChatTarget } from './ChatDialog';
 import { FilterMenu } from './FilterMenu';
 import { ProgressCard } from './ProgressCard';
 import { type BarHandlers, milestoneActions, sequenceStatus } from './milestoneActions';
@@ -37,9 +38,11 @@ type TaskGraphProps = {
   onSequence: BarHandlers['onSequence'];
   onReviewAll: BarHandlers['onReviewAll'];
   onStopSequence: () => void;
+  /** Opens a chat about what the action bar is about. */
+  onChat: (target: ChatTarget) => void;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With a milestone chosen it can chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With a milestone chosen it can open a chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
 export function TaskGraph({
   tasks,
   runs,
@@ -48,6 +51,7 @@ export function TaskGraph({
   onSequence,
   onReviewAll,
   onStopSequence,
+  onChat,
 }: TaskGraphProps): JSX.Element {
   const parentActions = useContext(TaskActionsContext);
 
@@ -202,8 +206,20 @@ export function TaskGraph({
     return running;
   }, [tasks, runs]);
 
+  function chatAboutMilestone(chosen: Milestone): void {
+    onChat({
+      subject: { kind: 'milestone', id: chosen.id },
+      title: chosen.title,
+      color: colors.get(chosen.id),
+    });
+  }
+
   const barActions = shownMilestone
-    ? milestoneActions(tasks, shownMilestone, sequence, { onSequence, onReviewAll })
+    ? milestoneActions(tasks, shownMilestone, sequence, {
+        onSequence,
+        onReviewAll,
+        onChat: chatAboutMilestone,
+      })
     : [];
 
   return (

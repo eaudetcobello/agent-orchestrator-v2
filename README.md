@@ -43,7 +43,7 @@ Main process modules (`src/main/`):
 - `lifecycle.ts`: when a research or work run may start, what a done run must leave behind, and the merge of a done work run.
 - `worktree.ts`: the git worktree and branch of each work run.
 - `sequence.ts`: research or work runs on a list of tasks, one after another.
-- `chat.ts`: the chat of each task, streamed to the renderer.
+- `chat.ts`: the chat of each task and each milestone, streamed to the renderer.
 - `claude.ts` and `prompts/`: the Agent SDK options and prompts of each kind of agent.
 
 ## Getting started
@@ -123,7 +123,7 @@ Requires [Node.js](https://nodejs.org/) and Git.
 ### Milestones and sequences
 
 - An action bar shows at the bottom of the canvas. With all tasks shown it has no buttons. With a milestone chosen, in the filter or by clicking one of its tasks, it has four icon buttons on the right, each named in a tooltip on hover. The three run buttons take the tasks of the milestone that are not Done, in dependency order.
-  - Chat is for chatting about the milestone. It does nothing yet.
+  - Chat opens a milestone chat in a modal. Its header shows a "Milestone chat" badge in the milestone's color with the milestone's title. The agent finds the milestone's tasks through the backlog tools and changes them when asked. A milestone chat has its own agent session and uses the default model, and the conversation is kept across restarts.
   - Research this milestone researches the tasks without a plan, one after another.
   - Review this milestone opens the plan view of each task with a plan, with Previous and Next.
   - Work on this milestone works on every task one after another, and merges each done run before the next one starts. It is disabled while a task has no plan.
