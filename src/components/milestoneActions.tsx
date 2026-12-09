@@ -52,9 +52,8 @@ export function milestoneActions(
   return [
     {
       id: 'chat',
-      label: 'Chat',
+      label: 'Chat about this milestone',
       icon: <MessageSquareIcon />,
-      title: 'Chat about this milestone',
       // The milestone chat is not built yet.
       onClick: doNothing,
     },

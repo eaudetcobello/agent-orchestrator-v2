@@ -122,7 +122,7 @@ Requires [Node.js](https://nodejs.org/) and Git.
 
 ### Milestones and sequences
 
-- An action bar shows at the bottom of the canvas. With all tasks shown it has no buttons. With a milestone chosen, in the filter or by clicking one of its tasks, it has four buttons. The three run buttons take the tasks of the milestone that are not Done, in dependency order.
+- An action bar shows at the bottom of the canvas. With all tasks shown it has no buttons. With a milestone chosen, in the filter or by clicking one of its tasks, it has four icon buttons on the right, each named in a tooltip on hover. The three run buttons take the tasks of the milestone that are not Done, in dependency order.
   - Chat is for chatting about the milestone. It does nothing yet.
   - Research this milestone researches the tasks without a plan, one after another.
   - Review this milestone opens the plan view of each task with a plan, with Previous and Next.
