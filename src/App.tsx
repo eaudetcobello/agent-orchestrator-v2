@@ -14,6 +14,7 @@ import {
 import { errorMessage } from './lib/errors';
 import { type GraphView, TaskGraph } from './components/TaskGraph';
 import { ChangesViewDialog } from './components/ChangesView';
+import { TaskHistoryDialog } from './components/TaskHistoryDialog';
 import { PlanViewDialog } from './components/PlanView';
 import { ChatDialog, type ChatTarget } from './components/ChatDialog';
 import { ProjectSidebar } from './components/ProjectSidebar';
@@ -39,6 +40,12 @@ function newEventCounts(): EventCounts {
   return { tasks: 0, runs: new Map(), sequence: 0, models: 0 };
 }
 
+/** The changes the changes view shows: a task branch before Merge when mergeCommit is null, otherwise that merge. */
+type ChangesTarget = {
+  taskId: string;
+  mergeCommit: string | null;
+};
+
 function showError(action: string, error: unknown): void {
   window.alert(`${action}: ${errorMessage(error)}`);
 }
@@ -55,8 +62,10 @@ export default function App(): JSX.Element {
   const [models, setModels] = useState<Record<string, TaskModels>>({});
   const [sequence, setSequence] = useState<Sequence | null>(null);
   const [review, setReview] = useState<Review | null>(null);
-  // The task whose branch changes are shown before Merge.
-  const [changesTaskId, setChangesTaskId] = useState<string | null>(null);
+  // The changes shown: of a task branch before Merge, or of one of its merges.
+  const [changes, setChanges] = useState<ChangesTarget | null>(null);
+  // The task whose history is shown.
+  const [historyTaskId, setHistoryTaskId] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatTarget | null>(null);
   const [workLogOpen, setWorkLogOpen] = useState(false);
 
@@ -88,7 +97,8 @@ export default function App(): JSX.Element {
     setModels({});
     setSequence(null);
     setReview(null);
-    setChangesTaskId(null);
+    setChanges(null);
+    setHistoryTaskId(null);
     setChat(null);
     setWorkLogOpen(false);
     if (projectId === null) {
@@ -228,7 +238,11 @@ export default function App(): JSX.Element {
 
     // Merge also comes here: the changes view merges.
     function showChanges(taskId: string): void {
-      setChangesTaskId(taskId);
+      setChanges({ taskId, mergeCommit: null });
+    }
+
+    function showHistory(taskId: string): void {
+      setHistoryTaskId(taskId);
     }
 
     function reviewTask(taskId: string): void {
@@ -284,6 +298,7 @@ export default function App(): JSX.Element {
       start,
       stop,
       showChanges,
+      showHistory,
       setStatus,
       archive,
       setModel,
@@ -329,6 +344,10 @@ export default function App(): JSX.Element {
       const index = Math.min(Math.max(current.index + step, 0), current.queue.length - 1);
       return { ...current, index };
     });
+  }
+
+  function taskTitle(taskId: string): string | null {
+    return tasks?.find((task) => task.id === taskId)?.title ?? null;
   }
 
   async function importProject(): Promise<void> {
@@ -457,6 +476,7 @@ export default function App(): JSX.Element {
           projectId={projectId}
           taskId={review.queue[review.index]}
           onClose={() => setReview(null)}
+          onShowHistory={setHistoryTaskId}
           walk={
             review.queue.length > 1
               ? { index: review.index, total: review.queue.length, onMove: moveReview }
@@ -465,13 +485,24 @@ export default function App(): JSX.Element {
         />
       )}
 
-      {changesTaskId && projectId && (
+      {historyTaskId && projectId && (
+        <TaskHistoryDialog
+          projectId={projectId}
+          taskId={historyTaskId}
+          title={taskTitle(historyTaskId)}
+          onShowChanges={(mergeCommit) => setChanges({ taskId: historyTaskId, mergeCommit })}
+          onClose={() => setHistoryTaskId(null)}
+        />
+      )}
+
+      {/* After the history and the plan view, so it opens above them. */}
+      {changes && projectId && (
         <ChangesViewDialog
           projectId={projectId}
-          taskId={changesTaskId}
-          mergeCommit={null}
-          title={tasks?.find((task) => task.id === changesTaskId)?.title ?? null}
-          onClose={() => setChangesTaskId(null)}
+          taskId={changes.taskId}
+          mergeCommit={changes.mergeCommit}
+          title={taskTitle(changes.taskId)}
+          onClose={() => setChanges(null)}
         />
       )}
 

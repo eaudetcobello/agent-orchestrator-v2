@@ -10,6 +10,7 @@ import {
   FlagIcon,
   GitCompareIcon,
   GitMergeIcon,
+  HistoryIcon,
   LoaderCircleIcon,
   MessageSquareIcon,
   OctagonX,
@@ -404,6 +405,15 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
             >
               <GitCompareIcon />
               Show changes
+            </ContextMenuItem>
+            <ContextMenuItem
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.showHistory(task.id);
+              }}
+            >
+              <HistoryIcon />
+              View history
             </ContextMenuItem>
           </ContextMenuGroup>
           <ContextMenuSeparator />

@@ -3,6 +3,7 @@ import Markdown from 'react-markdown';
 import {
   CheckIcon,
   CheckSquareIcon,
+  HistoryIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
   SquareIcon,
@@ -26,6 +27,8 @@ type PlanViewDialogProps = {
   projectId: string;
   taskId: string;
   onClose(): void;
+  /** Opens the history of the shown task above the plan view. */
+  onShowHistory(taskId: string): void;
   walk?: ReviewWalk;
 };
 
@@ -125,6 +128,7 @@ export function PlanViewDialog({
   projectId,
   taskId,
   onClose,
+  onShowHistory,
   walk,
 }: PlanViewDialogProps): JSX.Element {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -241,6 +245,15 @@ export function PlanViewDialog({
                   </Button>
                 </>
               )}
+              <Button
+                variant="outline"
+                size="sm"
+                title="Your actions on the task and the merges of its branch"
+                onClick={() => onShowHistory(taskId)}
+              >
+                <HistoryIcon />
+                History
+              </Button>
               <Button
                 variant="outline"
                 size="sm"

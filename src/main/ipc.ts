@@ -14,6 +14,7 @@ import type {
   RunKind,
   Sequence,
   Task,
+  TaskHistory,
   TaskModels,
 } from '../shared/types';
 import {
@@ -129,6 +130,18 @@ async function handleGetTask(
   const backlogTask = await getTask(project, taskId);
   const session = getTaskSession(project.id, backlogTask.id);
   return { ...backlogTask, researchModel: session?.researchModel ?? null };
+}
+
+function handleGetTaskHistory(
+  _event: IpcMainInvokeEvent,
+  projectId: string,
+  taskId: string,
+): TaskHistory {
+  const project = getProject(projectId);
+  return {
+    actions: listTaskWorkLog(project.id, taskId),
+    merges: listMerges(project.id, taskId),
+  };
 }
 
 async function handleListRuns(_event: IpcMainInvokeEvent, projectId: string): Promise<Run[]> {
@@ -275,13 +288,7 @@ const handlers: Handlers = {
     ),
   getTaskChanges: (_event, projectId, taskId, mergeCommit) =>
     taskChanges(getProject(projectId), taskId, mergeCommit ?? null),
-  getTaskHistory: (_event, projectId, taskId) => {
-    const project = getProject(projectId);
-    return {
-      actions: listTaskWorkLog(project.id, taskId),
-      merges: listMerges(project.id, taskId),
-    };
-  },
+  getTaskHistory: handleGetTaskHistory,
   mergeTask: (_event, projectId, taskId) =>
     logged(projectId, { action: 'merge', taskId, detail: 'Merged the task branch' }, () =>
       mergeTask(getProject(projectId), taskId),
