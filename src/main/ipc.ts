@@ -27,14 +27,14 @@ import {
 } from './backlog';
 import { forgetChats, getConversation, onChatEvent, sendChatMessage } from './chat';
 import {
-  deletePlanApproval,
   getTaskSession,
   listModels,
-  listPlanApprovals,
+  listPlanReviews,
   listProjects,
-  savePlanApproval,
+  savePlanReview,
   setModel,
 } from './db';
+import type { PlanReview } from './db';
 import { mergeTask, researchTask, restoreRuns, workOnTask } from './lifecycle';
 import {
   getProject,
@@ -70,15 +70,15 @@ function watchProject(project: Project): void {
   function sendTasks(tasks: BacklogTask[]): void {
     sendToAllWindows(IPC.tasksChanged, { projectId: project.id, tasks });
   }
-  function approvals(): Map<string, string> {
-    return listPlanApprovals(project.id);
+  function reviews(): Map<string, PlanReview> {
+    return listPlanReviews(project.id);
   }
-  stopWatching = watchTasks(project.path, approvals, sendTasks);
+  stopWatching = watchTasks(project.path, reviews, sendTasks);
 }
 
 /** Sends the tasks of a project again after a change the file watcher cannot see, such as a plan approval. */
 async function resendTasks(project: Project): Promise<void> {
-  const tasks = await listTasks(project.path, listPlanApprovals(project.id));
+  const tasks = await listTasks(project.path, listPlanReviews(project.id));
   sendToAllWindows(IPC.tasksChanged, { projectId: project.id, tasks });
 }
 
@@ -125,7 +125,7 @@ async function handleGetTask(
   taskId: string,
 ): Promise<Task> {
   const project = getProject(projectId);
-  const backlogTask = await getTask(project.path, taskId, listPlanApprovals(project.id));
+  const backlogTask = await getTask(project.path, taskId, listPlanReviews(project.id));
   const session = getTaskSession(project.id, backlogTask.id);
   return { ...backlogTask, researchModel: session?.researchModel ?? null };
 }
@@ -148,7 +148,7 @@ async function handleApprovePlan(
   if (plan === null) {
     throw new Error(`Cannot read the plan section of ${task.id}`);
   }
-  savePlanApproval(project.id, task.id, planHash(plan));
+  savePlanReview(project.id, task.id, { planHash: planHash(plan), verdict: 'approved' });
   await resendTasks(project);
 }
 
@@ -158,7 +158,11 @@ async function handleDisapprovePlan(
   taskId: string,
 ): Promise<void> {
   const project = getProject(projectId);
-  deletePlanApproval(project.id, taskId);
+  const plan = await readTaskPlan(project.path, taskId);
+  if (plan === null) {
+    throw new Error(`Task ${taskId} has no plan to disapprove`);
+  }
+  savePlanReview(project.id, taskId, { planHash: planHash(plan), verdict: 'disapproved' });
   await resendTasks(project);
 }
 
@@ -232,7 +236,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.tasksList, (_event, projectId: string) => {
     const project = getProject(projectId);
-    return listTasks(project.path, listPlanApprovals(project.id));
+    return listTasks(project.path, listPlanReviews(project.id));
   });
   ipcMain.handle(IPC.tasksGet, handleGetTask);
   ipcMain.handle(

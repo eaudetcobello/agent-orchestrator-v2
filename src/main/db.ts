@@ -11,6 +11,9 @@ import { MODELS } from '../shared/types';
 
 let db: DatabaseSync;
 
+/** The user's verdict on a plan, and the hash of the plan text it was given on. */
+export type PlanReview = { planHash: string; verdict: 'approved' | 'disapproved' };
+
 /** The agent session of a task: the research run that wrote its plan, resumed by its chat. */
 export type TaskSession = {
   projectId: string;
@@ -73,11 +76,12 @@ function createSchema(): void {
       PRIMARY KEY (project_id, task_id)
     ) STRICT;
 
-    CREATE TABLE IF NOT EXISTS plan_approvals(
+    CREATE TABLE IF NOT EXISTS plan_reviews(
       project_id TEXT NOT NULL,
       task_id TEXT NOT NULL,
       plan_hash TEXT NOT NULL,
-      approved_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      verdict TEXT NOT NULL,
+      reviewed_at TEXT DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (project_id, task_id)
     ) STRICT;
 
@@ -105,6 +109,17 @@ function createSchema(): void {
 
   migrateChats();
   migratePlanChats();
+  migratePlanApprovals();
+}
+
+/** Copies the rows of the approval-only table into plan_reviews as approvals, then drops it. Does nothing once it is gone. */
+function migratePlanApprovals(): void {
+  if (!hasTable('plan_approvals')) {
+    return;
+  }
+  db.exec(`INSERT OR IGNORE INTO plan_reviews (project_id, task_id, plan_hash, verdict, reviewed_at)
+    SELECT project_id, task_id, plan_hash, 'approved', approved_at FROM plan_approvals`);
+  db.exec('DROP TABLE plan_approvals');
 }
 
 /** Renames the stored chats of kind 'task' to 'plan' once: they were the plan chats of the review dialog, before plain task chats existed. */
@@ -205,7 +220,7 @@ export function deleteProject(projectId: string): void {
     'projects',
     'task_sessions',
     'task_models',
-    'plan_approvals',
+    'plan_reviews',
     'chat_messages',
     'chat_sessions',
   ];
@@ -350,29 +365,30 @@ export function setModel(
   return models;
 }
 
-// Plan approvals.
+// Plan reviews.
 
-/** Task id, upper case, to the hash of the plan the user approved, for every approved task of a project. */
-export function listPlanApprovals(projectId: string): Map<string, string> {
+/** Task id, upper case, to the last verdict on its plan and the hash of the plan it was given on, for every reviewed task of a project. */
+export function listPlanReviews(projectId: string): Map<string, PlanReview> {
   const rows = db
-    .prepare('SELECT task_id, plan_hash FROM plan_approvals WHERE project_id = ?')
+    .prepare('SELECT task_id, plan_hash, verdict FROM plan_reviews WHERE project_id = ?')
     .all(projectId);
-  return new Map(rows.map((row) => [String(row.task_id).toUpperCase(), String(row.plan_hash)]));
+
+  const reviews = new Map<string, PlanReview>();
+  for (const row of rows) {
+    const verdict = row.verdict === 'approved' ? 'approved' : 'disapproved';
+    reviews.set(String(row.task_id).toUpperCase(), { planHash: String(row.plan_hash), verdict });
+  }
+  return reviews;
 }
 
-export function savePlanApproval(projectId: string, taskId: string, planHash: string): void {
-  const query = `INSERT INTO plan_approvals (project_id, task_id, plan_hash, approved_at)
-    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+/** Saves the verdict on a task's plan, replacing the previous one. */
+export function savePlanReview(projectId: string, taskId: string, review: PlanReview): void {
+  const query = `INSERT INTO plan_reviews (project_id, task_id, plan_hash, verdict, reviewed_at)
+    VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
     ON CONFLICT (project_id, task_id)
-      DO UPDATE SET plan_hash = excluded.plan_hash, approved_at = excluded.approved_at`;
-  db.prepare(query).run(projectId, taskId.toUpperCase(), planHash);
-}
-
-export function deletePlanApproval(projectId: string, taskId: string): void {
-  db.prepare('DELETE FROM plan_approvals WHERE project_id = ? AND task_id = ?').run(
-    projectId,
-    taskId.toUpperCase(),
-  );
+      DO UPDATE SET plan_hash = excluded.plan_hash, verdict = excluded.verdict,
+        reviewed_at = excluded.reviewed_at`;
+  db.prepare(query).run(projectId, taskId.toUpperCase(), review.planHash, review.verdict);
 }
 
 // Chat messages.

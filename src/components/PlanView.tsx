@@ -7,6 +7,7 @@ import {
   PanelRightOpenIcon,
   SquareIcon,
   ThumbsDownIcon,
+  XIcon,
 } from 'lucide-react';
 import type { Task } from '../shared/types';
 import { errorMessage } from '@/lib/errors';
@@ -91,6 +92,8 @@ function ApprovalBar({
     state = 'No plan to approve yet.';
   } else if (task.planApproved) {
     state = 'Approved.';
+  } else if (task.planDisapproved) {
+    state = 'Disapproved: ask the chat for changes, then approve the new plan.';
   }
 
   return (
@@ -105,8 +108,8 @@ function ApprovalBar({
         disabled={saving || !task.hasPlan}
         onClick={onDisapprove}
       >
-        <ThumbsDownIcon />
-        Disapprove
+        {task.planDisapproved ? <XIcon className="text-destructive" /> : <ThumbsDownIcon />}
+        {task.planDisapproved ? 'Disapproved' : 'Disapprove'}
       </Button>
       <Button size="sm" disabled={saving || !task.hasPlan} onClick={onApprove}>
         <CheckIcon />
@@ -117,7 +120,7 @@ function ApprovalBar({
 }
 
 // Shows a task's description, acceptance criteria and plan, with its chat in a sidebar the header button shows or hides. Refetches when Backlog.md files change.
-// Approve records the approval and moves to the next plan of the walk; the view stays open; Disapprove removes it and focuses the chat.
+// Approve records the approval and moves to the next plan of the walk; the view stays open; Disapprove marks it disapproved and focuses the chat.
 export function PlanViewDialog({
   projectId,
   taskId,

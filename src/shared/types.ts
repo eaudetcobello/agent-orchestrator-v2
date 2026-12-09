@@ -26,6 +26,8 @@ export type BacklogTask = {
   hasPlan: boolean;
   /** True when the user approved the current plan in the plan view. A plan changed since then is not approved. */
   planApproved: boolean;
+  /** True when the user disapproved the current plan in the plan view. A plan changed since then is not disapproved. */
+  planDisapproved: boolean;
   milestone: Milestone | null;
 };
 
@@ -175,7 +177,7 @@ export type Api = {
   archiveTask(projectId: string, taskId: string): Promise<void>;
   /** Approves the plan of a task. Rejects when the plan is no longer `shownPlan`, the plan the user read. */
   approvePlan(projectId: string, taskId: string, shownPlan: string): Promise<void>;
-  /** Removes the approval of a task's plan. */
+  /** Marks the current plan of a task disapproved, which removes its approval. */
   disapprovePlan(projectId: string, taskId: string): Promise<void>;
 
   listRuns(projectId: string): Promise<Run[]>;

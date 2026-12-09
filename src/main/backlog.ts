@@ -5,6 +5,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { AcceptanceCriterion, BacklogTask, Milestone, TaskStatus } from '../shared/types';
+import type { PlanReview } from './db';
 
 const run = promisify(execFile);
 
@@ -25,8 +26,8 @@ type CliTask = {
   acceptanceCriteria?: AcceptanceCriterion[];
 };
 
-/** Task id, upper case, to the hash of its approved plan. */
-export type PlanApprovals = ReadonlyMap<string, string>;
+/** Task id, upper case, to the user's last verdict on its plan. */
+export type PlanReviews = ReadonlyMap<string, PlanReview>;
 
 /** A task from `backlog task view`, with the content the plan view shows. */
 export type BacklogTaskDetail = BacklogTask & {
@@ -54,7 +55,7 @@ export function findBacklogDir(projectPath: string): string | null {
 export async function getTask(
   projectPath: string,
   taskId: string,
-  approvals: PlanApprovals = new Map(),
+  reviews: PlanReviews = new Map(),
 ): Promise<BacklogTaskDetail> {
   const { stdout } = await runBacklogProjectCmd(projectPath, 'task', 'view', taskId, '--json');
   const task: CliTask = JSON.parse(stdout).task;
@@ -64,7 +65,7 @@ export async function getTask(
   const plan = task.implementationPlan?.trim() ? await readTaskPlan(projectPath, task.id) : null;
 
   return {
-    ...toBacklogTask(task, plan, milestones, approvals),
+    ...toBacklogTask(task, plan, milestones, reviews),
     hasPlan: Boolean(task.implementationPlan?.trim()),
     description: task.description ?? null,
     implementationPlan: task.implementationPlan ?? null,
@@ -74,7 +75,7 @@ export async function getTask(
 
 export async function listTasks(
   projectPath: string,
-  approvals: PlanApprovals = new Map(),
+  reviews: PlanReviews = new Map(),
 ): Promise<BacklogTask[]> {
   const { stdout } = await runBacklogProjectCmd(projectPath, 'task', 'list', '--json');
   const tasks: CliTask[] = JSON.parse(stdout).tasks;
@@ -85,7 +86,7 @@ export async function listTasks(
 
   function withPlan(task: CliTask): BacklogTask {
     const plan = plans.get(task.id.toUpperCase()) ?? null;
-    return toBacklogTask(task, plan, milestones, approvals);
+    return toBacklogTask(task, plan, milestones, reviews);
   }
   return tasks.map(withPlan);
 }
@@ -114,10 +115,10 @@ export async function setTaskStatus(
   await runBacklogProjectCmd(projectPath, 'task', 'edit', taskId, '-s', status);
 }
 
-/** Calls back with the fresh task list after each change of the backlog files. `approvals` gives the plan approvals at each read. Returns the function that stops watching. */
+/** Calls back with the fresh task list after each change of the backlog files. `reviews` gives the plan reviews at each read. Returns the function that stops watching. */
 export function watchTasks(
   projectPath: string,
-  approvals: () => PlanApprovals,
+  reviews: () => PlanReviews,
   onChange: (tasks: BacklogTask[]) => void,
 ): () => void {
   const backlogDir = findBacklogDir(projectPath);
@@ -129,7 +130,7 @@ export function watchTasks(
   let closed = false;
 
   function readAndNotify(): void {
-    listTasks(projectPath, approvals()).then((tasks) => {
+    listTasks(projectPath, reviews()).then((tasks) => {
       if (!closed) {
         onChange(tasks);
       }
@@ -162,9 +163,11 @@ function toBacklogTask(
   task: CliTask,
   plan: string | null,
   milestones: Milestone[],
-  approvals: PlanApprovals,
+  reviews: PlanReviews,
 ): BacklogTask {
-  const approvedHash = approvals.get(task.id.toUpperCase());
+  // A verdict counts only for the plan text it was given on.
+  const review = reviews.get(task.id.toUpperCase());
+  const verdict = plan !== null && review?.planHash === planHash(plan) ? review.verdict : null;
   return {
     id: task.id,
     title: task.title,
@@ -173,7 +176,8 @@ function toBacklogTask(
     parentTaskId: task.parentTaskId ?? null,
     isReady: task.isReady,
     hasPlan: plan !== null,
-    planApproved: plan !== null && approvedHash === planHash(plan),
+    planApproved: verdict === 'approved',
+    planDisapproved: verdict === 'disapproved',
     milestone: resolveMilestone(task.milestone, milestones),
   };
 }

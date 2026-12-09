@@ -13,6 +13,7 @@ import {
   MessageSquareIcon,
   OctagonX,
   TriangleAlertIcon,
+  XIcon,
 } from 'lucide-react';
 import {
   isDone,
@@ -96,9 +97,13 @@ function reviewTitle(task: BacklogTask): string {
   if (!task.hasPlan) {
     return 'Research the task first: it has no plan';
   }
-  return task.planApproved
-    ? 'The plan is approved. Click to read it again.'
-    : 'Read the plan, then approve it';
+  if (task.planApproved) {
+    return 'The plan is approved. Click to read it again.';
+  }
+  if (task.planDisapproved) {
+    return 'The plan is disapproved. Click to read it again.';
+  }
+  return 'Read the plan, then approve it';
 }
 
 type RunStatusProps = {
@@ -349,13 +354,14 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
                 size="xs"
                 className={cn(
                   'h-6 px-2 text-[11px]',
-                  task.planApproved && 'gap-1 text-muted-foreground',
+                  (task.planApproved || task.planDisapproved) && 'gap-1 text-muted-foreground',
                 )}
                 disabled={running || !task.hasPlan}
                 title={reviewTitle(task)}
                 onClick={handleReview}
               >
                 {task.planApproved && <CheckIcon className="size-3 text-success" />}
+                {task.planDisapproved && <XIcon className="size-3 text-destructive" />}
                 Review
               </Button>
               <Button
