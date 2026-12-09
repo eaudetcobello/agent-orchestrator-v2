@@ -10,20 +10,23 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
-/** The Claude Agent SDK and its platform binary: the main build leaves the SDK external, so the app ships it in node_modules. */
-const SDK_PATH = '/node_modules/@anthropic-ai/claude-agent-sdk';
+/**
+ * The dependencies the app ships in node_modules: the Claude Agent SDK, which the main build leaves external,
+ * and Backlog.md, each with its platform binary.
+ */
+const SHIPPED_PATHS = ['/node_modules/@anthropic-ai/claude-agent-sdk', '/node_modules/backlog.md'];
 
-/** Whether packaging skips a file. It keeps the Vite build, package.json and the SDK, and the folders that lead to them. */
+/** Whether packaging skips a file. It keeps the Vite build, package.json, the shipped dependencies, and the folders that lead to them. */
 function ignoreFile(file: string): boolean {
   if (!file) {
     return false;
   }
 
-  const kept = ['/.vite', '/package.json', SDK_PATH];
+  const kept = ['/.vite', '/package.json', ...SHIPPED_PATHS];
   const isKept = kept.some((path) => file.startsWith(path));
-  const leadsToSdk = SDK_PATH.startsWith(file + '/');
+  const leadsToKept = SHIPPED_PATHS.some((path) => path.startsWith(file + '/'));
 
-  return !isKept && !leadsToSdk;
+  return !isKept && !leadsToKept;
 }
 
 /**
@@ -39,8 +42,8 @@ function signAdHoc(outputPaths: string[], appName: string): void {
 
 const config: ForgeConfig = {
   packagerConfig: {
-    // The Claude binary must sit outside the archive to be spawned.
-    asar: { unpack: '**/node_modules/@anthropic-ai/claude-agent-sdk-*/**' },
+    // The Claude and Backlog.md binaries must sit outside the archive to be spawned.
+    asar: { unpack: '**/node_modules/{@anthropic-ai/claude-agent-sdk-*,backlog.md-*}/**' },
     ignore: ignoreFile,
   },
   rebuildConfig: {},
@@ -52,7 +55,7 @@ const config: ForgeConfig = {
     new MakerDeb({}),
   ],
   hooks: {
-    postPackage: async (forgeConfig, { platform, outputPaths }) => {
+    async postPackage(forgeConfig, { platform, outputPaths }) {
       if (platform !== 'darwin') {
         return;
       }

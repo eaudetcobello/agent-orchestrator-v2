@@ -5,6 +5,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { AcceptanceCriterion, BacklogTask, Milestone, TaskStatus } from '../shared/types';
+import { backlogCommand } from './binaries';
 import type { PlanReview } from './db';
 
 const run = promisify(execFile);
@@ -36,8 +37,9 @@ export type BacklogTaskDetail = BacklogTask & {
   acceptanceCriteria: AcceptanceCriterion[];
 };
 
+/** Runs a Backlog.md command in a project with the binary the app ships. */
 export async function runBacklogProjectCmd(projectPath: string, ...args: string[]) {
-  return run('backlog', args, {
+  return run(backlogCommand(), args, {
     cwd: projectPath,
   });
 }

@@ -2,7 +2,8 @@ import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatSubject, Model } from '../shared/types';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { agentPath, backlogCommand, claudeBinary } from './binaries';
 import researchPromptRaw from './prompts/research.md?raw';
 import planChatPromptRaw from './prompts/plan-chat.md?raw';
 import taskChatPromptRaw from './prompts/task-chat.md?raw';
@@ -104,25 +105,20 @@ export function workPrompt(values: {
   return fillTemplate(workPromptRaw, values);
 }
 
-/**
- * The Claude Code binary unpacked from the asar archive of a packaged app, or nothing in development.
- * The SDK resolves its binary inside app.asar, where it cannot be spawned.
- */
-function packagedClaudeExecutable(): Pick<Options, 'pathToClaudeCodeExecutable'> {
-  const binaryPackage = `claude-agent-sdk-${process.platform}-${process.arch}`;
-  const unpackedDir = join(process.resourcesPath ?? '', 'app.asar.unpacked');
-  const binary = join(unpackedDir, 'node_modules', '@anthropic-ai', binaryPackage, 'claude');
+/** The SDK option that runs the Claude binary the app ships. The SDK resolves it inside app.asar, where it cannot be spawned. */
+function claudeExecutable(): Pick<Options, 'pathToClaudeCodeExecutable'> {
+  const binary = claudeBinary();
 
-  if (!process.resourcesPath || !existsSync(binary)) {
+  if (!binary) {
     return {};
   }
 
   return { pathToClaudeCodeExecutable: binary };
 }
 
-/** The backlog MCP server of a project, started by the backlog CLI. */
+/** The backlog MCP server of a project, started by the Backlog.md binary the app ships. */
 function backlogServer(root: string): NonNullable<Options['mcpServers']>[string] {
-  return { command: 'backlog', args: ['mcp', 'start', '--cwd', root] };
+  return { command: backlogCommand(), args: ['mcp', 'start', '--cwd', root] };
 }
 
 /** The SDK options of a research run in the project at root: read and search tools, the backlog and Loom, nothing else. A null model leaves the Claude Code default. */
@@ -139,8 +135,8 @@ export function researchOptions(root: string, model: Model | null): Options {
     strictMcpConfig: true,
     settingSources: [],
     systemPrompt: agentSystemPrompt(root),
-    env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
-    ...packagedClaudeExecutable(),
+    env: { ...process.env, PATH: agentPath(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    ...claudeExecutable(),
     ...(model ? { model } : {}),
   };
 }
@@ -170,8 +166,8 @@ export function projectChatOptions(root: string, sessionId: string | null): Opti
     strictMcpConfig: true,
     settingSources: [],
     systemPrompt: agentSystemPrompt(root),
-    env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
-    ...packagedClaudeExecutable(),
+    env: { ...process.env, PATH: agentPath(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    ...claudeExecutable(),
     includePartialMessages: true,
     ...(sessionId ? { resume: sessionId } : {}),
   };
@@ -191,8 +187,13 @@ export function workOptions(root: string, worktree: string, model: Model | null)
     strictMcpConfig: true,
     settingSources: [],
     systemPrompt: agentSystemPrompt(worktree),
-    env: { ...process.env, BACKLOG_CWD: root, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
-    ...packagedClaudeExecutable(),
+    env: {
+      ...process.env,
+      PATH: agentPath(),
+      BACKLOG_CWD: root,
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    },
+    ...claudeExecutable(),
     ...(model ? { model } : {}),
   };
 }
