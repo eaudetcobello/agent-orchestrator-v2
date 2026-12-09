@@ -3,7 +3,7 @@
 This is an agent orchestrator specifically built for my workflow. The workflow is described below. It provides a node-based interface
 over Backlog.md's task management, and Claude agents.
 
-![Task graph canvas](docs/screenshot.png)
+![Task graph canvas, colored by milestone](docs/screenshots/canvas.png)
 
 ## Workflow
 
@@ -107,6 +107,8 @@ Run the unit tests with `npm test`.
 
 ### Agent runs
 
+![The changes view of a done work run, before its merge](docs/screenshots/changes.png)
+
 - Research starts a research run: the agent reads the project (Read, Glob, Grep), the backlog and Loom, and writes the implementation plan into the task. It has no shell and cannot edit files. A run that ends without a new plan fails. Research is refused while a done work run of the task is not merged.
 - Start is enabled once the task's plan is approved. Unfinished dependencies do not block it: they only set the order of sequences. It starts a work run in the git worktree `<project>/.worktrees/<task id>` on the branch `<task id>-<title slug>`, created from the current `HEAD`. The agent has every tool with no permission prompts, commits in the worktree and sets the task Done. Backlog edits go to the main checkout, so the canvas shows them live. A run that leaves uncommitted changes or a task that is not Done fails. Before it adds a worktree, the app adds `.worktrees/` to the project's `.gitignore` unless git already ignores it.
 - While a run is active, the node shows the last step of the agent and a Stop button. A finished run shows done, failed (with the error) or stopped.
@@ -123,6 +125,8 @@ Run the unit tests with `npm test`.
 
 ### Review and chat
 
+![The plan view with its plan chat](docs/screenshots/plan-review.png)
+
 - Review opens the plan view: the description, the acceptance criteria and the implementation plan, rendered as markdown, and the model that wrote the plan. It follows edits of the task file while it is open.
 - Approve and Disapprove sit under the plan. Approve records the approval of the plan as it is now, then opens the next plan of a milestone review. The view stays open on the last or only plan. A plan changed afterwards, by new research or a chat edit, is no longer approved. Disapprove marks the plan disapproved, which removes its approval, and puts the cursor in the chat, to ask for changes. The Review button shows a green check on an approved plan and a red cross on a disapproved one; a plan changed since loses either mark.
 - The right side is the plan chat of the task, in a sidebar that the Chat button of the header shows or hides. A hidden chat keeps its conversation. The agent resumes the session of the research run, so it remembers its research. It reads and edits tasks through the backlog tools, and creates, archives and restores tasks when asked. It cannot edit source files. Enter sends, Shift+Enter makes a new line. The answer streams as it is written, and the conversation is kept across restarts.
@@ -131,9 +135,15 @@ Run the unit tests with `npm test`.
 
 ### Work log
 
+![The work log of a project](docs/screenshots/work-log.png)
+
 - The Work log button at the right of the title bar opens a modal with your actions in the selected project, newest first: research, start, stop, merge, approve and disapprove a plan, status change, archive, model change, chat message, and the start and stop of a sequence. Each line shows the time, the task, what was done and, for a failed action, its error. The log is kept across restarts, holds the last 500 actions on screen, and the open modal adds new actions as they happen. Clicking the task or milestone of a line closes the log and shows it on the canvas: a task like a line of the progress card, a milestone like the filter. A task or milestone no longer on the canvas is not clickable. A successful merge has a View changes button that opens the changes view of that merge. A merge from before the app recorded merges shows an error instead.
 
 ### Milestones and sequences
+
+![A milestone on the canvas with its action bar](docs/screenshots/milestone.png)
+
+![The chat of a milestone](docs/screenshots/milestone-chat.png)
 
 - An action bar shows at the bottom of the canvas. With all tasks shown it has no buttons. With a milestone chosen, in the filter or by clicking one of its tasks, it has four icon buttons on the right, each named in a tooltip on hover. The three run buttons take the tasks of the milestone that are not Done, in dependency order.
   - Chat opens a milestone chat in a modal. Its header shows a "Milestone chat" badge in the milestone's color with the milestone's title. The badge is a menu that switches the modal to the project chat and back at once; each chat keeps its own conversation. The project chat's badge is the same menu: it switches to the chat of the milestone shown on the canvas, and its Milestone chat item is disabled with all tasks shown. The agent finds the milestone's tasks through the backlog tools and changes them when asked. A milestone chat has its own agent session and uses the default model, and the conversation is kept across restarts.
