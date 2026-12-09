@@ -136,10 +136,11 @@ export type Sequence = {
   error: string | null;
 };
 
-/** What a chat is about: the plan of one task (the review dialog chat, which resumes the research session), one task, one milestone and its tasks, or the whole project. A project subject's id is the project id. */
+/** What a chat is about: the plan of one task (the review dialog chat, which resumes the research session), one task, the changes of one task's branch, one milestone and its tasks, or the whole project. A project subject's id is the project id. */
 export type ChatSubject =
   | { kind: 'plan'; id: string }
   | { kind: 'task'; id: string }
+  | { kind: 'changes'; id: string }
   | { kind: 'milestone'; id: string }
   | { kind: 'project'; id: string };
 
@@ -147,6 +148,12 @@ export type ChatSubject =
 export function sameSubject(a: ChatSubject, b: ChatSubject): boolean {
   return a.kind === b.kind && a.id === b.id;
 }
+
+/** Text sent to the agent with one chat message, such as lines of a diff. `label` starts the message the chat shows; `context` goes to the agent only. */
+export type ChatAttachment = {
+  label: string;
+  context: string;
+};
 
 /** One message of a chat. `id` is its index in the conversation. */
 export type ChatMessage = {

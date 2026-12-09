@@ -1,5 +1,6 @@
 import type {
   BacklogTask,
+  ChatAttachment,
   ChatEvent,
   ChatSubject,
   Conversation,
@@ -66,8 +67,13 @@ export type Invokes = {
   ): Promise<TaskModels>;
 
   getChat(projectId: string, subject: ChatSubject): Promise<Conversation>;
-  /** Sends a message and resolves at once. The answer streams through onChatEvent. */
-  sendChatMessage(projectId: string, subject: ChatSubject, text: string): Promise<Conversation>;
+  /** Sends a message, with the attachment given to the agent alongside it, and resolves at once. The answer streams through onChatEvent. */
+  sendChatMessage(
+    projectId: string,
+    subject: ChatSubject,
+    text: string,
+    attachment: ChatAttachment | null,
+  ): Promise<Conversation>;
 
   getSequence(projectId: string): Promise<Sequence | null>;
   startSequence(projectId: string, kind: RunKind, taskIds: string[]): Promise<Sequence>;

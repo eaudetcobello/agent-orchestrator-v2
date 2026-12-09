@@ -1,5 +1,5 @@
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { ChatSubject, Model } from '../shared/types';
+import type { ChatAttachment, ChatSubject, Model } from '../shared/types';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
@@ -7,6 +7,7 @@ import { agentPath, backlogCommand, claudeBinary } from './binaries';
 import researchPromptRaw from './prompts/research.md?raw';
 import planChatPromptRaw from './prompts/plan-chat.md?raw';
 import taskChatPromptRaw from './prompts/task-chat.md?raw';
+import changesChatPromptRaw from './prompts/changes-chat.md?raw';
 import milestoneChatPromptRaw from './prompts/milestone-chat.md?raw';
 import projectChatPromptRaw from './prompts/project-chat.md?raw';
 import workPromptRaw from './prompts/work.md?raw';
@@ -83,6 +84,8 @@ function chatContext(subject: ChatSubject): string {
       return fillTemplate(planChatPromptRaw, { taskId: subject.id });
     case 'task':
       return fillTemplate(taskChatPromptRaw, { taskId: subject.id });
+    case 'changes':
+      return fillTemplate(changesChatPromptRaw, { taskId: subject.id });
     case 'milestone':
       return fillTemplate(milestoneChatPromptRaw, { milestoneId: subject.id });
     case 'project':
@@ -90,9 +93,14 @@ function chatContext(subject: ChatSubject): string {
   }
 }
 
-/** The prompt of a chat message: how to handle its subject, then the user's text. */
-export function chatPrompt(subject: ChatSubject, text: string): string {
-  return `${chatContext(subject)}\n\nUser message:\n${text}`;
+/** The prompt of a chat message: how to handle its subject, the attachment's context when it has one, then the user's text. */
+export function chatPrompt(
+  subject: ChatSubject,
+  text: string,
+  attachment: ChatAttachment | null,
+): string {
+  const attached = attachment ? `${attachment.context}\n\n` : '';
+  return `${chatContext(subject)}\n\n${attached}User message:\n${text}`;
 }
 
 /** The prompt of a work run, read from prompts/work.md and filled with the task, its branch, its worktree and the project root. */

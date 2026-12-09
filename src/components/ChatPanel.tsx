@@ -10,8 +10,13 @@ import {
   useState,
 } from 'react';
 import Markdown from 'react-markdown';
-import { LoaderCircleIcon, SendHorizontalIcon } from 'lucide-react';
-import { type ChatMessage, type ChatSubject, sameSubject } from '../shared/types';
+import { FileDiffIcon, LoaderCircleIcon, SendHorizontalIcon, XIcon } from 'lucide-react';
+import {
+  type ChatAttachment,
+  type ChatMessage,
+  type ChatSubject,
+  sameSubject,
+} from '../shared/types';
 import { chatReducer, initialChatState } from '../chat';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
@@ -25,6 +30,10 @@ type ChatPanelProps = {
   subject: ChatSubject;
   /** Receives the text box, so the parent can focus it. */
   inputRef?: Ref<HTMLTextAreaElement>;
+  /** Sent to the agent with the next message, and shown above the text box until then. */
+  attachment?: ChatAttachment | null;
+  /** Called with null once the attachment is sent, or when the user removes it. */
+  onAttachmentChange?(attachment: ChatAttachment | null): void;
 };
 
 /** The hint shown in an empty chat and the placeholder of its text box. */
@@ -39,6 +48,11 @@ function chatHints(subject: ChatSubject): { empty: string; placeholder: string }
       return {
         empty: `Ask the agent about task ${subject.id}.`,
         placeholder: 'Ask about the task',
+      };
+    case 'changes':
+      return {
+        empty: `Ask the agent about the changes of ${subject.id}. Select lines in the margin of the diff to ask about them.`,
+        placeholder: 'Ask about the changes',
       };
     case 'milestone':
       return {
@@ -88,7 +102,13 @@ function MessageBubble({ message, thinking }: MessageBubbleProps): JSX.Element {
 }
 
 // Vertical chat column: the conversation of its subject on top, updated as the agent answers, and a text box at the bottom.
-export function ChatPanel({ projectId, subject, inputRef }: ChatPanelProps): JSX.Element {
+export function ChatPanel({
+  projectId,
+  subject,
+  inputRef,
+  attachment = null,
+  onAttachmentChange,
+}: ChatPanelProps): JSX.Element {
   const { kind, id } = subject;
   const [state, dispatch] = useReducer(chatReducer, initialChatState);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -156,8 +176,9 @@ export function ChatPanel({ projectId, subject, inputRef }: ChatPanelProps): JSX
     setSending(true);
     setSendError(null);
     try {
-      const sent = await window.electronAPI.sendChatMessage(projectId, subject, text);
+      const sent = await window.electronAPI.sendChatMessage(projectId, subject, text, attachment);
       setDraft('');
+      onAttachmentChange?.(null);
       dispatch({ type: 'loaded', conversation: sent });
     } catch (error) {
       // The typed text stays, so it can be sent again.
@@ -238,6 +259,23 @@ export function ChatPanel({ projectId, subject, inputRef }: ChatPanelProps): JSX
       </div>
 
       <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
+        {attachment && (
+          <div className="flex items-center gap-1.5 rounded-md border bg-muted px-2 py-1 text-xs">
+            <FileDiffIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate" title={attachment.label}>
+              {attachment.label}
+            </span>
+            <button
+              type="button"
+              aria-label="Remove the attached changes"
+              title="Remove the attached changes"
+              className="shrink-0 rounded text-muted-foreground hover:text-foreground"
+              onClick={() => onAttachmentChange?.(null)}
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          </div>
+        )}
         {/* The send button sits inside the box, in its bottom right corner. */}
         <div className="flex gap-1.5 rounded-lg border border-input p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
           <textarea

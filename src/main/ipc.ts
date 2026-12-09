@@ -4,6 +4,7 @@ import type { EventName, Events, Invokes, InvokeName } from '../shared/ipc';
 import { MODELS } from '../shared/types';
 import type {
   BacklogTask,
+  ChatAttachment,
   ChatSubject,
   Conversation,
   ImportResult,
@@ -180,7 +181,7 @@ function handleLoggedSetModel(
 
 /** Checks a chat subject sent by the renderer. A project subject must name the project of the call. */
 function checkSubject(projectId: string, subject: ChatSubject): ChatSubject {
-  const kinds = ['plan', 'task', 'milestone', 'project'];
+  const kinds = ['plan', 'task', 'changes', 'milestone', 'project'];
   const valid =
     kinds.includes(subject?.kind) && typeof subject.id === 'string' && subject.id !== '';
   if (!valid || (subject.kind === 'project' && subject.id !== projectId)) {
@@ -197,10 +198,11 @@ function chatLogFields(subject: ChatSubject, text: string): WorkLogFields {
   const names = {
     plan: 'plan chat',
     task: 'task chat',
+    changes: 'changes chat',
     milestone: 'milestone chat',
     project: 'project chat',
   };
-  const onTask = subject?.kind === 'plan' || subject?.kind === 'task';
+  const onTask = ['plan', 'task', 'changes'].includes(subject?.kind);
   const where =
     subject?.kind === 'milestone' ? `chat of milestone ${subject.id}` : names[subject?.kind];
 
@@ -215,17 +217,35 @@ function chatLogFields(subject: ChatSubject, text: string): WorkLogFields {
   };
 }
 
+/** Checks a chat attachment sent by the renderer: null, or a label and a context that are both text. */
+function checkAttachment(attachment: ChatAttachment | null): ChatAttachment | null {
+  if (attachment === null || attachment === undefined) {
+    return null;
+  }
+  const valid = typeof attachment.label === 'string' && typeof attachment.context === 'string';
+  if (!valid) {
+    throw new Error('Unknown chat attachment');
+  }
+  return { label: attachment.label, context: attachment.context };
+}
+
 function handleSendChat(
   _event: IpcMainInvokeEvent,
   projectId: string,
   subject: ChatSubject,
   text: string,
+  attachment: ChatAttachment | null,
 ): Promise<Conversation> {
   function send(): Conversation {
     if (String(text).trim() === '') {
       throw new Error('The message is empty');
     }
-    return sendChatMessage(getProject(projectId), checkSubject(projectId, subject), text);
+    return sendChatMessage(
+      getProject(projectId),
+      checkSubject(projectId, subject),
+      text,
+      checkAttachment(attachment),
+    );
   }
   return logged(projectId, chatLogFields(subject, text), send);
 }

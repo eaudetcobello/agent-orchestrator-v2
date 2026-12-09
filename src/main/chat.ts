@@ -1,6 +1,13 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { ChatEvent, ChatMessage, ChatSubject, Conversation, Project } from '../shared/types';
+import type {
+  ChatAttachment,
+  ChatEvent,
+  ChatMessage,
+  ChatSubject,
+  Conversation,
+  Project,
+} from '../shared/types';
 import { chatOptions, chatPrompt, projectChatOptions } from './claude';
 import {
   getChatSession,
@@ -41,7 +48,13 @@ export function onChatEvent(listener: (event: ChatEvent) => void): void {
 
 /** "Task TASK-1" or "Milestone m-1", for error texts. */
 function subjectName(subject: ChatSubject): string {
-  const names = { plan: 'Plan of', task: 'Task', milestone: 'Milestone', project: 'Project' };
+  const names = {
+    plan: 'Plan of',
+    task: 'Task',
+    changes: 'Changes of',
+    milestone: 'Milestone',
+    project: 'Project',
+  };
   return `${names[subject.kind]} ${subject.id}`;
 }
 
@@ -87,14 +100,15 @@ export function isAnswering(projectId: string, subject: ChatSubject): boolean {
   return chatsByProject.get(projectId)?.get(subjectKey(subject))?.conversation.answering ?? false;
 }
 
-/** The SDK options of a chat message. A plan chat resumes the session of the task's research run, so it remembers the research, and uses the task's research model. A task chat resumes its own session with the task's research model. A milestone chat resumes its own session with the default model. These can read files and change tasks only. The project chat resumes its own session and can also edit files and run commands in the project root. */
+/** The SDK options of a chat message. A plan chat resumes the session of the task's research run, so it remembers the research, and uses the task's research model. A task chat and a changes chat resume their own session with the task's research model. A milestone chat resumes its own session with the default model. These can read files and change tasks only. The project chat resumes its own session and can also edit files and run commands in the project root. */
 function chatSetup(project: Project, subject: ChatSubject): Options {
   switch (subject.kind) {
     case 'plan': {
       const sessionId = getTaskSession(project.id, subject.id)?.sessionId ?? null;
       return chatOptions(project.path, sessionId, getModels(project.id, subject.id).research);
     }
-    case 'task': {
+    case 'task':
+    case 'changes': {
       const model = getModels(project.id, subject.id).research;
       return chatOptions(project.path, getChatSession(project.id, subject), model);
     }
@@ -105,11 +119,17 @@ function chatSetup(project: Project, subject: ChatSubject): Options {
   }
 }
 
-/** Sends a message to the agent of a plan, a task, a milestone or the project and returns the conversation at once. The answer streams as chat events. Throws RunConflictError while a run is running on the task of a plan chat, since both use its session, and ChatBusyError while the agent answers. */
+/** The text a chat shows for a user message: the attachment's label, then the text. */
+function shownText(text: string, attachment: ChatAttachment | null): string {
+  return attachment ? `${attachment.label}\n\n${text}` : text;
+}
+
+/** Sends a message to the agent of a plan, a task, the changes of a task, a milestone or the project and returns the conversation at once. The attachment's context goes to the agent with the text. The answer streams as chat events. Throws RunConflictError while a run is running on the task of a plan chat, since both use its session, and ChatBusyError while the agent answers. */
 export function sendChatMessage(
   project: Project,
   subject: ChatSubject,
   text: string,
+  attachment: ChatAttachment | null,
 ): Conversation {
   if (subject.kind === 'plan' && isBusy(project.id, subject.id)) {
     throw new RunConflictError(subject.id);
@@ -122,7 +142,12 @@ export function sendChatMessage(
   }
 
   const { messages } = conversation;
-  const question: ChatMessage = { id: messages.length, role: 'user', text, error: null };
+  const question: ChatMessage = {
+    id: messages.length,
+    role: 'user',
+    text: shownText(text, attachment),
+    error: null,
+  };
   messages.push(question);
   saveChatMessage(project.id, subject, question);
 
@@ -142,7 +167,7 @@ export function sendChatMessage(
   let stream: AsyncIterable<SDKMessage> | undefined;
   try {
     stream = query({
-      prompt: chatPrompt(subject, text),
+      prompt: chatPrompt(subject, text, attachment),
       options: { ...options, abortController: controller },
     });
   } catch (error) {

@@ -3,6 +3,7 @@ import {
   ChevronDownIcon,
   ClipboardListIcon,
   FlagIcon,
+  FileDiffIcon,
   FolderIcon,
   SquareCheckIcon,
 } from 'lucide-react';
@@ -53,6 +54,7 @@ type Mode = 'milestone' | 'project';
 const KINDS = {
   plan: { label: 'Plan chat', Icon: ClipboardListIcon },
   task: { label: 'Task chat', Icon: SquareCheckIcon },
+  changes: { label: 'Changes chat', Icon: FileDiffIcon },
   milestone: { label: 'Milestone chat', Icon: FlagIcon },
   project: { label: 'Project chat', Icon: FolderIcon },
 };
@@ -120,6 +122,8 @@ function describe(subject: ChatSubject): string {
       return `The agent reads task ${subject.id} and its plan, and changes it when you ask.`;
     case 'task':
       return `The agent reads task ${subject.id} and changes it when you ask.`;
+    case 'changes':
+      return `The agent reads the changes of task ${subject.id}.`;
     case 'milestone':
       return `The agent reads milestone ${subject.id} and its tasks, and changes them when you ask.`;
     case 'project':
