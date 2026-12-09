@@ -442,8 +442,13 @@ export default function App(): JSX.Element {
         />
       )}
 
-      {chat && projectId && (
-        <ChatDialog projectId={projectId} target={chat} onClose={() => setChat(null)} />
+      {chat && project && (
+        <ChatDialog
+          projectId={project.id}
+          projectName={project.name}
+          target={chat}
+          onClose={() => setChat(null)}
+        />
       )}
     </SidebarProvider>
   );

@@ -1,8 +1,15 @@
-import type { JSX } from 'react';
-import { FlagIcon, FolderIcon, SquareCheckIcon } from 'lucide-react';
+import { type JSX, useState } from 'react';
+import { ChevronDownIcon, FlagIcon, FolderIcon, SquareCheckIcon } from 'lucide-react';
 import type { ChatSubject } from '../shared/types';
 import { ChatPanel } from './ChatPanel';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 
 /** What a chat dialog is about. `color` tints its kind badge, for example with the milestone's color. */
 export type ChatTarget = {
@@ -13,6 +20,8 @@ export type ChatTarget = {
 
 type ChatDialogProps = {
   projectId: string;
+  /** The name of the project, the title of its project chat. */
+  projectName: string;
   target: ChatTarget;
   onClose(): void;
 };
@@ -21,6 +30,15 @@ type KindBadgeProps = {
   subject: ChatSubject;
   color?: string;
 };
+
+type ModeMenuProps = {
+  subject: ChatSubject;
+  color?: string;
+  onMode(mode: Mode): void;
+};
+
+/** The chat a milestone chat dialog shows: the milestone's own, or the project chat. */
+type Mode = 'milestone' | 'project';
 
 const KINDS = {
   task: { label: 'Task chat', Icon: SquareCheckIcon },
@@ -43,6 +61,46 @@ function KindBadge({ subject, color }: KindBadgeProps): JSX.Element {
   );
 }
 
+function isMode(value: string): value is Mode {
+  return value === 'milestone' || value === 'project';
+}
+
+// The kind badge of a milestone chat, as a menu that switches between the milestone chat and the project chat.
+function ModeMenu({ subject, color, onMode }: ModeMenuProps): JSX.Element {
+  const { label, Icon } = KINDS[subject.kind];
+
+  function handleValueChange(value: string): void {
+    if (isMode(value)) {
+      onMode(value);
+    }
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        style={color ? { borderColor: color, color } : undefined}
+      >
+        <Icon className="size-3.5" />
+        {label}
+        <ChevronDownIcon className="size-3.5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuRadioGroup value={subject.kind} onValueChange={handleValueChange}>
+          <DropdownMenuRadioItem value="milestone">
+            <FlagIcon />
+            {KINDS.milestone.label}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="project">
+            <FolderIcon />
+            {KINDS.project.label}
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function describe(subject: ChatSubject): string {
   switch (subject.kind) {
     case 'task':
@@ -54,9 +112,25 @@ function describe(subject: ChatSubject): string {
   }
 }
 
-/** A modal chat about a task, a milestone or the project: a header that names what the chat is about, and the conversation in a centered column. */
-export function ChatDialog({ projectId, target, onClose }: ChatDialogProps): JSX.Element {
-  const { subject, title, color } = target;
+/** A modal chat about a task, a milestone or the project: a header that names what the chat is about, and the conversation in a centered column. A milestone chat's badge is a menu that switches to the project chat and back; both conversations stay mounted, so a switch is instant. */
+export function ChatDialog({
+  projectId,
+  projectName,
+  target,
+  onClose,
+}: ChatDialogProps): JSX.Element {
+  const [mode, setMode] = useState<Mode>('milestone');
+
+  const canSwitch = target.subject.kind === 'milestone';
+  const projectTarget: ChatTarget = {
+    subject: { kind: 'project', id: projectId },
+    title: projectName,
+  };
+  const shown = canSwitch && mode === 'project' ? projectTarget : target;
+  const { subject, title, color } = shown;
+
+  // Every chat the dialog can show: the target, and the project chat for a milestone.
+  const panels = canSwitch ? [target, projectTarget] : [target];
 
   function handleOpenChange(open: boolean): void {
     if (!open) {
@@ -69,7 +143,11 @@ export function ChatDialog({ projectId, target, onClose }: ChatDialogProps): JSX
       <DialogContent className="flex h-[80vh] flex-col gap-0 p-0 sm:max-w-4xl">
         <DialogHeader className="border-b px-5 py-4 pr-12">
           <div className="flex min-w-0 items-center gap-2">
-            <KindBadge subject={subject} color={color} />
+            {canSwitch ? (
+              <ModeMenu subject={subject} color={color} onMode={setMode} />
+            ) : (
+              <KindBadge subject={subject} color={color} />
+            )}
             <DialogTitle className="min-w-0 truncate">{title}</DialogTitle>
             {subject.kind !== 'project' && title !== subject.id && (
               <span className="shrink-0 text-sm text-muted-foreground">{subject.id}</span>
@@ -79,13 +157,14 @@ export function ChatDialog({ projectId, target, onClose }: ChatDialogProps): JSX
         </DialogHeader>
 
         <div className="min-h-0 flex-1 px-5 py-4">
-          <div className="mx-auto h-full w-full max-w-2xl">
-            <ChatPanel
-              key={`${subject.kind}:${subject.id}`}
-              projectId={projectId}
-              subject={subject}
-            />
-          </div>
+          {panels.map((panel) => (
+            <div
+              key={`${panel.subject.kind}:${panel.subject.id}`}
+              className={panel === shown ? 'mx-auto h-full w-full max-w-2xl' : 'hidden'}
+            >
+              <ChatPanel projectId={projectId} subject={panel.subject} />
+            </div>
+          ))}
         </div>
       </DialogContent>
     </Dialog>
