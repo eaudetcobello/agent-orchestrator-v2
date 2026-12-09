@@ -1,5 +1,14 @@
 # Agent Orchestrator
 
+[![CI](https://github.com/eaudetcobello/agent-orchestrator-v2/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/eaudetcobello/agent-orchestrator-v2/actions/workflows/ci.yml)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
+[![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Claude Agent SDK](https://img.shields.io/badge/Claude-Agent%20SDK-D97757?logo=anthropic&logoColor=white)](https://docs.claude.com/en/api/agent-sdk/overview)
+[![Backlog.md](https://img.shields.io/badge/tasks-Backlog.md-black)](https://github.com/MrLesk/Backlog.md)
+
 This is an agent orchestrator specifically built for my workflow. The workflow is described below. It provides a node-based interface
 over Backlog.md's task management, and Claude agents.
 
