@@ -98,7 +98,8 @@ Requires [Node.js](https://nodejs.org/) and Git.
 
 - The tasks are laid out left to right with dagre. An arrow goes from a task to each task that depends on it.
 - A node shows the task id, its status (a dropdown that changes it), its title, the state of its agent run and the buttons Research, Review and Start. Done tasks and tasks with an unfinished dependency are dimmed.
-- Right-click a node to archive the task, or to hide every task that depends on it. A folded node shows how many tasks it hides, and its menu shows them again.
+- Right-click a node to chat about the task or its milestone, to archive the task, or to hide every task that depends on it. A folded node shows how many tasks it hides, and its menu shows them again.
+- Chat about this task opens a task chat in a modal. Its agent has its own session, separate from the plan chat, uses the task's research model, and keeps to that task. Chat about this milestone opens the milestone chat, and is disabled for a task without a milestone.
 - The Filter button shows all tasks or the tasks of one milestone, and Color by milestone gives the tasks of each milestone the same border color.
 - Clicking a task shows the tasks of its milestone and fits the view to them. Clicking a task without a milestone changes nothing. Double-clicking a task opens its plan view.
 
@@ -118,7 +119,8 @@ Requires [Node.js](https://nodejs.org/) and Git.
 ### Review and chat
 
 - Review opens the plan view: the description, the acceptance criteria and the implementation plan, rendered as markdown, and the model that wrote the plan. It follows edits of the task file while it is open.
-- The right side is the chat of the task. The agent resumes the session of the research run, so it remembers its research. It reads and edits tasks through the backlog tools, and creates, archives and restores tasks when asked. It cannot edit source files. Enter sends, Shift+Enter makes a new line. The answer streams as it is written, and the conversation is kept across restarts.
+- The right side is the plan chat of the task. The agent resumes the session of the research run, so it remembers its research. It reads and edits tasks through the backlog tools, and creates, archives and restores tasks when asked. It cannot edit source files. Enter sends, Shift+Enter makes a new line. The answer streams as it is written, and the conversation is kept across restarts.
+- Every chat scrolls to its newest message while it is scrolled to the end. Scrolling up stops that until you scroll back down.
 - The Project chat button, left of the action bar, opens a chat in the project's root folder. Its agent has every Claude Code tool with no permission prompts, so it edits files and runs shell commands directly in the project checkout, not in a worktree. It has its own session, uses the default model, and its conversation is kept across restarts.
 
 ### Milestones and sequences
