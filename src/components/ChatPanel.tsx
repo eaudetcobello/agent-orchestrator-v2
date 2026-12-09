@@ -238,12 +238,12 @@ export function ChatPanel({ projectId, subject, inputRef }: ChatPanelProps): JSX
       </div>
 
       <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
-        {/* The send button sits inside the box, on its right, as tall as the box. */}
+        {/* The send button sits inside the box, in its bottom right corner. */}
         <div className="flex gap-1.5 rounded-lg border border-input p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
           <textarea
             ref={inputRef}
             aria-label="Message"
-            className="min-h-16 min-w-0 flex-1 resize-none bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
+            className="min-h-14 min-w-0 flex-1 resize-none bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleKeyDown}
@@ -254,7 +254,8 @@ export function ChatPanel({ projectId, subject, inputRef }: ChatPanelProps): JSX
             type="submit"
             aria-label="Send"
             title="Send"
-            className="h-auto w-10 self-stretch"
+            size="icon"
+            className="self-end"
             disabled={disabled || draft.trim() === ''}
           >
             <SendHorizontalIcon />
