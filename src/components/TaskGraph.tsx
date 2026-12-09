@@ -12,7 +12,7 @@ import { dependentsMap, dependentsOf, hiddenTasks } from '../hide';
 import { layoutTasks } from '../layout';
 import { milestoneColors, milestonesOf } from '../milestones';
 import { type TaskActions, TaskActionsContext } from '../TaskActionsContext';
-import { MessageSquareIcon } from 'lucide-react';
+import { ChevronLeftIcon, ChevronRightIcon, MessageSquareIcon } from 'lucide-react';
 import { ActionBar } from './ActionBar';
 import type { ChatTarget } from './ChatDialog';
 import { FilterMenu } from './FilterMenu';
@@ -46,7 +46,7 @@ type TaskGraphProps = {
   onProjectChat: (milestone: ChatTarget | undefined) => void;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom, with a button on its left that opens the project chat. With a milestone chosen it can open a chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom, with a button on its left that opens the project chat. With a milestone chosen, two buttons on its right focus the previous and next milestone, and the bar can open a chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
 export function TaskGraph({
   tasks,
   runs,
@@ -247,6 +247,24 @@ export function TaskGraph({
     onProjectChat(shownMilestone && milestoneChat(shownMilestone));
   }
 
+  // The milestones before and after the shown one, in the order of the filter menu. Null at either end.
+  const shownIndex = shownMilestone ? milestones.indexOf(shownMilestone) : -1;
+  const previousMilestone = shownIndex > 0 ? milestones[shownIndex - 1] : null;
+  const nextMilestone =
+    shownIndex >= 0 && shownIndex < milestones.length - 1 ? milestones[shownIndex + 1] : null;
+
+  function focusPreviousMilestone(): void {
+    if (previousMilestone) {
+      setMilestone(previousMilestone.id);
+    }
+  }
+
+  function focusNextMilestone(): void {
+    if (nextMilestone) {
+      setMilestone(nextMilestone.id);
+    }
+  }
+
   const barActions = shownMilestone
     ? milestoneActions(tasks, runs, shownMilestone, sequence, {
         onSequence,
@@ -317,6 +335,40 @@ export function TaskGraph({
                 Project chat
               </Button>
               <ActionBar title={shownMilestone?.title ?? 'All tasks'} actions={barActions} />
+
+              {/* With a milestone shown, the previous and next milestone buttons hang off the right of the bar. */}
+              {shownMilestone && (
+                <div className="absolute bottom-0 left-full ml-2 flex gap-2">
+                  <Button
+                    variant="outline"
+                    className="size-11 rounded-lg bg-background shadow-lg"
+                    aria-label="Focus previous milestone"
+                    title={
+                      previousMilestone
+                        ? `Focus previous milestone: ${previousMilestone.title}`
+                        : 'This is the first milestone'
+                    }
+                    disabled={!previousMilestone}
+                    onClick={focusPreviousMilestone}
+                  >
+                    <ChevronLeftIcon />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="size-11 rounded-lg bg-background shadow-lg"
+                    aria-label="Focus next milestone"
+                    title={
+                      nextMilestone
+                        ? `Focus next milestone: ${nextMilestone.title}`
+                        : 'This is the last milestone'
+                    }
+                    disabled={!nextMilestone}
+                    onClick={focusNextMilestone}
+                  >
+                    <ChevronRightIcon />
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         </div>
