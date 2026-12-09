@@ -9,7 +9,7 @@ import {
   saveChatMessage,
   saveChatSession,
 } from './db';
-import { isRunning, RunConflictError } from './runs';
+import { isBusy, RunConflictError } from './runs';
 
 /** Thrown when a message is sent to a task whose agent is still answering. */
 export class ChatBusyError extends Error {
@@ -71,7 +71,7 @@ export function isAnswering(projectId: string, taskId: string): boolean {
 
 /** Sends a message to the agent of a task and returns the conversation at once. The answer streams as chat events. The agent resumes the session of the task's research run, so it remembers the research. Throws RunConflictError while a run is running on the task and ChatBusyError while the agent answers. */
 export function sendChatMessage(project: Project, taskId: string, text: string): Conversation {
-  if (isRunning(project.id, taskId)) {
+  if (isBusy(project.id, taskId)) {
     throw new RunConflictError(taskId);
   }
 

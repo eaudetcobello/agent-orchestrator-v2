@@ -132,6 +132,10 @@ function endSequence(
   state: Exclude<RunState, 'running'>,
   error: string | null,
 ): void {
+  // A stopped sequence keeps its state when its pending step fails afterwards.
+  if (sequence.state !== 'running') {
+    return;
+  }
   sequence.state = state;
   sequence.error = error;
   emit(sequence);
@@ -144,6 +148,10 @@ function stopTaskRun(projectId: string, taskId: string): void {
 }
 
 function emit(sequence: Sequence): void {
+  // An older sequence of the project never replaces the current one on screen.
+  if (sequences.get(sequence.projectId) !== sequence) {
+    return;
+  }
   notifySequenceChanged(copySequence(sequence));
 }
 

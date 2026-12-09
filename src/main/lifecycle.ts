@@ -5,8 +5,16 @@ import type { BacklogTaskDetail } from './backlog';
 import { isAnswering } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
 import { getModels, saveResearch } from './db';
-import { isRunning, listRuns, markMerged, RunConflictError, restoreRun, startRun } from './runs';
-import { ensureWorktree, isClean, listWorktrees, mergeWorktree, worktreePath } from './worktree';
+import { getRun, listRuns, markMerged, reserveTask, restoreRun, startRun } from './runs';
+import {
+  ensureWorktree,
+  isClean,
+  listWorktrees,
+  mergeWorktree,
+  removeWorktree,
+  worktreePath,
+} from './worktree';
+import type { Worktree } from './worktree';
 
 /** Thrown when a lifecycle rule refuses a run or a merge. The message is safe to show to the user. */
 export class RunRefusedError extends Error {
@@ -33,6 +41,13 @@ function refuseWhileAnswering(project: Project, taskId: string): void {
 export async function researchTask(project: Project, taskId: string): Promise<Run> {
   const task = await getTask(project.path, taskId);
   refuseWhileAnswering(project, task.id);
+
+  // A research run replaces the task's last run, which would drop the Merge of an unmerged work run.
+  const last = getRun(project.id, task.id);
+  if (last?.kind === 'work' && last.state === 'done' && last.branch !== null) {
+    throw new RunRefusedError(`Merge ${last.branch} before researching ${task.id} again`);
+  }
+
   const model = getModels(project.id, task.id).research;
 
   async function checkNewPlan(): Promise<string | null> {
@@ -74,16 +89,19 @@ export async function workOnTask(project: Project, taskId: string): Promise<Run>
   }
 
   refuseWhileAnswering(project, task.id);
-  // Checked before git, so a double click does not prepare the worktree twice.
-  if (isRunning(project.id, task.id)) {
-    throw new RunConflictError(task.id);
+  // Reserved before git, so a double click or a chat message cannot start while the worktree is prepared.
+  const release = reserveTask(project.id, task.id);
+  let worktree: Worktree;
+  try {
+    worktree = await ensureWorktree(project.path, task.id, task.title);
+  } finally {
+    release();
   }
-
-  const worktree = await ensureWorktree(project.path, task.id, task.title);
+  const { path: worktreeFolder, branch } = worktree;
 
   async function checkFinished(): Promise<string | null> {
-    if (!(await isClean(worktree.path))) {
-      return `The agent left uncommitted changes in ${worktree.path}`;
+    if (!(await isClean(worktreeFolder))) {
+      return `The agent left uncommitted changes in ${worktreeFolder}`;
     }
     const after = await getTask(project.path, task.id);
     return isDone(after.status) ? null : 'The agent ended without setting the task Done';
@@ -91,8 +109,8 @@ export async function workOnTask(project: Project, taskId: string): Promise<Run>
 
   const prompt = workPrompt({
     taskId: task.id,
-    branch: worktree.branch,
-    worktree: worktree.path,
+    branch,
+    worktree: worktreeFolder,
     root: project.path,
   });
   const model = getModels(project.id, task.id).work;
@@ -104,7 +122,7 @@ export async function workOnTask(project: Project, taskId: string): Promise<Run>
     prompt,
     options: workOptions(project.path, worktree.path, model),
     check: checkFinished,
-    branch: worktree.branch,
+    branch,
   });
 }
 
@@ -158,9 +176,32 @@ async function finishWorkStep(project: Project, run: Run): Promise<void> {
   }
 }
 
-async function mergeBranch(project: Project, taskId: string, branch: string): Promise<void> {
-  await mergeWorktree(project.path, worktreePath(project.path, taskId), branch);
+/** Project id to the last merge of that project, so two merges never run git in the same checkout at once. */
+const mergeQueues = new Map<string, Promise<void>>();
+
+/** Merges a task branch after the merges already queued in its project. */
+function mergeBranch(project: Project, taskId: string, branch: string): Promise<void> {
+  const previous = mergeQueues.get(project.id) ?? Promise.resolve();
+  const merge = previous.then(() => mergeAndClean(project, taskId, branch));
+  // A failed merge does not block the next one.
+  mergeQueues.set(
+    project.id,
+    merge.catch(() => {}),
+  );
+  return merge;
+}
+
+/** Merges a task branch, then removes its worktree and branch. A cleanup failure is logged: the merge is done. */
+async function mergeAndClean(project: Project, taskId: string, branch: string): Promise<void> {
+  const folder = worktreePath(project.path, taskId);
+  await mergeWorktree(project.path, folder, branch);
   markMerged(project.id, taskId);
+
+  try {
+    await removeWorktree(project.path, folder, branch);
+  } catch (error) {
+    console.warn(`Merged ${branch}, but cannot remove its worktree:`, error);
+  }
 }
 
 /** The first dependency of a task that is not Done. A dependency with no task counts as not Done. */

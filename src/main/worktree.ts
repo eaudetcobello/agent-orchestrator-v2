@@ -155,7 +155,7 @@ export async function isClean(path: string): Promise<boolean> {
   return (await git(path, ['status', '--porcelain'])) === '';
 }
 
-/** Merges the branch of the task worktree at path into the current branch of root, then removes the worktree and deletes the branch. A dirty worktree or a failed merge throws WorktreeError, and a failed merge is aborted first. */
+/** Merges the branch of the task worktree at path into the current branch of root. A dirty worktree or a failed merge throws WorktreeError, and a merge that began is aborted first. */
 export async function mergeWorktree(root: string, path: string, branch: string): Promise<void> {
   if (!(await isClean(path))) {
     throw new WorktreeError(`The worktree ${path} has uncommitted changes`);
@@ -164,8 +164,15 @@ export async function mergeWorktree(root: string, path: string, branch: string):
   try {
     await run('git', ['-C', root, 'merge', '--no-edit', branch]);
   } catch (error) {
-    // Fails when git stopped before the merge began (a dirty file in the way): then there is nothing to abort.
-    await run('git', ['-C', root, 'merge', '--abort']).catch(() => {});
+    // Aborts only a merge that began: when git stopped before (a dirty file in the way), there is nothing to abort.
+    const began = await run('git', ['-C', root, 'rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(
+      () => true,
+      () => false,
+    );
+    if (began) {
+      await run('git', ['-C', root, 'merge', '--abort']).catch(() => {});
+    }
+
     const failure = error as GitFailure;
     const output = `${failure.stdout ?? ''}\n${failure.stderr ?? ''}`;
     const line = output
@@ -174,7 +181,10 @@ export async function mergeWorktree(root: string, path: string, branch: string):
       ?.trim();
     throw new WorktreeError(`Cannot merge ${branch}: ${line || failure.message}`);
   }
+}
 
+/** Removes the task worktree at path and deletes its merged branch. */
+export async function removeWorktree(root: string, path: string, branch: string): Promise<void> {
   await git(root, ['worktree', 'remove', path]);
   await git(root, ['branch', '-d', branch]);
 }

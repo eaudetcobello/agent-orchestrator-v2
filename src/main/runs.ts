@@ -123,6 +123,29 @@ export function isRunning(projectId: string, taskId: string): boolean {
   return runsByProject.get(projectId)?.get(taskId)?.run.state === 'running';
 }
 
+/** The tasks whose run is being prepared (for example a worktree being added), as `<project id>/<task id>`. */
+const reservedTasks = new Set<string>();
+
+/** True when a task has a running agent or a run being prepared. */
+export function isBusy(projectId: string, taskId: string): boolean {
+  return isRunning(projectId, taskId) || reservedTasks.has(`${projectId}/${taskId}`);
+}
+
+/** Marks a task busy while its run is prepared, so a second start or a chat message is refused. Throws RunConflictError when the task is already busy. Returns the function that releases it. */
+export function reserveTask(projectId: string, taskId: string): () => void {
+  if (isBusy(projectId, taskId)) {
+    throw new RunConflictError(taskId);
+  }
+
+  const key = `${projectId}/${taskId}`;
+  reservedTasks.add(key);
+
+  function release(): void {
+    reservedTasks.delete(key);
+  }
+  return release;
+}
+
 /** Stops the running agent of a task and returns the stopped run. Throws NoRunError when the task has none. */
 export function stopRun(projectId: string, taskId: string): Run {
   const entry = runsByProject.get(projectId)?.get(taskId);
