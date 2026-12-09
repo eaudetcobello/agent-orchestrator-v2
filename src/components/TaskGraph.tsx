@@ -1,4 +1,4 @@
-import { Background, BackgroundVariant, Controls, ReactFlow } from '@xyflow/react';
+import { Background, BackgroundVariant, Controls, type Edge, ReactFlow } from '@xyflow/react';
 import { type JSX, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { BacklogTask, Run, Sequence, TaskModels } from '../shared/types';
 import { dependentsMap, dependentsOf, hiddenTasks } from '../hide';
@@ -34,7 +34,7 @@ type TaskGraphProps = {
   onStopSequence: () => void;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone fades the tasks of other milestones and makes the tasks of its milestone glow blue. The action bar always shows at the bottom. A chosen milestone enables it to research, review or work on its tasks in order; in the other views its actions are disabled. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. The action bar always shows at the bottom. A chosen milestone enables it to research, review or work on its tasks in order; in the other views its actions are disabled. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
 export function TaskGraph({
   tasks,
   runs,
@@ -119,7 +119,16 @@ export function TaskGraph({
     setHoveredMilestone(node.data.task.milestone?.id ?? null);
   }
 
-  function handleNodeMouseLeave(): void {
+  // A link highlights the milestone of its two tasks. A link between two milestones highlights none.
+  function handleEdgeMouseEnter(_event: unknown, edge: Edge): void {
+    const source = tasks.find((task) => task.id === edge.source)?.milestone?.id;
+    const target = tasks.find((task) => task.id === edge.target)?.milestone?.id;
+
+    clearTimeout(clearTimer.current);
+    setHoveredMilestone(source !== undefined && source === target ? source : null);
+  }
+
+  function handleMouseLeave(): void {
     clearTimeout(clearTimer.current);
     clearTimer.current = setTimeout(() => setHoveredMilestone(null), HOVER_CLEAR_DELAY);
   }
@@ -172,7 +181,9 @@ export function TaskGraph({
         nodesConnectable={false}
         minZoom={0.1}
         onNodeMouseEnter={handleNodeMouseEnter}
-        onNodeMouseLeave={handleNodeMouseLeave}
+        onNodeMouseLeave={handleMouseLeave}
+        onEdgeMouseEnter={handleEdgeMouseEnter}
+        onEdgeMouseLeave={handleMouseLeave}
         fitView
       >
         <Background variant={BackgroundVariant.Lines} gap={70} />
