@@ -40,6 +40,9 @@ export function layoutTasks(
       type: 'task',
       data: { task },
       position: { x: x - NODE_WIDTH / 2, y: y - NODE_HEIGHT / 2 },
+      // The first fitView only counts nodes with a known size, before React Flow measures them.
+      initialWidth: NODE_WIDTH,
+      initialHeight: NODE_HEIGHT,
     };
   });
 
