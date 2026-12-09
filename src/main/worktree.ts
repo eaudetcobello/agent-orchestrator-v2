@@ -1,0 +1,180 @@
+import { execFile } from 'node:child_process';
+import { readFile, realpath, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+
+const run = promisify(execFile);
+
+/** The folder of the project root that holds the task worktrees. */
+export const WORKTREES_DIR = '.worktrees';
+
+/** The worktree of a task. */
+export type Worktree = { path: string; branch: string };
+
+/** Thrown when git cannot prepare or merge a task worktree. The message is safe to show to the user. */
+export class WorktreeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'WorktreeError';
+  }
+}
+
+type GitFailure = { code?: unknown; stdout?: string; stderr?: string; message?: string };
+
+/** A short branch slug of a title: lowercase, runs of other characters as `-`, at most 40 characters. */
+export function slugify(title: string): string {
+  function trimDashes(text: string): string {
+    return text.replace(/^-+|-+$/g, '');
+  }
+  const slug = trimDashes(title.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+  return trimDashes(slug.slice(0, 40));
+}
+
+/** The folder name and branch of a task, from its lowercased id and its title. */
+export function worktreeNames(taskId: string, title: string): { dir: string; branch: string } {
+  const dir = taskId.toLowerCase();
+  const slug = slugify(title);
+  return { dir, branch: slug ? `${dir}-${slug}` : dir };
+}
+
+/** The folder of the worktree of a task: `<root>/.worktrees/<lowercased id>`. */
+export function worktreePath(root: string, taskId: string): string {
+  return join(root, WORKTREES_DIR, worktreeNames(taskId, '').dir);
+}
+
+/** The WorktreeError of a failed git call, with the first line of its stderr. */
+function refused(error: unknown): WorktreeError {
+  const failure = error as GitFailure;
+  const stderr = failure.stderr?.trim().split('\n')[0];
+  return new WorktreeError(`Cannot prepare the worktree: ${stderr || failure.message}`);
+}
+
+/** Runs git in cwd and returns its trimmed stdout. A failure throws WorktreeError. */
+async function git(cwd: string, args: string[]): Promise<string> {
+  try {
+    const { stdout } = await run('git', ['-C', cwd, ...args]);
+    return stdout.trim();
+  } catch (error) {
+    throw refused(error);
+  }
+}
+
+/** Appends `.worktrees/` to the root .gitignore unless git already ignores that folder. */
+async function ensureIgnored(root: string): Promise<void> {
+  try {
+    await run('git', ['-C', root, 'check-ignore', '-q', `${WORKTREES_DIR}/x`]);
+    return;
+  } catch (error) {
+    // Exit 1 means "not ignored"; any other failure is a real error.
+    if ((error as GitFailure).code !== 1) {
+      throw refused(error);
+    }
+  }
+
+  const file = join(root, '.gitignore');
+  const current = await readFile(file, 'utf8').catch(() => '');
+  const separator = current === '' || current.endsWith('\n') ? '' : '\n';
+  await writeFile(file, `${current}${separator}${WORKTREES_DIR}/\n`);
+}
+
+/** The folder and branch of each block of `git worktree list --porcelain`. */
+function parseWorktreeList(output: string): { folder: string; branch: string | null }[] {
+  const worktrees: { folder: string; branch: string | null }[] = [];
+  for (const block of output.split('\n\n')) {
+    const lines = block.split('\n');
+    const folder = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
+    const branch = lines
+      .find((line) => line.startsWith('branch '))
+      ?.slice('branch refs/heads/'.length);
+    if (folder) {
+      worktrees.push({ folder, branch: branch ?? null });
+    }
+  }
+  return worktrees;
+}
+
+/** Returns the worktree of a task at `<root>/.worktrees/<id>`, creating it from HEAD (or from its existing branch) when the folder is not a registered worktree. */
+export async function ensureWorktree(
+  root: string,
+  taskId: string,
+  title: string,
+): Promise<Worktree> {
+  await ensureIgnored(root);
+  const { dir, branch } = worktreeNames(taskId, title);
+  const path = worktreePath(root, taskId);
+  const wanted = join(await realpath(root), WORKTREES_DIR, dir);
+
+  // Pruned first: a deleted folder stays listed until then.
+  await git(root, ['worktree', 'prune']);
+  for (const worktree of parseWorktreeList(await git(root, ['worktree', 'list', '--porcelain']))) {
+    if (worktree.folder === wanted) {
+      return { path, branch: worktree.branch ?? branch };
+    }
+  }
+
+  const branchExists = await run('git', [
+    '-C',
+    root,
+    'show-ref',
+    '--verify',
+    '--quiet',
+    `refs/heads/${branch}`,
+  ]).then(
+    () => true,
+    () => false,
+  );
+  const args = branchExists
+    ? ['worktree', 'add', path, branch]
+    : ['worktree', 'add', '-b', branch, path, 'HEAD'];
+  await git(root, args);
+  return { path, branch };
+}
+
+/** The task worktrees registered under `<root>/.worktrees/`, with the task id from the folder name. Empty when root is not a git repository. */
+export async function listWorktrees(root: string): Promise<{ taskId: string; branch: string }[]> {
+  let output: string;
+  let base: string;
+  try {
+    base = join(await realpath(root), WORKTREES_DIR);
+    output = (await run('git', ['-C', root, 'worktree', 'list', '--porcelain'])).stdout;
+  } catch {
+    return [];
+  }
+
+  const worktrees: { taskId: string; branch: string }[] = [];
+  for (const { folder, branch } of parseWorktreeList(output)) {
+    if (branch !== null && dirname(folder) === base) {
+      worktrees.push({ taskId: basename(folder).toUpperCase(), branch });
+    }
+  }
+  return worktrees;
+}
+
+/** True when the worktree at path has no uncommitted or untracked change. */
+export async function isClean(path: string): Promise<boolean> {
+  return (await git(path, ['status', '--porcelain'])) === '';
+}
+
+/** Merges the branch of the task worktree at path into the current branch of root, then removes the worktree and deletes the branch. A dirty worktree or a failed merge throws WorktreeError, and a failed merge is aborted first. */
+export async function mergeWorktree(root: string, path: string, branch: string): Promise<void> {
+  if (!(await isClean(path))) {
+    throw new WorktreeError(`The worktree ${path} has uncommitted changes`);
+  }
+
+  try {
+    await run('git', ['-C', root, 'merge', '--no-edit', branch]);
+  } catch (error) {
+    // Fails when git stopped before the merge began (a dirty file in the way): then there is nothing to abort.
+    await run('git', ['-C', root, 'merge', '--abort']).catch(() => {});
+    const failure = error as GitFailure;
+    const output = `${failure.stdout ?? ''}\n${failure.stderr ?? ''}`;
+    const line = output
+      .split('\n')
+      .find((text) => /conflict|error|fatal/i.test(text))
+      ?.trim();
+    throw new WorktreeError(`Cannot merge ${branch}: ${line || failure.message}`);
+  }
+
+  await git(root, ['worktree', 'remove', path]);
+  await git(root, ['branch', '-d', branch]);
+}

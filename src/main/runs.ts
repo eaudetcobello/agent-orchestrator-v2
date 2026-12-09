@@ -1,0 +1,317 @@
+import { query } from '@anthropic-ai/claude-agent-sdk';
+import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { Run, RunKind } from '../shared/types';
+import { stepOf } from './claude';
+
+/** Checks a run after its success result. Resolves to the error text that fails the run, or to null. */
+export type RunCheck = () => Promise<string | null>;
+
+export type RunRequest = {
+  projectId: string;
+  taskId: string;
+  kind: RunKind;
+  prompt: string;
+  options: Options;
+  /** Runs after the success result. Its error text fails the run. */
+  check?: RunCheck;
+  /** Called once when the run ends done. */
+  onDone?: (run: Run) => void;
+  /** The task branch of a work run. */
+  branch?: string | null;
+};
+
+/** Thrown when a run starts on a task that already has a running agent. */
+export class RunConflictError extends Error {
+  constructor(taskId: string) {
+    super(`Task ${taskId} already has a running agent`);
+    this.name = 'RunConflictError';
+  }
+}
+
+/** Thrown when a stop names a task that has no running agent. */
+export class NoRunError extends Error {
+  constructor(taskId: string) {
+    super(`Task ${taskId} has no running agent`);
+    this.name = 'NoRunError';
+  }
+}
+
+type RunEntry = {
+  run: Run;
+  controller: AbortController;
+  /** Resolves with a copy of the run when it leaves running. */
+  ended: Promise<Run>;
+  resolveEnded: (run: Run) => void;
+};
+
+/** Project id to task id to the last run of that task. */
+const runsByProject = new Map<string, Map<string, RunEntry>>();
+
+let notifyRunChanged: (run: Run) => void = () => {};
+
+/** Sets the function told about each change of a run. */
+export function onRunChanged(listener: (run: Run) => void): void {
+  notifyRunChanged = listener;
+}
+
+function newEntry(run: Run): RunEntry {
+  let resolveEnded: (run: Run) => void = () => {};
+  const ended = new Promise<Run>((resolve) => {
+    resolveEnded = resolve;
+  });
+  return { run, controller: new AbortController(), ended, resolveEnded };
+}
+
+function projectRuns(projectId: string): Map<string, RunEntry> {
+  let runs = runsByProject.get(projectId);
+  if (!runs) {
+    runs = new Map();
+    runsByProject.set(projectId, runs);
+  }
+  return runs;
+}
+
+/** Starts an agent on a task and returns the run at once. Throws RunConflictError when the task has a running agent. */
+export function startRun(request: RunRequest): Run {
+  const { projectId, taskId, kind, prompt, options, check, onDone } = request;
+  const runs = projectRuns(projectId);
+  if (runs.get(taskId)?.run.state === 'running') {
+    throw new RunConflictError(taskId);
+  }
+
+  const run: Run = {
+    projectId,
+    taskId,
+    kind,
+    state: 'running',
+    step: '',
+    sessionId: null,
+    error: null,
+    branch: request.branch ?? null,
+  };
+  const entry = newEntry(run);
+  runs.set(taskId, entry);
+
+  let messages: AsyncIterable<SDKMessage> | undefined;
+  try {
+    messages = query({ prompt, options: { ...options, abortController: entry.controller } });
+  } catch (error) {
+    failRun(entry, error);
+  }
+
+  emit(entry);
+  if (messages) {
+    void consumeRun(entry, messages, check, onDone);
+  }
+  return { ...run };
+}
+
+export function listRuns(projectId: string): Run[] {
+  const runs = runsByProject.get(projectId);
+  if (!runs) {
+    return [];
+  }
+  return [...runs.values()].map((entry) => ({ ...entry.run }));
+}
+
+export function getRun(projectId: string, taskId: string): Run | null {
+  const entry = runsByProject.get(projectId)?.get(taskId);
+  return entry ? { ...entry.run } : null;
+}
+
+export function isRunning(projectId: string, taskId: string): boolean {
+  return runsByProject.get(projectId)?.get(taskId)?.run.state === 'running';
+}
+
+/** Stops the running agent of a task and returns the stopped run. Throws NoRunError when the task has none. */
+export function stopRun(projectId: string, taskId: string): Run {
+  const entry = runsByProject.get(projectId)?.get(taskId);
+  if (!entry || entry.run.state !== 'running') {
+    throw new NoRunError(taskId);
+  }
+
+  stopEntry(entry);
+  return { ...entry.run };
+}
+
+/** Stops every running agent of every project. The app calls it when it quits. */
+export function stopAllRuns(): void {
+  for (const runs of runsByProject.values()) {
+    for (const entry of runs.values()) {
+      if (entry.run.state === 'running') {
+        stopEntry(entry);
+      }
+    }
+  }
+}
+
+/** Stops and forgets the runs of a removed project. */
+export function forgetRuns(projectId: string): void {
+  for (const entry of runsByProject.get(projectId)?.values() ?? []) {
+    if (entry.run.state === 'running') {
+      stopEntry(entry);
+    }
+  }
+  runsByProject.delete(projectId);
+}
+
+/** Adds a done work run for a task that has no run in memory, as after an app restart. It sends no event. */
+export function restoreRun(projectId: string, taskId: string, branch: string): void {
+  const runs = projectRuns(projectId);
+  if (runs.has(taskId)) {
+    return;
+  }
+
+  const run: Run = {
+    projectId,
+    taskId,
+    kind: 'work',
+    state: 'done',
+    step: '',
+    sessionId: null,
+    error: null,
+    branch,
+  };
+  const entry = newEntry(run);
+  entry.resolveEnded({ ...run });
+  runs.set(taskId, entry);
+}
+
+/** Clears the branch of the last run of a task after the branch is merged. */
+export function markMerged(projectId: string, taskId: string): void {
+  const entry = runsByProject.get(projectId)?.get(taskId);
+  if (!entry) {
+    return;
+  }
+  entry.run.branch = null;
+  emit(entry);
+}
+
+/** Resolves with the last run of a task once it is done, failed or stopped. Rejects with NoRunError when the task has no run. */
+export function whenEnded(projectId: string, taskId: string): Promise<Run> {
+  const entry = runsByProject.get(projectId)?.get(taskId);
+  if (!entry) {
+    return Promise.reject(new NoRunError(taskId));
+  }
+  return entry.ended;
+}
+
+/** Reads the messages of one run until its result. It never rejects. */
+async function consumeRun(
+  entry: RunEntry,
+  messages: AsyncIterable<SDKMessage>,
+  check: RunCheck | undefined,
+  onDone: ((run: Run) => void) | undefined,
+): Promise<void> {
+  const { run } = entry;
+
+  try {
+    for await (const message of messages) {
+      // A stopped run keeps its state: the messages that come after the stop are dropped.
+      if (run.state !== 'running') {
+        return;
+      }
+
+      let changed = false;
+      if (
+        'session_id' in message &&
+        typeof message.session_id === 'string' &&
+        message.session_id !== run.sessionId
+      ) {
+        run.sessionId = message.session_id;
+        changed = true;
+      }
+
+      const step = stepOf(message);
+      if (step !== null && step !== run.step) {
+        run.step = step;
+        changed = true;
+      }
+
+      if (message.type === 'result') {
+        const done = await finishRun(entry, message, check);
+        if (done) {
+          onDone?.({ ...run });
+        }
+        emit(entry);
+        return;
+      }
+
+      if (changed) {
+        emit(entry);
+      }
+    }
+  } catch (error) {
+    // The SDK throws after an error result: the first final state stays.
+    if (run.state === 'running') {
+      failRun(entry, error);
+      emit(entry);
+    }
+    return;
+  }
+
+  if (run.state === 'running') {
+    run.state = 'failed';
+    run.error = 'The agent ended without a result';
+    emit(entry);
+  }
+}
+
+/** Sets the final state of a run from its result message and its check. Resolves to true when the run is done. */
+async function finishRun(
+  entry: RunEntry,
+  message: Extract<SDKMessage, { type: 'result' }>,
+  check: RunCheck | undefined,
+): Promise<boolean> {
+  const { run } = entry;
+
+  if (message.subtype !== 'success' || message.is_error) {
+    const text = message.subtype === 'success' ? message.result : message.errors.join('\n');
+    run.state = 'failed';
+    run.error = text || message.subtype;
+    return false;
+  }
+
+  let problem: string | null = null;
+  if (check) {
+    try {
+      problem = await check();
+    } catch (error) {
+      problem = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  // The run may have been stopped while the check ran.
+  if (run.state !== 'running') {
+    return false;
+  }
+  run.state = problem === null ? 'done' : 'failed';
+  run.error = problem;
+  return problem === null;
+}
+
+/** Marks a run stopped, sends its event, then aborts its query. */
+function stopEntry(entry: RunEntry): void {
+  entry.run.state = 'stopped';
+  emit(entry);
+  // The SDK closes the agent process: SIGTERM after 2 s if it is still alive, then SIGKILL 5 s later.
+  entry.controller.abort();
+}
+
+/** Ends a run on a thrown error: stopped after an abort, failed otherwise. */
+function failRun(entry: RunEntry, error: unknown): void {
+  if (entry.controller.signal.aborted) {
+    entry.run.state = 'stopped';
+    return;
+  }
+  entry.run.state = 'failed';
+  entry.run.error = error instanceof Error ? error.message : String(error);
+}
+
+/** Tells the listener about a run. A run that left running resolves its `ended` promise. */
+function emit(entry: RunEntry): void {
+  notifyRunChanged({ ...entry.run });
+  if (entry.run.state !== 'running') {
+    entry.resolveEnded({ ...entry.run });
+  }
+}

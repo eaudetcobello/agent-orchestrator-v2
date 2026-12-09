@@ -1,15 +1,13 @@
-import { Options, query, SDKResultSuccess } from '@anthropic-ai/claude-agent-sdk';
-import { getTask } from './backlog';
-import type { BacklogTask, ChatResult, ResearchResult } from '../shared/types';
-import { getTaskRecord, saveResearch } from './db';
+import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { Model } from '../shared/types';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
 import researchPromptRaw from './prompts/research.md?raw';
 import chatPromptRaw from './prompts/chat.md?raw';
+import workPromptRaw from './prompts/work.md?raw';
 
 export const RESEARCH_TOOLS = ['Read', 'Glob', 'Grep'];
-export const RESEARCH_MODEL = 'claude-haiku-5-5';
 
 export const RESEARCH_BACKLOG_TOOLS = [
   'task_view',
@@ -22,8 +20,19 @@ export const RESEARCH_BACKLOG_TOOLS = [
   'get_backlog_instructions',
 ].map((name) => `mcp__backlog__${name}`);
 
+/** The backlog tools a chat may call on top of those of a research run, so it can create, archive and restore tasks. */
+export const CHAT_BACKLOG_TOOLS = ['task_create', 'task_archive', 'task_restore'].map(
+  (name) => `mcp__backlog__${name}`,
+);
+
 /** Loom, the shared memory and code index served by the local Docker install in ~/.loom. */
 export const LOOM_MCP_URL = 'http://127.0.0.1:7777/mcp?toolset=coding';
+
+/** Longest step text kept on a run. */
+export const STEP_MAX = 200;
+
+/** The tool input fields that describe a tool call, in the order they are tried. */
+const STEP_INPUTS = ['file_path', 'path', 'pattern', 'command', 'description'];
 
 const INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md'];
 
@@ -50,103 +59,110 @@ export function agentSystemPrompt(dir: string): Options['systemPrompt'] {
   return { type: 'preset', preset: 'claude_code', ...(append ? { append } : {}) };
 }
 
-/** The prompt of a plan run on a task, read from prompts/research.md. */
-export function researchPrompt(taskId: string): string {
-  return researchPromptRaw.replaceAll('{{taskId}}', taskId);
+/** Replaces each {{name}} of a template in one pass, so a placeholder inside a value is never replaced. */
+function fillTemplate(template: string, values: Record<string, string>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => values[key] ?? match);
 }
 
-/** The prompt of a chat message: the current state of the task, then the user's text. */
-export function chatPrompt(taskId: string, text: string): string {
-  const values: Record<string, string> = {
-    taskId,
-  };
+/** The prompt of a research run on a task, read from prompts/research.md. */
+export function researchPrompt(taskId: string): string {
+  return fillTemplate(researchPromptRaw, { taskId });
+}
 
-  // One pass, so a placeholder inside the task text is never replaced.
-  const context = chatPromptRaw.replace(
-    /\{\{(\w+)\}\}/g,
-    (match, key: string) => values[key] ?? match,
-  );
+/** The prompt of a chat message: how to handle the task, then the user's text. */
+export function chatPrompt(taskId: string, text: string): string {
+  const context = fillTemplate(chatPromptRaw, { taskId });
   return `${context}\n\nUser message:\n${text}`;
 }
 
-export function researchOptions(
-  root: string,
-  model: string,
-  abortController: AbortController,
-): Options {
+/** The prompt of a work run, read from prompts/work.md and filled with the task, its branch, its worktree and the project root. */
+export function workPrompt(values: {
+  taskId: string;
+  branch: string;
+  worktree: string;
+  root: string;
+}): string {
+  return fillTemplate(workPromptRaw, values);
+}
+
+/** The backlog MCP server of a project, started by the backlog CLI. */
+function backlogServer(root: string): NonNullable<Options['mcpServers']>[string] {
+  return { command: 'backlog', args: ['mcp', 'start', '--cwd', root] };
+}
+
+/** The SDK options of a research run in the project at root: read and search tools, the backlog and Loom, nothing else. A null model leaves the Claude Code default. */
+export function researchOptions(root: string, model: Model | null): Options {
   return {
     tools: RESEARCH_TOOLS,
     cwd: root,
     allowedTools: [...RESEARCH_TOOLS, ...RESEARCH_BACKLOG_TOOLS, 'mcp__loom'],
     permissionMode: 'dontAsk',
     mcpServers: {
-      backlog: { command: 'backlog', args: ['mcp', 'start', '--cwd', root] },
+      backlog: backlogServer(root),
       loom: { type: 'http', url: LOOM_MCP_URL },
     },
     strictMcpConfig: true,
     settingSources: [],
     systemPrompt: agentSystemPrompt(root),
     env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
-    model,
-    abortController,
+    ...(model ? { model } : {}),
   };
 }
 
-export async function chatTask(
-  projectPath: string,
-  taskId: string,
-  text: string,
-  onMessage: (msg: unknown) => void,
-  abortController: AbortController,
-): Promise<ChatResult> {
-  const taskRecord = getTaskRecord(taskId);
-  if (taskRecord == null) {
-    throw new Error('Research the task first.');
-  }
-
-  const options = {
-    ...researchOptions(projectPath, taskRecord.researchModel, abortController),
-    resume: taskRecord.sessionId,
+/** The SDK options of one chat message: the tools of a research run plus CHAT_BACKLOG_TOOLS, streamed text, and the session to resume. */
+export function chatOptions(root: string, sessionId: string | null, model: Model | null): Options {
+  const options = researchOptions(root, model);
+  return {
+    ...options,
+    allowedTools: [...(options.allowedTools ?? []), ...CHAT_BACKLOG_TOOLS],
+    includePartialMessages: true,
+    ...(sessionId ? { resume: sessionId } : {}),
   };
-
-  const result = await runAgent(chatPrompt(taskId, text), options, onMessage);
-
-  return { text: result.result };
 }
 
-export async function researchTask(
-  projectPath: string,
-  taskId: string,
-  onMessage: (msg: unknown) => void,
-  abortController: AbortController,
-): Promise<ResearchResult> {
-  const result = await runAgent(
-    researchPrompt(taskId),
-    researchOptions(projectPath, RESEARCH_MODEL, abortController),
-    onMessage,
-  );
-  saveResearch(taskId, result.session_id, RESEARCH_MODEL);
-  return { summary: result.result };
+/** The SDK options of a work run: every tool with no permission prompts in the worktree, and backlog edits sent to the project root through BACKLOG_CWD and the backlog MCP server. */
+export function workOptions(root: string, worktree: string, model: Model | null): Options {
+  return {
+    cwd: worktree,
+    tools: { type: 'preset', preset: 'claude_code' },
+    permissionMode: 'bypassPermissions',
+    allowDangerouslySkipPermissions: true,
+    mcpServers: {
+      backlog: backlogServer(root),
+      loom: { type: 'http', url: LOOM_MCP_URL },
+    },
+    strictMcpConfig: true,
+    settingSources: [],
+    systemPrompt: agentSystemPrompt(worktree),
+    env: { ...process.env, BACKLOG_CWD: root, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    ...(model ? { model } : {}),
+  };
 }
 
-export async function runAgent(
-  prompt: string,
-  options: Options,
-  onMessage: (msg: unknown) => void,
-): Promise<SDKResultSuccess> {
-  for await (const msg of query({ prompt, options })) {
-    onMessage(msg);
-
-    if (msg.type !== 'result') {
-      continue;
-    }
-
-    if (msg.subtype !== 'success') {
-      throw new Error(msg.errors.join('\n') || msg.subtype);
-    }
-
-    return msg;
+/** The step an SDK message shows on the task node: its last text or tool call, or null when it carries none. */
+export function stepOf(message: SDKMessage): string | null {
+  if (message.type !== 'assistant') {
+    return null;
   }
 
-  throw new Error('Agent ended without a plan.');
+  for (const block of message.message.content.toReversed()) {
+    if (block.type === 'text' && block.text.trim() !== '') {
+      return block.text.trim().slice(0, STEP_MAX);
+    }
+
+    if (block.type === 'tool_use') {
+      const input = (block.input ?? {}) as Record<string, unknown>;
+      const detail = STEP_INPUTS.map((key) => input[key]).find(
+        (value) => typeof value === 'string',
+      );
+      const step = typeof detail === 'string' ? `${block.name} ${shortPath(detail)}` : block.name;
+      return step.slice(0, STEP_MAX);
+    }
+  }
+  return null;
+}
+
+/** The file name of an absolute path, so the step stays readable on a narrow node. Other text is kept. */
+function shortPath(value: string): string {
+  return value.startsWith('/') ? basename(value) : value;
 }
