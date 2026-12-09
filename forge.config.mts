@@ -62,19 +62,34 @@ function signOptionsForFile(filePath: string): { entitlements?: string[] } {
   return {};
 }
 
-/** The App Store Connect API key that notarizes the signed app, or nothing when its variables are missing. */
+/**
+ * The credentials that notarize the signed app: the notarytool keychain profile named by NOTARYTOOL_PROFILE,
+ * else an Apple ID with an app-specific password, else an App Store Connect API key, else nothing.
+ */
 function notarizeOptions(): NonNullable<ForgeConfig['packagerConfig']>['osxNotarize'] {
-  const { APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER } = process.env;
+  const env = process.env;
 
-  if (!APPLE_API_KEY || !APPLE_API_KEY_ID || !APPLE_API_ISSUER) {
-    return undefined;
+  if (env.NOTARYTOOL_PROFILE) {
+    return { keychainProfile: env.NOTARYTOOL_PROFILE };
   }
 
-  return {
-    appleApiKey: APPLE_API_KEY,
-    appleApiKeyId: APPLE_API_KEY_ID,
-    appleApiIssuer: APPLE_API_ISSUER,
-  };
+  if (env.APPLE_ID && env.APPLE_PASSWORD && env.APPLE_TEAM_ID) {
+    return {
+      appleId: env.APPLE_ID,
+      appleIdPassword: env.APPLE_PASSWORD,
+      teamId: env.APPLE_TEAM_ID,
+    };
+  }
+
+  if (env.APPLE_API_KEY && env.APPLE_API_KEY_ID && env.APPLE_API_ISSUER) {
+    return {
+      appleApiKey: env.APPLE_API_KEY,
+      appleApiKeyId: env.APPLE_API_KEY_ID,
+      appleApiIssuer: env.APPLE_API_ISSUER,
+    };
+  }
+
+  return undefined;
 }
 
 const config: ForgeConfig = {
