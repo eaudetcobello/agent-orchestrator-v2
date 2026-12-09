@@ -1,4 +1,11 @@
-import { Background, BackgroundVariant, Controls, type Edge, ReactFlow } from '@xyflow/react';
+import {
+  Background,
+  BackgroundVariant,
+  Controls,
+  type Edge,
+  ReactFlow,
+  type ReactFlowInstance,
+} from '@xyflow/react';
 import { type JSX, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { BacklogTask, Run, Sequence, TaskModels } from '../shared/types';
 import { dependentsMap, dependentsOf, hiddenTasks } from '../hide';
@@ -18,6 +25,9 @@ const nodeTypes = { task: TaskNode };
 /** How long the milestone highlight stays after the cursor leaves a task, in milliseconds. */
 const HOVER_CLEAR_DELAY = 120;
 
+/** How long the view takes to move to the shown tasks after the milestone changes, in milliseconds. */
+const FIT_DURATION = 300;
+
 type TaskGraphProps = {
   tasks: BacklogTask[];
   runs: Record<string, Run>;
@@ -29,7 +39,7 @@ type TaskGraphProps = {
   onStopSequence: () => void;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. The action bar always shows at the bottom. With a milestone chosen it can chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With a milestone chosen it can chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
 export function TaskGraph({
   tasks,
   runs,
@@ -51,6 +61,7 @@ export function TaskGraph({
   // Clears the highlight shortly after the cursor leaves a task, so moving to the next task
   // across the gap keeps it instead of flashing every task back to full opacity.
   const clearTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [flow, setFlow] = useState<ReactFlowInstance<TaskNodeType> | null>(null);
 
   useEffect(() => {
     function cancelClear(): void {
@@ -79,6 +90,23 @@ export function TaskGraph({
   }, [dependents, collapsed, tasks, shownMilestone]);
 
   const layout = useMemo(() => layoutTasks(tasks, hidden), [tasks, hidden]);
+
+  // Fits the view to the shown tasks when the milestone changes, once React Flow has the new nodes.
+  const shownMilestoneId = shownMilestone?.id ?? null;
+  useEffect(() => {
+    if (flow === null) {
+      return;
+    }
+
+    const frame = requestAnimationFrame(() => {
+      flow.fitView({ duration: FIT_DURATION });
+    });
+
+    function cancelFit(): void {
+      cancelAnimationFrame(frame);
+    }
+    return cancelFit;
+  }, [flow, shownMilestoneId]);
 
   // A run event changes the node data only, so the layout is not computed again.
   const nodes = useMemo(() => {
@@ -121,6 +149,18 @@ export function TaskGraph({
 
     clearTimeout(clearTimer.current);
     setHoveredMilestone(source !== undefined && source === target ? source : null);
+  }
+
+  // A task without a milestone keeps the current view.
+  function handleNodeClick(_event: unknown, node: TaskNodeType): void {
+    const milestoneId = node.data.task.milestone?.id;
+    if (milestoneId !== undefined) {
+      setMilestone(milestoneId);
+    }
+  }
+
+  function handleNodeDoubleClick(_event: unknown, node: TaskNodeType): void {
+    parentActions.review(node.id);
   }
 
   function handleMouseLeave(): void {
@@ -175,6 +215,11 @@ export function TaskGraph({
         nodesDraggable={false}
         nodesConnectable={false}
         minZoom={0.1}
+        // A double-click on a task opens its plan view, so it must not zoom too.
+        zoomOnDoubleClick={false}
+        onInit={setFlow}
+        onNodeClick={handleNodeClick}
+        onNodeDoubleClick={handleNodeDoubleClick}
         onNodeMouseEnter={handleNodeMouseEnter}
         onNodeMouseLeave={handleMouseLeave}
         onEdgeMouseEnter={handleEdgeMouseEnter}

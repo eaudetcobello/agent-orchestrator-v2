@@ -100,6 +100,7 @@ Requires [Node.js](https://nodejs.org/) and Git.
 - A node shows the task id, its status (a dropdown that changes it), its title, the state of its agent run and the buttons Research, Review and Start. Done tasks and tasks with an unfinished dependency are dimmed.
 - Right-click a node to archive the task, or to hide every task that depends on it. A folded node shows how many tasks it hides, and its menu shows them again.
 - The Filter button shows all tasks or the tasks of one milestone, and Color by milestone gives the tasks of each milestone the same border color.
+- Clicking a task shows the tasks of its milestone and fits the view to them. Clicking a task without a milestone changes nothing. Double-clicking a task opens its plan view.
 
 ### Agent runs
 
@@ -121,7 +122,7 @@ Requires [Node.js](https://nodejs.org/) and Git.
 
 ### Milestones and sequences
 
-- An action bar shows at the bottom of the canvas. With all tasks shown it has no buttons. With a milestone chosen in the filter it has four buttons. The three run buttons take the tasks of the milestone that are not Done, in dependency order.
+- An action bar shows at the bottom of the canvas. With all tasks shown it has no buttons. With a milestone chosen, in the filter or by clicking one of its tasks, it has four buttons. The three run buttons take the tasks of the milestone that are not Done, in dependency order.
   - Chat is for chatting about the milestone. It does nothing yet.
   - Research this milestone researches the tasks without a plan, one after another.
   - Review this milestone opens the plan view of each task with a plan, with Previous and Next.
