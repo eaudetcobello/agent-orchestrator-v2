@@ -122,6 +122,21 @@
   box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 }
 
+/* The canvas fades out and in when the shown milestone changes. Keep the duration in step with FADE_DURATION in TaskGraph.tsx. */
+.react-flow__viewport {
+  transition: opacity 150ms ease-in-out;
+}
+
+.react-flow.faded .react-flow__viewport {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .react-flow__viewport {
+    transition: none;
+  }
+}
+
 /* The glow of the tasks of the hovered milestone. A drop shadow, because the Card draws its border with a box shadow. */
 @keyframes task-node-glow {
   from {

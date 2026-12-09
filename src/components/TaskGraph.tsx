@@ -28,8 +28,8 @@ const nodeTypes = { task: TaskNode };
 /** How long the milestone highlight stays after the cursor leaves a task, in milliseconds. */
 const HOVER_CLEAR_DELAY = 120;
 
-/** How long the view takes to move to the shown tasks after the milestone changes, in milliseconds. */
-const FIT_DURATION = 300;
+/** How long the canvas takes to fade out, and then in again, when the milestone changes, in milliseconds. Matches the viewport transition in index.css. */
+const FADE_DURATION = 150;
 
 type TaskGraphProps = {
   tasks: BacklogTask[];
@@ -71,12 +71,16 @@ export function TaskGraph({
   // across the gap keeps it instead of flashing every task back to full opacity.
   const clearTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [flow, setFlow] = useState<ReactFlowInstance<TaskNodeType> | null>(null);
+  // True while the canvas fades out before showing another milestone, and until the view fits the new tasks.
+  const [faded, setFaded] = useState(false);
+  const fadeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
-    function cancelClear(): void {
+    function cancelTimers(): void {
       clearTimeout(clearTimer.current);
+      clearTimeout(fadeTimer.current);
     }
-    return cancelClear;
+    return cancelTimers;
   }, []);
 
   const dependents = useMemo(() => dependentsMap(tasks), [tasks]);
@@ -100,7 +104,9 @@ export function TaskGraph({
 
   const layout = useMemo(() => layoutTasks(tasks, hidden), [tasks, hidden]);
 
-  // Fits the view to the shown tasks when the milestone changes, once React Flow has the new nodes.
+  // Fits the view to the shown tasks when the milestone changes, once React Flow has the new nodes,
+  // then fades the canvas back in. The fit is instant because the canvas is faded out. It also runs when
+  // `milestone` changes, so the canvas fades back in even if the focused milestone lost its tasks meanwhile.
   const shownMilestoneId = shownMilestone?.id ?? null;
   useEffect(() => {
     if (flow === null) {
@@ -108,14 +114,15 @@ export function TaskGraph({
     }
 
     const frame = requestAnimationFrame(() => {
-      flow.fitView({ duration: FIT_DURATION });
+      flow.fitView({ duration: 0 });
+      setFaded(false);
     });
 
     function cancelFit(): void {
       cancelAnimationFrame(frame);
     }
     return cancelFit;
-  }, [flow, shownMilestoneId]);
+  }, [flow, shownMilestoneId, milestone]);
 
   // A run event changes the node data only, so the layout is not computed again.
   const nodes = useMemo(() => {
@@ -160,11 +167,22 @@ export function TaskGraph({
     setHoveredMilestone(source !== undefined && source === target ? source : null);
   }
 
+  // Fades the canvas out, then shows the milestone; the fit effect fades it back in.
+  function focusMilestone(milestoneId: string | null): void {
+    if (milestoneId === shownMilestoneId) {
+      return;
+    }
+
+    clearTimeout(fadeTimer.current);
+    setFaded(true);
+    fadeTimer.current = setTimeout(() => setMilestone(milestoneId), FADE_DURATION);
+  }
+
   // A task without a milestone keeps the current view.
   function handleNodeClick(_event: unknown, node: TaskNodeType): void {
     const milestoneId = node.data.task.milestone?.id;
     if (milestoneId !== undefined) {
-      setMilestone(milestoneId);
+      focusMilestone(milestoneId);
     }
   }
 
@@ -255,13 +273,13 @@ export function TaskGraph({
 
   function focusPreviousMilestone(): void {
     if (previousMilestone) {
-      setMilestone(previousMilestone.id);
+      focusMilestone(previousMilestone.id);
     }
   }
 
   function focusNextMilestone(): void {
     if (nextMilestone) {
-      setMilestone(nextMilestone.id);
+      focusMilestone(nextMilestone.id);
     }
   }
 
@@ -293,6 +311,7 @@ export function TaskGraph({
         // A double-click on a task opens its plan view, so it must not zoom too.
         zoomOnDoubleClick={false}
         onInit={setFlow}
+        className={cn(faded && 'faded')}
         onNodeClick={handleNodeClick}
         onNodeDoubleClick={handleNodeDoubleClick}
         onNodeMouseEnter={handleNodeMouseEnter}
@@ -311,7 +330,7 @@ export function TaskGraph({
               <FilterMenu
                 milestones={milestones}
                 milestone={shownMilestone?.id ?? null}
-                onMilestone={setMilestone}
+                onMilestone={focusMilestone}
                 colorByMilestone={colorByMilestone}
                 onColorByMilestone={setColorByMilestone}
               />
