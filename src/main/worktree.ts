@@ -155,14 +155,20 @@ export async function isClean(path: string): Promise<boolean> {
   return (await git(path, ['status', '--porcelain'])) === '';
 }
 
-/** Merges the branch of the task worktree at path into the current branch of root. A dirty worktree or a failed merge throws WorktreeError, and a merge that began is aborted first. */
-export async function mergeWorktree(root: string, path: string, branch: string): Promise<void> {
+/** Merges the branch of the task worktree at path into the current branch of root with a merge commit of that message, and resolves with the commit id. Never fast-forwards, so the commit always marks the task's changes. A dirty worktree or a failed merge throws WorktreeError, and a merge that began is aborted first. */
+export async function mergeWorktree(
+  root: string,
+  path: string,
+  branch: string,
+  message: string,
+): Promise<string> {
   if (!(await isClean(path))) {
     throw new WorktreeError(`The worktree ${path} has uncommitted changes`);
   }
 
   try {
-    await run('git', ['-C', root, 'merge', '--no-edit', branch]);
+    await run('git', ['-C', root, 'merge', '--no-ff', '-m', message, branch]);
+    return await git(root, ['rev-parse', 'HEAD']);
   } catch (error) {
     // Aborts only a merge that began: when git stopped before (a dirty file in the way), there is nothing to abort.
     const began = await run('git', ['-C', root, 'rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(
@@ -186,19 +192,20 @@ export async function mergeWorktree(root: string, path: string, branch: string):
 /** The largest diff git may print, in bytes. execFile fails above its default of 1 MiB. */
 const DIFF_MAX_BYTES = 64 * 1024 * 1024;
 
-/** What merging a task branch would bring into the current branch of root: its commit subjects, oldest first, and its unified diff since the two branches split. */
+/** The changes of tip since it split from base, in root: its commit subjects, oldest first, and its unified diff. `HEAD` and a task branch give what a merge would bring; the two parents of a merge commit give what it brought. */
 export async function branchChanges(
   root: string,
-  branch: string,
+  base: string,
+  tip: string,
 ): Promise<{ commits: string[]; diff: string }> {
   try {
     const log = await run(
       'git',
-      ['-C', root, 'log', '--reverse', '--format=%s', `HEAD..${branch}`],
+      ['-C', root, 'log', '--reverse', '--format=%s', `${base}..${tip}`],
       { maxBuffer: DIFF_MAX_BYTES },
     );
-    // Three dots: changes on the branch only, not the ones the current branch made since.
-    const diff = await run('git', ['-C', root, 'diff', '--no-color', `HEAD...${branch}`], {
+    // Three dots: changes on tip only, not the ones base made since they split.
+    const diff = await run('git', ['-C', root, 'diff', '--no-color', `${base}...${tip}`], {
       maxBuffer: DIFF_MAX_BYTES,
     });
 
@@ -207,8 +214,16 @@ export async function branchChanges(
   } catch (error) {
     const failure = error as GitFailure;
     const stderr = failure.stderr?.trim().split('\n')[0];
-    throw new WorktreeError(`Cannot read the changes of ${branch}: ${stderr || failure.message}`);
+    throw new WorktreeError(`Cannot read the changes of ${tip}: ${stderr || failure.message}`);
   }
+}
+
+/** True when commit is a commit of the repository at root. */
+export async function hasCommit(root: string, commit: string): Promise<boolean> {
+  return run('git', ['-C', root, 'cat-file', '-e', `${commit}^{commit}`]).then(
+    () => true,
+    () => false,
+  );
 }
 
 /** Removes the task worktree at path and deletes its merged branch. */

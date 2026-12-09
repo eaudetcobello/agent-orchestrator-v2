@@ -45,7 +45,7 @@ export type Invokes = {
   researchTask(projectId: string, taskId: string): Promise<Run>;
   startTask(projectId: string, taskId: string): Promise<Run>;
   stopRun(projectId: string, taskId: string): Promise<Run>;
-  /** The commits and diff of a done work run's branch, which the user reads before merging it. */
+  /** The commits and diff of a task branch: before Merge while it is allowed, otherwise those of the task's last merge. */
   getTaskChanges(projectId: string, taskId: string): Promise<TaskChanges>;
   /** Merges the branch of a done work run into the project's current branch. Resolves with the branch. */
   mergeTask(projectId: string, taskId: string): Promise<string>;

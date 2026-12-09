@@ -5,6 +5,7 @@ import type {
   Model,
   ModelKind,
   Project,
+  TaskMerge,
   TaskModels,
   WorkLogAction,
   WorkLogEntry,
@@ -105,6 +106,15 @@ function createSchema(): void {
       error TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (project_id, kind, subject_id, id)
+    ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS task_merges(
+      project_id TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      branch TEXT NOT NULL,
+      commit_id TEXT NOT NULL,
+      merged_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, task_id, commit_id)
     ) STRICT;
 
     CREATE TABLE IF NOT EXISTS chat_sessions(
@@ -234,6 +244,7 @@ export function deleteProject(projectId: string): void {
     'work_log',
     'chat_messages',
     'chat_sessions',
+    'task_merges',
   ];
   for (const table of tables) {
     const column = table === 'projects' ? 'id' : 'project_id';
@@ -400,6 +411,41 @@ export function savePlanReview(projectId: string, taskId: string, review: PlanRe
       DO UPDATE SET plan_hash = excluded.plan_hash, verdict = excluded.verdict,
         reviewed_at = excluded.reviewed_at`;
   db.prepare(query).run(projectId, taskId.toUpperCase(), review.planHash, review.verdict);
+}
+
+// Merges.
+
+/** Records the merge commit of a task branch. */
+export function saveMerge(projectId: string, merge: TaskMerge): void {
+  const query = `INSERT OR REPLACE INTO task_merges (project_id, task_id, branch, commit_id, merged_at)
+    VALUES (?, ?, ?, ?, ?)`;
+  db.prepare(query).run(
+    projectId,
+    merge.taskId.toUpperCase(),
+    merge.branch,
+    merge.commit,
+    merge.mergedAt,
+  );
+}
+
+/** The newest recorded merge of a task, null when it was never merged by the app. */
+export function lastMerge(projectId: string, taskId: string): TaskMerge | null {
+  const row = db
+    .prepare(
+      `SELECT task_id, branch, commit_id, merged_at FROM task_merges
+        WHERE project_id = ? AND task_id = ? ORDER BY merged_at DESC LIMIT 1`,
+    )
+    .get(projectId, taskId.toUpperCase());
+  if (!row) {
+    return null;
+  }
+
+  return {
+    taskId: String(row.task_id),
+    branch: String(row.branch),
+    commit: String(row.commit_id),
+    mergedAt: String(row.merged_at),
+  };
 }
 
 // Work log.

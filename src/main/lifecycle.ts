@@ -4,11 +4,12 @@ import { isDone } from '../shared/types';
 import { getTask, listTasks } from './backlog';
 import { isAnswering } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
-import { getModels, saveResearch } from './db';
+import { getModels, lastMerge, saveMerge, saveResearch } from './db';
 import { getRun, markMerged, reserveTask, restoreRun, startRun } from './runs';
 import {
   branchChanges,
   ensureWorktree,
+  hasCommit,
   isClean,
   listWorktrees,
   mergeWorktree,
@@ -128,11 +129,33 @@ export async function mergeTask(project: Project, taskId: string): Promise<strin
   return branch;
 }
 
-/** The commits and diff that merging the task branch would bring, for the user to read before Merge. Refuses like mergeTask. */
+/** The commits and diff of a task: what Merge would bring when it is allowed, otherwise what the task's last recorded merge brought. Throws RunRefusedError when there is neither. */
 export async function taskChanges(project: Project, taskId: string): Promise<TaskChanges> {
-  const branch = await mergeableBranch(project, taskId);
-  const { commits, diff } = await branchChanges(project.path, branch);
-  return { taskId, branch, commits, diff };
+  await restoreRuns(project);
+  const task = await getTask(project, taskId);
+  const run = getRun(project.id, task.id);
+
+  if (taskReadiness(task, run).merge === null && run?.branch) {
+    const { commits, diff } = await branchChanges(project.path, 'HEAD', run.branch);
+    return { taskId: task.id, branch: run.branch, merge: null, commits, diff };
+  }
+
+  const merge = lastMerge(project.id, task.id);
+  if (merge === null) {
+    throw new RunRefusedError(`${task.id} has no changes to show: the app never merged it.`);
+  }
+  if (!(await hasCommit(project.path, merge.commit))) {
+    throw new RunRefusedError(
+      `The merge commit ${merge.commit.slice(0, 10)} of ${task.id} is no longer in the repository.`,
+    );
+  }
+
+  const { commits, diff } = await branchChanges(
+    project.path,
+    `${merge.commit}^1`,
+    `${merge.commit}^2`,
+  );
+  return { taskId: task.id, branch: merge.branch, merge, commits, diff };
 }
 
 /** The branch of the done work run of a task. Throws RunRefusedError when the task's readiness refuses Merge. */
@@ -202,10 +225,14 @@ function mergeBranch(project: Project, taskId: string, branch: string): Promise<
   return merge;
 }
 
-/** Merges a task branch, then removes its worktree and branch. A cleanup failure is logged: the merge is done. */
+/** Merges a task branch with a commit that names the task, records the merge, then removes its worktree and branch. A cleanup failure is logged: the merge is done. */
 async function mergeAndClean(project: Project, taskId: string, branch: string): Promise<void> {
   const folder = worktreePath(project.path, taskId);
-  await mergeWorktree(project.path, folder, branch);
+  const task = await getTask(project, taskId);
+  const message = `Merge ${task.id}: ${task.title}`;
+
+  const commit = await mergeWorktree(project.path, folder, branch, message);
+  saveMerge(project.id, { taskId: task.id, branch, commit, mergedAt: new Date().toISOString() });
   markMerged(project.id, taskId);
 
   try {

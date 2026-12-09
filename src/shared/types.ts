@@ -95,10 +95,22 @@ export type Run = {
   branch: string | null;
 };
 
-/** What merging the branch of a done work run would bring into the project's current branch. */
+/** A merge of a task branch that the app made, kept so its changes can be read later. */
+export type TaskMerge = {
+  taskId: string;
+  branch: string;
+  /** The id of the merge commit. Its first parent is the branch merged into, its second the task branch. */
+  commit: string;
+  /** ISO 8601 time of the merge. */
+  mergedAt: string;
+};
+
+/** The changes of a task branch: the ones Merge would bring, or the ones its last merge brought. */
 export type TaskChanges = {
   taskId: string;
   branch: string;
+  /** The merge that brought the changes, null when the branch is not merged yet. */
+  merge: TaskMerge | null;
   /** The subjects of the branch's commits, oldest first. */
   commits: string[];
   /** The unified diff of the branch since it left the current branch, as `git diff` prints it. Empty when nothing changed. */
