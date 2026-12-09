@@ -10,7 +10,7 @@ import {
   useState,
 } from 'react';
 import Markdown from 'react-markdown';
-import { LoaderCircleIcon } from 'lucide-react';
+import { LoaderCircleIcon, SendHorizontalIcon } from 'lucide-react';
 import { type ChatMessage, type ChatSubject, sameSubject } from '../shared/types';
 import { chatReducer, initialChatState } from '../chat';
 import { errorMessage } from '@/lib/errors';
@@ -238,20 +238,29 @@ export function ChatPanel({ projectId, subject, inputRef }: ChatPanelProps): JSX
       </div>
 
       <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
-        <textarea
-          ref={inputRef}
-          aria-label="Message"
-          className="min-h-16 w-full resize-none rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={disabled}
-          placeholder={hints.placeholder}
-        />
+        {/* The send button sits inside the box, on its right, as tall as the box. */}
+        <div className="flex gap-1.5 rounded-lg border border-input p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+          <textarea
+            ref={inputRef}
+            aria-label="Message"
+            className="min-h-16 min-w-0 flex-1 resize-none bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={handleKeyDown}
+            disabled={disabled}
+            placeholder={hints.placeholder}
+          />
+          <Button
+            type="submit"
+            aria-label="Send"
+            title="Send"
+            className="h-auto w-10 self-stretch"
+            disabled={disabled || draft.trim() === ''}
+          >
+            <SendHorizontalIcon />
+          </Button>
+        </div>
         {sendError && <p className="text-sm text-destructive">{sendError}</p>}
-        <Button type="submit" className="self-end" disabled={disabled || draft.trim() === ''}>
-          Send
-        </Button>
       </form>
     </div>
   );
