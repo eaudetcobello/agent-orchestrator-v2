@@ -121,11 +121,13 @@ Requires [Node.js](https://nodejs.org/) and Git.
 
 ### Milestones and sequences
 
-- Choosing a milestone in the filter shows an action bar with three buttons. They take the tasks of the milestone that are not Done, in dependency order.
+- An action bar with three buttons shows at the bottom of the canvas. Its buttons are disabled until a milestone is chosen in the filter. They take the tasks of the milestone that are not Done, in dependency order.
   - Research this milestone researches the tasks without a plan, one after another.
   - Review this milestone opens the plan view of each task with a plan, with Previous and Next.
   - Work on this milestone works on every task one after another, and merges each done run before the next one starts. It is disabled while a task has no plan.
-- The bar shows the progress (`Researching task 2/5 · TASK-3`) with a Stop button, then how the sequence ended. A failed or stopped run ends the sequence.
+- A card at the top right shows the progress of the sequence (`Researching task 2/5 · TASK-3`) with a Stop button, then how the sequence ended. A failed or stopped run ends the sequence.
+- The card also lists every running run, started by a sequence or by a task card, each with its own Stop button.
+- Hovering a task with a milestone fades the tasks of other milestones and makes the tasks of its milestone glow blue.
 
 ## Nice to have
 

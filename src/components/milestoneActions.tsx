@@ -2,7 +2,8 @@ import { ClipboardCheckIcon, PlayIcon, SearchIcon } from 'lucide-react';
 import { isDone } from '../shared/types';
 import type { BacklogTask, Milestone, RunKind, Sequence } from '../shared/types';
 import { inDependencyOrder } from '../order';
-import type { BarAction, BarStatus } from './ActionBar';
+import type { BarAction } from './ActionBar';
+import type { ProgressStatus } from './ProgressCard';
 
 /** What the action bar can ask the app to do. */
 export type BarHandlers = {
@@ -119,7 +120,7 @@ const VERBS: Record<RunKind, { doing: string; noun: string }> = {
 };
 
 /** The progress line of a sequence: `Researching task 2/5 · TASK-3` while it runs, then how it ended. */
-export function sequenceStatus(sequence: Sequence, onStop: () => void): BarStatus {
+export function sequenceStatus(sequence: Sequence, onStop: () => void): ProgressStatus {
   const { doing, noun } = VERBS[sequence.kind];
   const total = sequence.taskIds.length;
   const at = `task ${Math.min(sequence.index + 1, total)}/${total}`;

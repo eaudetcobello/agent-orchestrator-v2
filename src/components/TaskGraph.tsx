@@ -1,4 +1,4 @@
-import { Background, BackgroundVariant, Controls, Panel, ReactFlow } from '@xyflow/react';
+import { Background, BackgroundVariant, Controls, ReactFlow } from '@xyflow/react';
 import { type JSX, useContext, useMemo, useState } from 'react';
 import type { BacklogTask, Run, Sequence, TaskModels } from '../shared/types';
 import { dependentsMap, dependentsOf, hiddenTasks } from '../hide';
@@ -7,6 +7,7 @@ import { milestoneColors, milestonesOf } from '../milestones';
 import { type TaskActions, TaskActionsContext } from '../TaskActionsContext';
 import { ActionBar } from './ActionBar';
 import { FilterMenu } from './FilterMenu';
+import { ProgressCard } from './ProgressCard';
 import {
   type BarHandlers,
   milestoneActions,
@@ -31,7 +32,7 @@ type TaskGraphProps = {
   onStopSequence: () => void;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone fades the tasks of other milestones and makes the tasks of its milestone glow blue, after a short delay that is skipped when moving from task to task. The action bar always shows. A chosen milestone enables it to research, review or work on its tasks in order; in the other views its actions are disabled. The bar also shows the progress of the last sequence. Mount it again (with a key) to reset the folds and the filter. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone fades the tasks of other milestones and makes the tasks of its milestone glow blue, after a short delay that is skipped when moving from task to task. The action bar always shows at the bottom. A chosen milestone enables it to research, review or work on its tasks in order; in the other views its actions are disabled. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
 export function TaskGraph({
   tasks,
   runs,
@@ -144,6 +145,18 @@ export function TaskGraph({
     return { ...parentActions, hideDependents, showDependents };
   }, [parentActions, dependents]);
 
+  // Every running run, in the order of the tasks, whether a sequence or a task node started it.
+  const runningRuns = useMemo((): Run[] => {
+    const running: Run[] = [];
+    for (const task of tasks) {
+      const run = runs[task.id];
+      if (run?.state === 'running') {
+        running.push(run);
+      }
+    }
+    return running;
+  }, [tasks, runs]);
+
   const barActions = shownMilestone
     ? milestoneActions(tasks, shownMilestone, sequence, { onSequence, onReviewAll })
     : noMilestoneActions();
@@ -161,24 +174,41 @@ export function TaskGraph({
         onNodeMouseLeave={hover.leave}
         fitView
       >
-        <Panel position="top-left">
-          <FilterMenu
-            milestones={milestones}
-            milestone={shownMilestone?.id ?? null}
-            onMilestone={setMilestone}
-            colorByMilestone={colorByMilestone}
-            onColorByMilestone={setColorByMilestone}
-          />
-        </Panel>
-        <Panel position="bottom-center">
-          <ActionBar
-            title={shownMilestone?.title ?? 'All tasks'}
-            actions={barActions}
-            status={sequence && sequenceStatus(sequence, onStopSequence)}
-          />
-        </Panel>
         <Background variant={BackgroundVariant.Lines} gap={70} />
-        <Controls showInteractive={false} />
+
+        {/* The floating UI sits in one padded layer over the viewport. The layer lets pointer
+            events through to the graph; its controls take them back. */}
+        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="pointer-events-auto">
+              <FilterMenu
+                milestones={milestones}
+                milestone={shownMilestone?.id ?? null}
+                onMilestone={setMilestone}
+                colorByMilestone={colorByMilestone}
+                onColorByMilestone={setColorByMilestone}
+              />
+            </div>
+            <div className="pointer-events-auto min-w-0">
+              <ProgressCard
+                sequence={sequence && sequenceStatus(sequence, onStopSequence)}
+                runs={runningRuns}
+                onStop={actions.stop}
+              />
+            </div>
+          </div>
+
+          {/* Three columns: the side columns share the free width, so the bar stays centered
+              and never covers the controls. */}
+          <div className="grid grid-cols-[1fr_minmax(0,auto)_1fr] items-end gap-4">
+            <div className="pointer-events-auto justify-self-start">
+              <Controls showInteractive={false} style={{ position: 'static', margin: 0 }} />
+            </div>
+            <div className="pointer-events-auto min-w-0">
+              <ActionBar title={shownMilestone?.title ?? 'All tasks'} actions={barActions} />
+            </div>
+          </div>
+        </div>
       </ReactFlow>
     </TaskActionsContext.Provider>
   );
