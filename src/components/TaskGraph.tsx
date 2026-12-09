@@ -7,7 +7,12 @@ import { milestoneColors, milestonesOf } from '../milestones';
 import { type TaskActions, TaskActionsContext } from '../TaskActionsContext';
 import { ActionBar } from './ActionBar';
 import { FilterMenu } from './FilterMenu';
-import { type BarHandlers, milestoneActions, sequenceStatus } from './milestoneActions';
+import {
+  type BarHandlers,
+  milestoneActions,
+  noMilestoneActions,
+  sequenceStatus,
+} from './milestoneActions';
 import { TaskNode, type TaskNodeType } from './TaskNode';
 import { useHoverIntent } from '@/hooks/use-hover-intent';
 import { cn } from '@/lib/utils';
@@ -26,7 +31,7 @@ type TaskGraphProps = {
   onStopSequence: () => void;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone fades the tasks of other milestones and makes the tasks of its milestone glow blue, after a short delay that is skipped when moving from task to task. A chosen milestone shows the action bar, which researches, reviews or works on its tasks in order; the bar also shows the progress of a running sequence in any view. Mount it again (with a key) to reset the folds and the filter. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone fades the tasks of other milestones and makes the tasks of its milestone glow blue, after a short delay that is skipped when moving from task to task. The action bar always shows. A chosen milestone enables it to research, review or work on its tasks in order; in the other views its actions are disabled. The bar also shows the progress of the last sequence. Mount it again (with a key) to reset the folds and the filter. */
 export function TaskGraph({
   tasks,
   runs,
@@ -141,8 +146,7 @@ export function TaskGraph({
 
   const barActions = shownMilestone
     ? milestoneActions(tasks, shownMilestone, sequence, { onSequence, onReviewAll })
-    : [];
-  const showBar = shownMilestone !== undefined || sequence?.state === 'running';
+    : noMilestoneActions();
 
   return (
     <TaskActionsContext.Provider value={actions}>
@@ -166,15 +170,13 @@ export function TaskGraph({
             onColorByMilestone={setColorByMilestone}
           />
         </Panel>
-        {showBar && (
-          <Panel position="bottom-center">
-            <ActionBar
-              title={shownMilestone?.title}
-              actions={barActions}
-              status={sequence && sequenceStatus(sequence, onStopSequence)}
-            />
-          </Panel>
-        )}
+        <Panel position="bottom-center">
+          <ActionBar
+            title={shownMilestone?.title ?? 'All tasks'}
+            actions={barActions}
+            status={sequence && sequenceStatus(sequence, onStopSequence)}
+          />
+        </Panel>
         <Background variant={BackgroundVariant.Lines} gap={70} />
         <Controls showInteractive={false} />
       </ReactFlow>

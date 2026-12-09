@@ -79,6 +79,40 @@ export function milestoneActions(
   ];
 }
 
+const PICK = 'Choose a milestone in the filter menu to run its tasks';
+
+function doNothing(): void {}
+
+/** The bar actions outside the milestone view: the same buttons, disabled, with a tooltip that says to choose a milestone. */
+export function noMilestoneActions(): BarAction[] {
+  return [
+    {
+      id: 'research',
+      label: 'Research this milestone',
+      icon: <SearchIcon />,
+      disabled: true,
+      title: PICK,
+      onClick: doNothing,
+    },
+    {
+      id: 'review',
+      label: 'Review this milestone',
+      icon: <ClipboardCheckIcon />,
+      disabled: true,
+      title: PICK,
+      onClick: doNothing,
+    },
+    {
+      id: 'work',
+      label: 'Work on this milestone',
+      icon: <PlayIcon />,
+      disabled: true,
+      title: PICK,
+      onClick: doNothing,
+    },
+  ];
+}
+
 const VERBS: Record<RunKind, { doing: string; noun: string }> = {
   research: { doing: 'Researching', noun: 'Research' },
   work: { doing: 'Working on', noun: 'Work' },
