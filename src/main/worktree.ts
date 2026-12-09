@@ -183,6 +183,34 @@ export async function mergeWorktree(root: string, path: string, branch: string):
   }
 }
 
+/** The largest diff git may print, in bytes. execFile fails above its default of 1 MiB. */
+const DIFF_MAX_BYTES = 64 * 1024 * 1024;
+
+/** What merging a task branch would bring into the current branch of root: its commit subjects, oldest first, and its unified diff since the two branches split. */
+export async function branchChanges(
+  root: string,
+  branch: string,
+): Promise<{ commits: string[]; diff: string }> {
+  try {
+    const log = await run(
+      'git',
+      ['-C', root, 'log', '--reverse', '--format=%s', `HEAD..${branch}`],
+      { maxBuffer: DIFF_MAX_BYTES },
+    );
+    // Three dots: changes on the branch only, not the ones the current branch made since.
+    const diff = await run('git', ['-C', root, 'diff', '--no-color', `HEAD...${branch}`], {
+      maxBuffer: DIFF_MAX_BYTES,
+    });
+
+    const commits = log.stdout.split('\n').filter((line) => line !== '');
+    return { commits, diff: diff.stdout };
+  } catch (error) {
+    const failure = error as GitFailure;
+    const stderr = failure.stderr?.trim().split('\n')[0];
+    throw new WorktreeError(`Cannot read the changes of ${branch}: ${stderr || failure.message}`);
+  }
+}
+
 /** Removes the task worktree at path and deletes its merged branch. */
 export async function removeWorktree(root: string, path: string, branch: string): Promise<void> {
   await git(root, ['worktree', 'remove', path]);

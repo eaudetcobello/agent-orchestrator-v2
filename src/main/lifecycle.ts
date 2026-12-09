@@ -1,5 +1,5 @@
 import { taskReadiness } from '../shared/readiness';
-import type { Project, Run, RunKind } from '../shared/types';
+import type { Project, Run, RunKind, TaskChanges } from '../shared/types';
 import { isDone } from '../shared/types';
 import { getTask, listTasks } from './backlog';
 import { isAnswering } from './chat';
@@ -7,6 +7,7 @@ import { researchOptions, researchPrompt, workOptions, workPrompt } from './clau
 import { getModels, saveResearch } from './db';
 import { getRun, markMerged, reserveTask, restoreRun, startRun } from './runs';
 import {
+  branchChanges,
   ensureWorktree,
   isClean,
   listWorktrees,
@@ -122,6 +123,20 @@ export async function workOnTask(project: Project, taskId: string): Promise<Run>
 
 /** Merges the branch of the done work run of a task into the project's current branch, removes its worktree and branch, and resolves with the branch. Throws RunRefusedError when the task's readiness refuses Merge, and WorktreeError when git cannot merge. */
 export async function mergeTask(project: Project, taskId: string): Promise<string> {
+  const branch = await mergeableBranch(project, taskId);
+  await mergeBranch(project, taskId, branch);
+  return branch;
+}
+
+/** The commits and diff that merging the task branch would bring, for the user to read before Merge. Refuses like mergeTask. */
+export async function taskChanges(project: Project, taskId: string): Promise<TaskChanges> {
+  const branch = await mergeableBranch(project, taskId);
+  const { commits, diff } = await branchChanges(project.path, branch);
+  return { taskId, branch, commits, diff };
+}
+
+/** The branch of the done work run of a task. Throws RunRefusedError when the task's readiness refuses Merge. */
+async function mergeableBranch(project: Project, taskId: string): Promise<string> {
   await restoreRuns(project);
 
   const task = await getTask(project, taskId);
@@ -132,7 +147,6 @@ export async function mergeTask(project: Project, taskId: string): Promise<strin
     throw new Error(`Readiness allowed merging ${task.id} without a branch`);
   }
 
-  await mergeBranch(project, task.id, branch);
   return branch;
 }
 

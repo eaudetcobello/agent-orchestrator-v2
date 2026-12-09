@@ -29,7 +29,7 @@ import { forgetChats, getConversation, onChatEvent, sendChatMessage } from './ch
 import { getTaskSession, listModels, listProjects, listWorkLog, setModel } from './db';
 import { logged, onWorkLogEntry } from './worklog';
 import type { WorkLogFields } from './worklog';
-import { mergeTask, researchTask, restoreRuns, workOnTask } from './lifecycle';
+import { mergeTask, researchTask, restoreRuns, taskChanges, workOnTask } from './lifecycle';
 import {
   getProject,
   getSelectedProjectId,
@@ -265,6 +265,7 @@ const handlers: Handlers = {
     logged(projectId, { action: 'stop', taskId, detail: 'Stopped the run' }, () =>
       stopRun(getProject(projectId).id, taskId),
     ),
+  getTaskChanges: (_event, projectId, taskId) => taskChanges(getProject(projectId), taskId),
   mergeTask: (_event, projectId, taskId) =>
     logged(projectId, { action: 'merge', taskId, detail: 'Merged the task branch' }, () =>
       mergeTask(getProject(projectId), taskId),

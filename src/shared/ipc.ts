@@ -11,6 +11,7 @@ import type {
   RunKind,
   Sequence,
   Task,
+  TaskChanges,
   TaskModels,
   TasksChange,
   TaskStatus,
@@ -44,6 +45,8 @@ export type Invokes = {
   researchTask(projectId: string, taskId: string): Promise<Run>;
   startTask(projectId: string, taskId: string): Promise<Run>;
   stopRun(projectId: string, taskId: string): Promise<Run>;
+  /** The commits and diff of a done work run's branch, which the user reads before merging it. */
+  getTaskChanges(projectId: string, taskId: string): Promise<TaskChanges>;
   /** Merges the branch of a done work run into the project's current branch. Resolves with the branch. */
   mergeTask(projectId: string, taskId: string): Promise<string>;
 
@@ -111,6 +114,7 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   researchTask: true,
   startTask: true,
   stopRun: true,
+  getTaskChanges: true,
   mergeTask: true,
   listModels: true,
   setModel: true,

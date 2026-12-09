@@ -95,6 +95,16 @@ export type Run = {
   branch: string | null;
 };
 
+/** What merging the branch of a done work run would bring into the project's current branch. */
+export type TaskChanges = {
+  taskId: string;
+  branch: string;
+  /** The subjects of the branch's commits, oldest first. */
+  commits: string[];
+  /** The unified diff of the branch since it left the current branch, as `git diff` prints it. Empty when nothing changed. */
+  diff: string;
+};
+
 /** Runs of one kind on a list of tasks, one after another. */
 export type Sequence = {
   projectId: string;
