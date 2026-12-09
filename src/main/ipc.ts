@@ -26,7 +26,15 @@ import {
   watchTasks,
 } from './backlog';
 import { forgetChats, getConversation, onChatEvent, sendChatMessage } from './chat';
-import { getTaskSession, listModels, listProjects, listWorkLog, setModel } from './db';
+import {
+  getTaskSession,
+  listMerges,
+  listModels,
+  listProjects,
+  listTaskWorkLog,
+  listWorkLog,
+  setModel,
+} from './db';
 import { logged, onWorkLogEntry } from './worklog';
 import type { WorkLogFields } from './worklog';
 import { mergeTask, researchTask, restoreRuns, taskChanges, workOnTask } from './lifecycle';
@@ -265,7 +273,15 @@ const handlers: Handlers = {
     logged(projectId, { action: 'stop', taskId, detail: 'Stopped the run' }, () =>
       stopRun(getProject(projectId).id, taskId),
     ),
-  getTaskChanges: (_event, projectId, taskId) => taskChanges(getProject(projectId), taskId),
+  getTaskChanges: (_event, projectId, taskId, mergeCommit) =>
+    taskChanges(getProject(projectId), taskId, mergeCommit ?? null),
+  getTaskHistory: (_event, projectId, taskId) => {
+    const project = getProject(projectId);
+    return {
+      actions: listTaskWorkLog(project.id, taskId),
+      merges: listMerges(project.id, taskId),
+    };
+  },
   mergeTask: (_event, projectId, taskId) =>
     logged(projectId, { action: 'merge', taskId, detail: 'Merged the task branch' }, () =>
       mergeTask(getProject(projectId), taskId),

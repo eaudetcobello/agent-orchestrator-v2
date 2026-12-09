@@ -1,10 +1,10 @@
 import { taskReadiness } from '../shared/readiness';
-import type { Project, Run, RunKind, TaskChanges } from '../shared/types';
+import type { Project, Run, RunKind, TaskChanges, TaskMerge } from '../shared/types';
 import { isDone } from '../shared/types';
 import { getTask, listTasks } from './backlog';
 import { isAnswering } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
-import { getModels, lastMerge, saveMerge, saveResearch } from './db';
+import { findMerge, getModels, lastMerge, saveMerge, saveResearch } from './db';
 import { getRun, markMerged, reserveTask, restoreRun, startRun } from './runs';
 import {
   branchChanges,
@@ -129,12 +129,24 @@ export async function mergeTask(project: Project, taskId: string): Promise<strin
   return branch;
 }
 
-/** The commits and diff of a task: what Merge would bring when it is allowed, otherwise what the task's last recorded merge brought. Throws RunRefusedError when there is neither. */
-export async function taskChanges(project: Project, taskId: string): Promise<TaskChanges> {
+/** The commits and diff of a task. With a merge commit, what that recorded merge brought. Without, what Merge would bring when it is allowed, otherwise what the task's last merge brought. Throws RunRefusedError when there is none, or the commit is not a merge of the task. */
+export async function taskChanges(
+  project: Project,
+  taskId: string,
+  mergeCommit: string | null,
+): Promise<TaskChanges> {
   await restoreRuns(project);
   const task = await getTask(project, taskId);
-  const run = getRun(project.id, task.id);
 
+  if (mergeCommit !== null) {
+    const merge = findMerge(project.id, task.id, mergeCommit);
+    if (merge === null) {
+      throw new RunRefusedError(`${mergeCommit} is not a recorded merge of ${task.id}.`);
+    }
+    return mergedChanges(project, merge);
+  }
+
+  const run = getRun(project.id, task.id);
   if (taskReadiness(task, run).merge === null && run?.branch) {
     const { commits, diff } = await branchChanges(project.path, 'HEAD', run.branch);
     return { taskId: task.id, branch: run.branch, merge: null, commits, diff };
@@ -144,9 +156,15 @@ export async function taskChanges(project: Project, taskId: string): Promise<Tas
   if (merge === null) {
     throw new RunRefusedError(`${task.id} has no changes to show: the app never merged it.`);
   }
+  return mergedChanges(project, merge);
+}
+
+/** What a recorded merge brought: the changes of its second parent since it split from the first. */
+async function mergedChanges(project: Project, merge: TaskMerge): Promise<TaskChanges> {
+  const taskId = merge.taskId;
   if (!(await hasCommit(project.path, merge.commit))) {
     throw new RunRefusedError(
-      `The merge commit ${merge.commit.slice(0, 10)} of ${task.id} is no longer in the repository.`,
+      `The merge commit ${merge.commit.slice(0, 10)} of ${taskId} is no longer in the repository.`,
     );
   }
 
@@ -155,7 +173,7 @@ export async function taskChanges(project: Project, taskId: string): Promise<Tas
     `${merge.commit}^1`,
     `${merge.commit}^2`,
   );
-  return { taskId: task.id, branch: merge.branch, merge, commits, diff };
+  return { taskId, branch: merge.branch, merge, commits, diff };
 }
 
 /** The branch of the done work run of a task. Throws RunRefusedError when the task's readiness refuses Merge. */

@@ -428,18 +428,29 @@ export function saveMerge(projectId: string, merge: TaskMerge): void {
   );
 }
 
-/** The newest recorded merge of a task, null when it was never merged by the app. */
-export function lastMerge(projectId: string, taskId: string): TaskMerge | null {
-  const row = db
+/** The recorded merges of a task, newest first. */
+export function listMerges(projectId: string, taskId: string): TaskMerge[] {
+  const rows = db
     .prepare(
       `SELECT task_id, branch, commit_id, merged_at FROM task_merges
-        WHERE project_id = ? AND task_id = ? ORDER BY merged_at DESC LIMIT 1`,
+        WHERE project_id = ? AND task_id = ? ORDER BY merged_at DESC`,
     )
-    .get(projectId, taskId.toUpperCase());
-  if (!row) {
-    return null;
-  }
+    .all(projectId, taskId.toUpperCase());
+  return rows.map(toMerge);
+}
 
+/** The newest recorded merge of a task, null when it was never merged by the app. */
+export function lastMerge(projectId: string, taskId: string): TaskMerge | null {
+  return listMerges(projectId, taskId)[0] ?? null;
+}
+
+/** The recorded merge of a task with that merge commit, null when the task has none. */
+export function findMerge(projectId: string, taskId: string, commit: string): TaskMerge | null {
+  const merges = listMerges(projectId, taskId);
+  return merges.find((merge) => merge.commit === commit) ?? null;
+}
+
+function toMerge(row: Record<string, unknown>): TaskMerge {
   return {
     taskId: String(row.task_id),
     branch: String(row.branch),
@@ -467,8 +478,18 @@ export function saveWorkLogEntry(entry: Omit<WorkLogEntry, 'id'>): WorkLogEntry 
 export function listWorkLog(projectId: string): WorkLogEntry[] {
   const query = `SELECT * FROM work_log WHERE project_id = ? ORDER BY id DESC LIMIT ?`;
   const rows = db.prepare(query).all(projectId, WORK_LOG_LIMIT);
+  return rows.map(toWorkLogEntry);
+}
 
-  return rows.map((row) => ({
+/** Every entry of the work log on one task, newest first. */
+export function listTaskWorkLog(projectId: string, taskId: string): WorkLogEntry[] {
+  const query = `SELECT * FROM work_log WHERE project_id = ? AND upper(task_id) = ? ORDER BY id DESC`;
+  const rows = db.prepare(query).all(projectId, taskId.toUpperCase());
+  return rows.map(toWorkLogEntry);
+}
+
+function toWorkLogEntry(row: Record<string, unknown>): WorkLogEntry {
+  return {
     id: Number(row.id),
     projectId: String(row.project_id),
     at: String(row.at),
@@ -476,7 +497,7 @@ export function listWorkLog(projectId: string): WorkLogEntry[] {
     taskId: row.task_id === null ? null : String(row.task_id),
     detail: String(row.detail),
     error: row.error === null ? null : String(row.error),
-  }));
+  };
 }
 
 // Chat messages.

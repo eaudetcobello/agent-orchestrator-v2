@@ -469,6 +469,7 @@ export default function App(): JSX.Element {
         <ChangesViewDialog
           projectId={projectId}
           taskId={changesTaskId}
+          mergeCommit={null}
           title={tasks?.find((task) => task.id === changesTaskId)?.title ?? null}
           onClose={() => setChangesTaskId(null)}
         />

@@ -21,6 +21,8 @@ type ChangesViewDialogProps = {
   taskId: string;
   /** The task title for the header, null when it is not known. */
   title: string | null;
+  /** The recorded merge to show. Null shows the changes Merge would bring, or the task's last merge. */
+  mergeCommit: string | null;
   onClose(): void;
 };
 
@@ -159,6 +161,7 @@ export function ChangesViewDialog({
   projectId,
   taskId,
   title,
+  mergeCommit,
   onClose,
 }: ChangesViewDialogProps): JSX.Element {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -171,7 +174,7 @@ export function ChangesViewDialog({
     setLoad({ kind: 'loading' });
     setMergeError(null);
 
-    window.electronAPI.getTaskChanges(projectId, taskId).then(
+    window.electronAPI.getTaskChanges(projectId, taskId, mergeCommit).then(
       (changes) => {
         if (!ignore) {
           setLoad({ kind: 'changes', changes });
@@ -187,7 +190,7 @@ export function ChangesViewDialog({
     return () => {
       ignore = true;
     };
-  }, [projectId, taskId]);
+  }, [projectId, taskId, mergeCommit]);
 
   function handleOpenChange(open: boolean): void {
     if (!open && !merging) {

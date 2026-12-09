@@ -105,7 +105,13 @@ export type TaskMerge = {
   mergedAt: string;
 };
 
-/** The changes of a task branch: the ones Merge would bring, or the ones its last merge brought. */
+/** What happened to a task: the user's actions on it and the merges of its branch, each newest first. */
+export type TaskHistory = {
+  actions: WorkLogEntry[];
+  merges: TaskMerge[];
+};
+
+/** The changes of a task branch: the ones Merge would bring, or the ones a merge brought. */
 export type TaskChanges = {
   taskId: string;
   branch: string;
