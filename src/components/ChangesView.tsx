@@ -1,20 +1,47 @@
-import { type JSX, useEffect, useMemo, useState } from 'react';
 import {
+  type JSX,
+  type MouseEvent,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  computeNewLineNumber,
+  computeOldLineNumber,
   Diff,
+  getChangeKey,
   Hunk,
   isDelete,
   isInsert,
   parseDiff,
+  type ChangeData,
+  type ChangeEventArgs,
+  type EventMap,
   type FileData,
   type HunkData,
   type ViewType,
 } from 'react-diff-view';
 import 'react-diff-view/style/index.css';
-import { Columns2Icon, GitMergeIcon, RowsIcon } from 'lucide-react';
-import type { TaskChanges } from '../shared/types';
+import {
+  Columns2Icon,
+  GitMergeIcon,
+  MessageSquareTextIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
+  RowsIcon,
+  XIcon,
+} from 'lucide-react';
+import type { ChatAttachment, TaskChanges } from '../shared/types';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
+import { ChatPanel } from './ChatPanel';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+
+/** The longest diff, in characters, attached to a chat message about all the changes. */
+const CHAT_DIFF_MAX = 200_000;
 
 type ChangesViewDialogProps = {
   projectId: string;
@@ -24,6 +51,13 @@ type ChangesViewDialogProps = {
   /** The recorded merge to show. Null shows the changes Merge would bring, or the task's last merge. */
   mergeCommit: string | null;
   onClose(): void;
+};
+
+/** Lines picked by dragging in the margin of one file: indexes into the file's changes, from where the drag started to where it is now. */
+type LineSelection = {
+  fileKey: string;
+  anchor: number;
+  head: number;
 };
 
 type Load =
@@ -42,6 +76,112 @@ const FILE_TYPE_NAMES: Record<FileData['type'], string> = {
 /** The path a file has after the merge, or before it for a deleted file. */
 function filePath(file: FileData): string {
   return file.type === 'delete' ? file.oldPath : file.newPath;
+}
+
+/** A key that names one file of the diff. */
+function fileKey(file: FileData): string {
+  return `${file.oldPath}:${file.newPath}`;
+}
+
+/** Every change of a file, hunk after hunk, in the order the diff shows them. */
+function fileChanges(file: FileData): ChangeData[] {
+  return file.hunks.flatMap((hunk) => hunk.changes);
+}
+
+/** The first and last index a selection covers, whichever way it was dragged. */
+function selectionRange(selection: LineSelection): { start: number; end: number } {
+  return {
+    start: Math.min(selection.anchor, selection.head),
+    end: Math.max(selection.anchor, selection.head),
+  };
+}
+
+/** One change as a unified diff line: its mark (+, - or space) then its text. */
+function diffLine(change: ChangeData): string {
+  if (isInsert(change)) {
+    return `+${change.content}`;
+  }
+  if (isDelete(change)) {
+    return `-${change.content}`;
+  }
+  return ` ${change.content}`;
+}
+
+/** The unified diff of one file, rebuilt from its hunks. */
+function fileDiffText(file: FileData): string {
+  const hunks = file.hunks.map((hunk) => {
+    const lines = hunk.changes.map(diffLine);
+    return [hunk.content, ...lines].join('\n');
+  });
+
+  return [`--- a/${file.oldPath}`, `+++ b/${file.newPath}`, ...hunks].join('\n');
+}
+
+/** "Line 12" or "Lines 12-20" of the given line numbers, which are in order. */
+function linesName(numbers: number[]): string {
+  const first = numbers[0];
+  const last = numbers[numbers.length - 1];
+  return first === last ? `Line ${first}` : `Lines ${first}-${last}`;
+}
+
+/** The label of selected changes: their lines in the new file, or in the old one when all are removed. */
+function selectionLabel(file: FileData, changes: ChangeData[]): string {
+  const newLines = changes.map(computeNewLineNumber).filter((line) => line >= 0);
+  if (newLines.length > 0) {
+    return `${linesName(newLines)} of ${filePath(file)}`;
+  }
+
+  const oldLines = changes.map(computeOldLineNumber).filter((line) => line >= 0);
+  return `Removed ${linesName(oldLines).toLowerCase()} of ${filePath(file)}`;
+}
+
+/** The attachment of a chat message about selected lines of one file: those lines, then the whole diff of the file. */
+function selectionAttachment(
+  changes: TaskChanges,
+  file: FileData,
+  selection: LineSelection,
+): ChatAttachment {
+  const { start, end } = selectionRange(selection);
+  const selected = fileChanges(file).slice(start, end + 1);
+  const label = selectionLabel(file, selected);
+
+  const context = [
+    `The user selected these lines of ${filePath(file)} in the changes of branch ${changes.branch} (${label}):`,
+    '```diff',
+    selected.map(diffLine).join('\n'),
+    '```',
+    '',
+    'The whole diff of this file:',
+    '```diff',
+    fileDiffText(file),
+    '```',
+  ].join('\n');
+
+  return { label, context };
+}
+
+/** The attachment of a chat message about all the changes: the commits and the diff of the branch, cut at CHAT_DIFF_MAX characters. */
+function allChangesAttachment(changes: TaskChanges): ChatAttachment {
+  const cut = changes.diff.length > CHAT_DIFF_MAX;
+  const diff = cut ? changes.diff.slice(0, CHAT_DIFF_MAX) : changes.diff;
+  const commits = changes.commits.map((subject) => `- ${subject}`).join('\n');
+
+  const parts = [
+    `The user asks about all the changes of branch ${changes.branch}.`,
+    '',
+    'Its commits, oldest first:',
+    commits || '(none)',
+    '',
+    'Its diff:',
+    '```diff',
+    diff,
+    '```',
+  ];
+  if (cut) {
+    parts.push(`The diff is cut at ${CHAT_DIFF_MAX} characters. Read the files for the rest.`);
+  }
+
+  return { label: `All the changes of ${changes.branch}`, context: parts.join('\n') };
 }
 
 /** The number of added and removed lines of a file. */
@@ -69,15 +209,65 @@ function renderHunks(hunks: HunkData[]): JSX.Element[] {
 type FileDiffProps = {
   file: FileData;
   viewType: ViewType;
+  /** The lines selected in this file, null when the selection is in another file or there is none. */
+  selection: LineSelection | null;
+  /** A press in the margin, on the change at `index` of the file. */
+  onSelectStart(file: FileData, index: number): void;
+  /** The pointer moved over the change at `index` of the file. */
+  onSelectMove(file: FileData, index: number): void;
 };
 
-// One changed file: its path, how it changed and its line counts, then its diff.
-function FileDiff({ file, viewType }: FileDiffProps): JSX.Element {
+// One changed file: its path, how it changed and its line counts, then its diff. Dragging in the margin selects lines.
+const FileDiff = memo(function FileDiff({
+  file,
+  viewType,
+  selection,
+  onSelectStart,
+  onSelectMove,
+}: FileDiffProps): JSX.Element {
   const { added, removed } = lineCounts(file);
   const renamed = file.type === 'rename' || file.type === 'copy';
+  const changes = useMemo((): ChangeData[] => fileChanges(file), [file]);
+
+  // The position of each change in the file, by its key.
+  const indexes = useMemo((): Map<string, number> => {
+    return new Map(changes.map((change, index) => [getChangeKey(change), index]));
+  }, [changes]);
+
+  const selectedChanges = useMemo((): string[] => {
+    if (selection === null) {
+      return [];
+    }
+    const { start, end } = selectionRange(selection);
+    return changes.slice(start, end + 1).map(getChangeKey);
+  }, [changes, selection]);
+
+  const gutterEvents = useMemo((): EventMap => {
+    function handleMouseDown({ change }: ChangeEventArgs, event: MouseEvent<HTMLElement>): void {
+      if (change === null || event.button !== 0) {
+        return;
+      }
+      // Keeps the browser from selecting the text under the drag.
+      event.preventDefault();
+      onSelectStart(file, indexes.get(getChangeKey(change)) ?? 0);
+    }
+
+    function handleMouseEnter({ change }: ChangeEventArgs): void {
+      if (change !== null) {
+        onSelectMove(file, indexes.get(getChangeKey(change)) ?? 0);
+      }
+    }
+
+    return { onMouseDown: handleMouseDown, onMouseEnter: handleMouseEnter };
+  }, [file, indexes, onSelectStart, onSelectMove]);
+
+  // Moving over the code during a drag extends the selection too.
+  const codeEvents = useMemo((): EventMap => {
+    return { onMouseEnter: gutterEvents.onMouseEnter };
+  }, [gutterEvents]);
 
   return (
-    <section className="overflow-hidden rounded-md border">
+    <section className="overflow-hidden rounded-md border [--diff-code-selected-background-color:#fef3c7] [--diff-gutter-selected-background-color:#fde68a]">
       <header className="flex items-center gap-2 border-b bg-muted px-3 py-1.5 font-mono text-xs">
         <span className="min-w-0 truncate" title={filePath(file)}>
           {filePath(file)}
@@ -94,6 +284,9 @@ function FileDiff({ file, viewType }: FileDiffProps): JSX.Element {
           diffType={file.type}
           hunks={file.hunks}
           className="font-mono text-xs"
+          selectedChanges={selectedChanges}
+          gutterEvents={gutterEvents}
+          codeEvents={codeEvents}
         >
           {renderHunks}
         </Diff>
@@ -104,19 +297,26 @@ function FileDiff({ file, viewType }: FileDiffProps): JSX.Element {
       )}
     </section>
   );
-}
+});
 
 type ChangesContentProps = {
   changes: TaskChanges;
+  files: FileData[];
   viewType: ViewType;
+  selection: LineSelection | null;
+  onSelectStart(file: FileData, index: number): void;
+  onSelectMove(file: FileData, index: number): void;
 };
 
 // The commits of the branch, then the diff of each file it changes.
-function ChangesContent({ changes, viewType }: ChangesContentProps): JSX.Element {
-  const files = useMemo((): FileData[] => {
-    return parseDiff(changes.diff, { nearbySequences: 'zip' });
-  }, [changes.diff]);
-
+function ChangesContent({
+  changes,
+  files,
+  viewType,
+  selection,
+  onSelectStart,
+  onSelectMove,
+}: ChangesContentProps): JSX.Element {
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -137,7 +337,14 @@ function ChangesContent({ changes, viewType }: ChangesContentProps): JSX.Element
         <p className="text-sm text-muted-foreground">The branch changes no file.</p>
       )}
       {files.map((file) => (
-        <FileDiff key={`${file.oldPath}:${file.newPath}`} file={file} viewType={viewType} />
+        <FileDiff
+          key={fileKey(file)}
+          file={file}
+          viewType={viewType}
+          selection={selection?.fileKey === fileKey(file) ? selection : null}
+          onSelectStart={onSelectStart}
+          onSelectMove={onSelectMove}
+        />
       ))}
     </div>
   );
@@ -156,7 +363,41 @@ function changesDescription(changes: TaskChanges | null): string {
   return `Changes of ${changes.branch}, merged in ${changes.merge.commit.slice(0, 10)} on ${mergedAt}`;
 }
 
-// Shows what merging a task branch brings: its commits and the diff of every file. Merge merges it and closes the view. A merged task shows what its last merge brought, without Merge.
+type SelectionToastProps = {
+  label: string;
+  onChat(): void;
+  onDismiss(): void;
+};
+
+// The floating bar shown under a selection of lines: chat about them, or drop the selection.
+function SelectionToast({ label, onChat, onDismiss }: SelectionToastProps): JSX.Element {
+  return (
+    <div
+      role="status"
+      className="absolute bottom-3 left-1/2 z-10 flex max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-lg border bg-popover py-1.5 pr-1.5 pl-3 text-sm text-popover-foreground shadow-lg"
+    >
+      <span className="min-w-0 truncate text-muted-foreground" title={label}>
+        {label}
+      </span>
+      <Button size="sm" className="shrink-0" onClick={onChat}>
+        <MessageSquareTextIcon />
+        Chat about these changes
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Clear the selection"
+        title="Clear the selection"
+        className="shrink-0"
+        onClick={onDismiss}
+      >
+        <XIcon />
+      </Button>
+    </div>
+  );
+}
+
+// Shows what merging a task branch brings: its commits and the diff of every file. Merge merges it and closes the view. A merged task shows what its last merge brought, without Merge. Lines dragged in the margin, or all the changes, can be sent to the changes chat in the sidebar.
 export function ChangesViewDialog({
   projectId,
   taskId,
@@ -168,6 +409,11 @@ export function ChangesViewDialog({
   const [viewType, setViewType] = useState<ViewType>('split');
   const [merging, setMerging] = useState(false);
   const [mergeError, setMergeError] = useState<string | null>(null);
+  const [selection, setSelection] = useState<LineSelection | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [attachment, setAttachment] = useState<ChatAttachment | null>(null);
+  const chatInput = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -216,61 +462,187 @@ export function ChangesViewDialog({
   const changes = load.kind === 'changes' ? load.changes : null;
   const split = viewType === 'split';
 
+  const diffText = changes?.diff ?? '';
+  const files = useMemo((): FileData[] => {
+    return parseDiff(diffText, { nearbySequences: 'zip' });
+  }, [diffText]);
+
+  const startSelection = useCallback((file: FileData, index: number): void => {
+    setSelection({ fileKey: fileKey(file), anchor: index, head: index });
+    setDragging(true);
+  }, []);
+
+  // Only a drag in progress moves the selection, and only within the file it started in.
+  const moveSelection = useCallback(
+    (file: FileData, index: number): void => {
+      if (!dragging) {
+        return;
+      }
+      setSelection((current) => {
+        if (current === null || current.fileKey !== fileKey(file) || current.head === index) {
+          return current;
+        }
+        return { ...current, head: index };
+      });
+    },
+    [dragging],
+  );
+
+  // A drag ends wherever the button is released, inside the diff or not.
+  useEffect(() => {
+    if (!dragging) {
+      return;
+    }
+    function endDrag(): void {
+      setDragging(false);
+    }
+    window.addEventListener('mouseup', endDrag);
+    return () => window.removeEventListener('mouseup', endDrag);
+  }, [dragging]);
+
+  const selectedFile =
+    selection === null ? null : (files.find((file) => fileKey(file) === selection.fileKey) ?? null);
+  const selectedAttachment =
+    changes && selectedFile && selection
+      ? selectionAttachment(changes, selectedFile, selection)
+      : null;
+
+  /** Opens the chat sidebar with an attachment for the next message, and puts the cursor in it. */
+  function openChatWith(next: ChatAttachment): void {
+    setAttachment(next);
+    setChatOpen(true);
+    requestAnimationFrame(() => chatInput.current?.focus());
+  }
+
+  function chatAboutSelection(): void {
+    if (selectedAttachment) {
+      openChatWith(selectedAttachment);
+      setSelection(null);
+    }
+  }
+
+  function chatAboutAllChanges(): void {
+    if (changes) {
+      openChatWith(allChangesAttachment(changes));
+    }
+  }
+
   return (
     <Dialog open onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-6xl">
+      <DialogContent className={chatOpen ? 'sm:max-w-7xl' : 'sm:max-w-6xl'}>
         <DialogHeader>
           <div className="flex items-start justify-between gap-3 pr-8">
             <DialogTitle>
               {taskId} {title}
             </DialogTitle>
-            <Button
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-              title={
-                split
-                  ? 'Show the old and new lines in one column'
-                  : 'Show the old and new lines side by side'
-              }
-              onClick={() => setViewType(split ? 'unified' : 'split')}
-            >
-              {split ? <RowsIcon /> : <Columns2Icon />}
-              {split ? 'Unified' : 'Split'}
-            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                title={
+                  split
+                    ? 'Show the old and new lines in one column'
+                    : 'Show the old and new lines side by side'
+                }
+                onClick={() => setViewType(split ? 'unified' : 'split')}
+              >
+                {split ? <RowsIcon /> : <Columns2Icon />}
+                {split ? 'Unified' : 'Split'}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={changes === null}
+                title="Ask the agent about all the changes of the branch"
+                onClick={chatAboutAllChanges}
+              >
+                <MessageSquareTextIcon />
+                Chat about these changes
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-pressed={chatOpen}
+                title={chatOpen ? 'Hide the chat' : 'Show the chat'}
+                onClick={() => setChatOpen((open) => !open)}
+              >
+                {chatOpen ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
+                Chat
+              </Button>
+            </div>
           </div>
           <DialogDescription>{changesDescription(changes)}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex h-[70vh] flex-col gap-3">
-          {/* The buttons sit under the scrolling diff, so they never cover it. */}
-          <div className="min-h-0 flex-1 overflow-y-auto pr-2">
-            {load.kind === 'loading' && (
-              <p className="text-sm text-muted-foreground">Loading the changes...</p>
+        <div className="flex h-[70vh] gap-4">
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            {/* The buttons sit under the scrolling diff, so they never cover it. */}
+            <div className="relative min-h-0 flex-1">
+              <div className="h-full overflow-y-auto pr-2">
+                {load.kind === 'loading' && (
+                  <p className="text-sm text-muted-foreground">Loading the changes...</p>
+                )}
+                {load.kind === 'error' && (
+                  <p className="text-sm text-destructive">
+                    Cannot load the changes: {load.message}
+                  </p>
+                )}
+                {changes && (
+                  <ChangesContent
+                    changes={changes}
+                    files={files}
+                    viewType={viewType}
+                    selection={selection}
+                    onSelectStart={startSelection}
+                    onSelectMove={moveSelection}
+                  />
+                )}
+              </div>
+
+              {selectedAttachment && !dragging && (
+                <SelectionToast
+                  label={selectedAttachment.label}
+                  onChat={chatAboutSelection}
+                  onDismiss={() => setSelection(null)}
+                />
+              )}
+            </div>
+
+            {/* A merged task's changes are only read: there is nothing left to merge. */}
+            {changes?.merge === null && (
+              <div className="flex shrink-0 items-center gap-2 border-t pt-3">
+                <span
+                  className={
+                    mergeError ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'
+                  }
+                >
+                  {mergeError ??
+                    'Merge brings these changes into the current branch, then removes the worktree.'}
+                </span>
+                <Button
+                  size="sm"
+                  className="ml-auto"
+                  disabled={merging}
+                  onClick={() => void merge()}
+                >
+                  <GitMergeIcon />
+                  {merging ? 'Merging...' : 'Merge'}
+                </Button>
+              </div>
             )}
-            {load.kind === 'error' && (
-              <p className="text-sm text-destructive">Cannot load the changes: {load.message}</p>
-            )}
-            {changes && <ChangesContent changes={changes} viewType={viewType} />}
           </div>
 
-          {/* A merged task's changes are only read: there is nothing left to merge. */}
-          {changes?.merge === null && (
-            <div className="flex shrink-0 items-center gap-2 border-t pt-3">
-              <span
-                className={
-                  mergeError ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'
-                }
-              >
-                {mergeError ??
-                  'Merge brings these changes into the current branch, then removes the worktree.'}
-              </span>
-              <Button size="sm" className="ml-auto" disabled={merging} onClick={() => void merge()}>
-                <GitMergeIcon />
-                {merging ? 'Merging...' : 'Merge'}
-              </Button>
-            </div>
-          )}
+          {/* A hidden chat stays mounted, so it keeps its conversation and its attachment. */}
+          <div className={chatOpen ? 'w-96 shrink-0 border-l pl-4' : 'hidden'}>
+            <ChatPanel
+              key={taskId}
+              projectId={projectId}
+              subject={{ kind: 'changes', id: taskId }}
+              inputRef={chatInput}
+              attachment={attachment}
+              onAttachmentChange={setAttachment}
+            />
+          </div>
         </div>
       </DialogContent>
     </Dialog>
