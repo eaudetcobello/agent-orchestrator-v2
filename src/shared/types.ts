@@ -217,6 +217,8 @@ export type WorkLogEntry = {
   action: WorkLogAction;
   /** The task the action was on, null for a milestone, project or sequence action. */
   taskId: string | null;
+  /** The milestone a milestone chat message went to, null for any other action. */
+  milestoneId: string | null;
   /** What was done, in words, for example `Set status to Done`. */
   detail: string;
   /** The error text of a failed action, null when it succeeded. */

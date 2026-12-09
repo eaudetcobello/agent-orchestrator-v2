@@ -5,6 +5,8 @@ import { findProject, saveWorkLogEntry } from './db';
 export type WorkLogFields = {
   action: WorkLogAction;
   taskId: string | null;
+  /** The milestone of a milestone chat message. Left out for any other action. */
+  milestoneId?: string | null;
   detail: string;
 };
 
@@ -42,6 +44,7 @@ function record(projectId: string, fields: WorkLogFields, error: string | null):
     at: new Date().toISOString(),
     action: fields.action,
     taskId: fields.taskId,
+    milestoneId: fields.milestoneId ?? null,
     detail: fields.detail,
     error,
   });

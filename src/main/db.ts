@@ -130,6 +130,23 @@ function createSchema(): void {
   migrateChats();
   migratePlanChats();
   migratePlanApprovals();
+  migrateWorkLogMilestones();
+}
+
+/** Adds the milestone column to the work log once, filled for the milestone chat messages logged before it. */
+function migrateWorkLogMilestones(): void {
+  if (hasColumn('work_log', 'milestone_id')) {
+    return;
+  }
+  db.exec('ALTER TABLE work_log ADD COLUMN milestone_id TEXT');
+
+  // Their detail reads `Asked the chat of milestone <id>: <message>`.
+  const prefix = 'Asked the chat of milestone ';
+  db.prepare(
+    `UPDATE work_log
+      SET milestone_id = substr(detail, ?, instr(detail, ':') - ?)
+      WHERE action = 'chat' AND detail LIKE ? AND instr(detail, ':') > ?`,
+  ).run(prefix.length + 1, prefix.length + 1, `${prefix}%`, prefix.length + 1);
 }
 
 /** Copies the rows of the approval-only table into plan_reviews as approvals, then drops it. Does nothing once it is gone. */
@@ -466,11 +483,19 @@ const WORK_LOG_LIMIT = 500;
 
 /** Saves an entry of the work log and returns it with its id. */
 export function saveWorkLogEntry(entry: Omit<WorkLogEntry, 'id'>): WorkLogEntry {
-  const query = `INSERT INTO work_log (project_id, at, action, task_id, detail, error)
-    VALUES (?, ?, ?, ?, ?, ?)`;
+  const query = `INSERT INTO work_log (project_id, at, action, task_id, milestone_id, detail, error)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`;
   const result = db
     .prepare(query)
-    .run(entry.projectId, entry.at, entry.action, entry.taskId, entry.detail, entry.error);
+    .run(
+      entry.projectId,
+      entry.at,
+      entry.action,
+      entry.taskId,
+      entry.milestoneId,
+      entry.detail,
+      entry.error,
+    );
   return { ...entry, id: Number(result.lastInsertRowid) };
 }
 
@@ -495,6 +520,7 @@ function toWorkLogEntry(row: Record<string, unknown>): WorkLogEntry {
     at: String(row.at),
     action: String(row.action) as WorkLogAction,
     taskId: row.task_id === null ? null : String(row.task_id),
+    milestoneId: row.milestone_id === null ? null : String(row.milestone_id),
     detail: String(row.detail),
     error: row.error === null ? null : String(row.error),
   };

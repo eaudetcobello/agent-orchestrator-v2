@@ -213,6 +213,7 @@ function chatLogFields(subject: ChatSubject, text: string): WorkLogFields {
   return {
     action: 'chat',
     taskId: onTask ? subject.id : null,
+    milestoneId: subject?.kind === 'milestone' ? subject.id : null,
     detail: `Asked the ${where ?? 'chat'}: ${message}`,
   };
 }
