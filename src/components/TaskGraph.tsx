@@ -5,6 +5,7 @@ import {
   type Edge,
   ReactFlow,
   type ReactFlowInstance,
+  type Viewport,
 } from '@xyflow/react';
 import { type JSX, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { BacklogTask, Milestone, Run, Sequence, TaskModels } from '../shared/types';
@@ -37,6 +38,14 @@ const GO_TO_DURATION = 300;
 /** The task to move the view to. An object, so going to the same task twice moves the view again. */
 type GoToTarget = { taskId: string };
 
+/** What a project's canvas shows, kept when another project is opened so coming back restores it. */
+export type GraphView = {
+  viewport: Viewport;
+  milestone: string | null;
+  collapsed: ReadonlySet<string>;
+  colorByMilestone: boolean;
+};
+
 type TaskGraphProps = {
   tasks: BacklogTask[];
   runs: Record<string, Run>;
@@ -50,9 +59,13 @@ type TaskGraphProps = {
   onChat: (target: ChatTarget) => void;
   /** Opens the chat in the project's root folder, given the chat of the milestone shown, if any, so its menu can switch to it. */
   onProjectChat: (milestone: ChatTarget | undefined) => void;
+  /** The view to restore on mount, undefined to fit all tasks. */
+  savedView: GraphView | undefined;
+  /** Receives the view when the canvas unmounts, so the next mount can restore it. */
+  onSaveView: (view: GraphView) => void;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each; clicking a line shows the milestone of its task and centers the task. Mount it again (with a key) to reset the folds and the filter. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each; clicking a line shows the milestone of its task and centers the task. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
 export function TaskGraph({
   tasks,
   runs,
@@ -63,14 +76,18 @@ export function TaskGraph({
   onStopSequence,
   onChat,
   onProjectChat,
+  savedView,
+  onSaveView,
 }: TaskGraphProps): JSX.Element {
   const parentActions = useContext(TaskActionsContext);
 
   // The folded tasks. The hidden tasks are computed from the current tasks, so a new dependent is hidden too.
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
+    () => savedView?.collapsed ?? new Set(),
+  );
   // The id of the milestone to show, null for all tasks.
-  const [milestone, setMilestone] = useState<string | null>(null);
-  const [colorByMilestone, setColorByMilestone] = useState(false);
+  const [milestone, setMilestone] = useState<string | null>(savedView?.milestone ?? null);
+  const [colorByMilestone, setColorByMilestone] = useState(savedView?.colorByMilestone ?? false);
   // The milestone of the hovered task: the tasks of other milestones fade. Null when no task with a milestone is hovered.
   const [hoveredMilestone, setHoveredMilestone] = useState<string | null>(null);
   // Clears the highlight shortly after the cursor leaves a task, so moving to the next task
@@ -82,6 +99,26 @@ export function TaskGraph({
   const fadeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The task to center once it is on the canvas, null when there is none.
   const [goToTarget, setGoToTarget] = useState<GoToTarget | null>(null);
+  // True until the first fit is skipped, so a restored viewport is not replaced by a fit.
+  const restoring = useRef(savedView !== undefined);
+
+  // The view state and save callback of the last render, read when the canvas unmounts.
+  const latest = useRef({ milestone, collapsed, colorByMilestone, onSaveView });
+  latest.current = { milestone, collapsed, colorByMilestone, onSaveView };
+
+  // Saves the view when the canvas unmounts, for example when another project is opened.
+  useEffect(() => {
+    if (flow === null) {
+      return;
+    }
+    const instance = flow;
+
+    function saveView(): void {
+      const { onSaveView: save, ...state } = latest.current;
+      save({ ...state, viewport: instance.getViewport() });
+    }
+    return saveView;
+  }, [flow]);
 
   useEffect(() => {
     function cancelTimers(): void {
@@ -118,6 +155,10 @@ export function TaskGraph({
   const shownMilestoneId = shownMilestone?.id ?? null;
   useEffect(() => {
     if (flow === null) {
+      return;
+    }
+    if (restoring.current) {
+      restoring.current = false;
       return;
     }
 
@@ -389,7 +430,8 @@ export function TaskGraph({
         onNodeMouseLeave={handleMouseLeave}
         onEdgeMouseEnter={handleEdgeMouseEnter}
         onEdgeMouseLeave={handleMouseLeave}
-        fitView
+        defaultViewport={savedView?.viewport}
+        fitView={savedView === undefined}
       >
         <Background variant={BackgroundVariant.Lines} gap={70} />
 

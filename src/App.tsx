@@ -12,7 +12,7 @@ import {
   type TaskStatus,
 } from './shared/types';
 import { errorMessage } from './lib/errors';
-import { TaskGraph } from './components/TaskGraph';
+import { type GraphView, TaskGraph } from './components/TaskGraph';
 import { PlanViewDialog } from './components/PlanView';
 import { ChatDialog, type ChatTarget } from './components/ChatDialog';
 import { ProjectSidebar } from './components/ProjectSidebar';
@@ -58,6 +58,8 @@ export default function App(): JSX.Element {
   const [workLogOpen, setWorkLogOpen] = useState(false);
 
   const eventCounts = useRef<EventCounts>(newEventCounts());
+  // The canvas view of each project opened this session, by project id.
+  const graphViews = useRef(new Map<string, GraphView>());
 
   const project = projects.find((candidate) => candidate.id === projectId) ?? null;
   const doneCount = (tasks ?? []).filter((task) => isDone(task.status)).length;
@@ -376,8 +378,10 @@ export default function App(): JSX.Element {
 
     return (
       <TaskGraph
-        // A new project starts with no folds and no filter.
+        // Each project has its own canvas, which restores the view it had when the project was left.
         key={project.id}
+        savedView={graphViews.current.get(project.id)}
+        onSaveView={(view) => graphViews.current.set(project.id, view)}
         tasks={tasks}
         runs={runs}
         models={models}
