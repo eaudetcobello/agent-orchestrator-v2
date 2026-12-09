@@ -406,7 +406,11 @@ export default function App(): JSX.Element {
         </div>
 
         <footer className="flex h-6 shrink-0 items-center gap-3 border-t px-3 text-[11px] text-muted-foreground">
-          {project && <span title={project.path}>{project.path}</span>}
+          {project && (
+            <span className="min-w-0 truncate" title={project.path}>
+              {project.path}
+            </span>
+          )}
           <span>{tasks?.length ?? 0} tasks</span>
           <span>{doneCount} done</span>
         </footer>

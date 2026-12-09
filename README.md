@@ -33,6 +33,18 @@ interacts with the operating system, handles persistence and communicates with a
 The renderer process renders React components. It does not access the filesystem or execute commands.
 
 Preload exposes a narrow API that allows the frontend to request operations from the main process.
+The IPC channel names are declared once in `src/shared/ipc.ts`, and the payload types in `src/shared/types.ts`.
+
+Main process modules (`src/main/`):
+
+- `projects.ts` and `db.ts`: the imported projects, the selected project, the task sessions, the model choices and the chat messages, in a SQLite database in the app's user data folder.
+- `backlog.ts`: task reads and edits through the `backlog` CLI, and the file watcher of the selected project.
+- `runs.ts`: the agent run of each task, with its state and last step. Runs live in memory and keep going when another project is selected.
+- `lifecycle.ts`: when a research or work run may start, what a done run must leave behind, and the merge of a done work run.
+- `worktree.ts`: the git worktree and branch of each work run.
+- `sequence.ts`: research or work runs on a list of tasks, one after another.
+- `chat.ts`: the chat of each task, streamed to the renderer.
+- `claude.ts` and `prompts/`: the Agent SDK options and prompts of each kind of agent.
 
 ## Getting started
 
@@ -53,7 +65,7 @@ Requires [Node.js](https://nodejs.org/) and Git.
    npm install
    ```
 
-3. Create a backlog in the project root. The `backlog/` folder is gitignored. Keep the default `backlog/` folder name, since the app reads tasks from there. `--agent-instructions none` keeps the committed `AGENTS.md` unchanged.
+3. Create a backlog in the project root. The `backlog/` folder is gitignored. `--agent-instructions none` keeps the committed `AGENTS.md` unchanged.
 
    ```bash
    backlog init orchestrator --defaults --agent-instructions none
@@ -72,27 +84,52 @@ Requires [Node.js](https://nodejs.org/) and Git.
    npm start
    ```
 
-The app shows the tasks of the backlog in its own project folder and refreshes every 2s.
+6. Press the `+` next to Projects in the sidebar and choose the project folder.
 
-## Done
+## Features
 
-- [x] Display independent tasks from Backlog.md state.
-- [x] Map ReactFlow node edges to Backlog.md task dependencies.
-- [x] Three buttons per node: "Research and Plan", "Review", "Start" (UI only, not wired to agents yet).
-- [x] Lay out the task graph left to right with dagre.
-- [x] Change a task's status from its node.
-- [x] Refresh the canvas when Backlog.md files change.
-- [x] Mute tasks that are done or blocked by an unfinished dependency.
+### Projects
 
-## Priority Task list
+- The sidebar lists the imported projects. A project is a folder that holds `backlog/` or `.backlog/` with a `config.yml`. Importing another folder shows an error under the list.
+- Selecting a project shows its tasks and watches its backlog files, so the canvas follows every change. The app selects it again at the next start.
+- Removing a project forgets its chats and model choices and stops its agents. The folder stays on disk.
 
-- [ ] Ability to review a plan, and chat with an agent to iterate only on the plan.
-- [ ] Choose Agent model for plan vs execution.
-- [ ] Sidebar with project list. Project import, remove, etc.
-- [ ] Handle worktrees and merging done work (TBD).
+### Canvas
+
+- The tasks are laid out left to right with dagre. An arrow goes from a task to each task that depends on it.
+- A node shows the task id, its status (a dropdown that changes it), its title, the state of its agent run and the buttons Research, Review and Start. Done tasks and tasks with an unfinished dependency are dimmed.
+- Right-click a node to archive the task, or to hide every task that depends on it. A folded node shows how many tasks it hides, and its menu shows them again.
+- The Filter button shows all tasks or the tasks of one milestone, and Color by milestone gives the tasks of each milestone the same border color.
+
+### Agent runs
+
+- Research starts a research run: the agent reads the project (Read, Glob, Grep), the backlog and Loom, and writes the implementation plan into the task. It has no shell and cannot edit files. A run that ends without a new plan fails.
+- Start is enabled once the task has a plan and every dependency is Done. It starts a work run in the git worktree `<project>/.worktrees/<task id>` on the branch `<task id>-<title slug>`, created from the current `HEAD`. The agent has every tool with no permission prompts, commits in the worktree and sets the task Done. Backlog edits go to the main checkout, so the canvas shows them live. A run that leaves uncommitted changes or a task that is not Done fails. Before it adds a worktree, the app adds `.worktrees/` to the project's `.gitignore` unless git already ignores it.
+- While a run is active, the node shows the last step of the agent and a Stop button. A finished run shows done, failed (with the error) or stopped.
+- A done work run shows Merge: it merges the task branch into the project's current branch, then removes the worktree and the branch. Merge stays available after an app restart for each worktree whose task is Done.
+- Quitting the app stops every agent.
+
+### Models
+
+- The model button of a node (for example `O/–`) chooses the research model and the work model of the task: Default, Opus, Sonnet or Haiku. The research model is also used by the chat. Default leaves the Claude Code default.
+- A change applies to the next run. The choices are saved per project.
+
+### Review and chat
+
+- Review opens the plan view: the description, the acceptance criteria and the implementation plan, rendered as markdown, and the model that wrote the plan. It follows edits of the task file while it is open.
+- The right side is the chat of the task. The agent resumes the session of the research run, so it remembers its research. It reads and edits tasks through the backlog tools, and creates, archives and restores tasks when asked. It cannot edit source files. Enter sends, Shift+Enter makes a new line. The answer streams as it is written, and the conversation is kept across restarts.
+
+### Milestones and sequences
+
+- Choosing a milestone in the filter shows an action bar with three buttons. They take the tasks of the milestone that are not Done, in dependency order.
+  - Research this milestone researches the tasks without a plan, one after another.
+  - Review this milestone opens the plan view of each task with a plan, with Previous and Next.
+  - Work on this milestone works on every task one after another, and merges each done run before the next one starts. It is disabled while a task has no plan.
+- The bar shows the progress (`Researching task 2/5 · TASK-3`) with a Stop button, then how the sequence ended. A failed or stopped run ends the sequence.
 
 ## Nice to have
 
+- [ ] Read the task statuses from the project's Backlog.md config.
 - [ ] Resolve/Track PR status from Bitbucket & Github.
 - [ ] Retry work, handle agent failure, ask for new, different implementation with specific notes.
 - [ ] Trigger security review.

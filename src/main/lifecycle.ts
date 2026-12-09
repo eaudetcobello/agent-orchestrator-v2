@@ -46,7 +46,7 @@ export async function researchTask(project: Project, taskId: string): Promise<Ru
 
   function saveSession(run: Run): void {
     if (run.sessionId !== null) {
-      saveResearch(project.id, task.id, run.sessionId, model ?? 'default');
+      saveResearch(project.id, task.id, run.sessionId, model ?? 'the default model');
     }
   }
 
