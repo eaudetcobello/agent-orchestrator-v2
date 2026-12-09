@@ -112,6 +112,7 @@ Run the unit tests with `npm test`.
 - While a run is active, the node shows the last step of the agent and a Stop button. A finished run shows done, failed (with the error) or stopped.
 - A done work run with an unmerged branch shows Merge. It opens the changes view: the commits of the task branch and the diff of every file it changed since it left the project's current branch, side by side or in one column. The Merge button of the view merges the task branch into the current branch, then removes the worktree and the branch. A failed merge shows its error in the view. Merge stays available after an app restart for each worktree whose task is Done.
 - A merge always makes a merge commit, `Merge TASK-x: title`, and the app records it. Show changes, in the context menu of a task, opens the changes view of its last merge without the Merge button, at any later time. It needs the merge commit in the repository, so a rewrite of the branch's history loses it. Tasks merged before the app recorded merges have no changes to show.
+- View history, in the context menu of a task, and the History button of the plan view open the history of the task: your actions on it from the work log and every merge of its branch, newest first. View changes on a merge opens the changes view of that merge. The open history adds new actions and merges as they happen.
 - Quitting the app stops every agent.
 
 ### Models
