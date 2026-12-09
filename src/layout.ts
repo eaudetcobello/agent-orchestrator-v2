@@ -1,25 +1,31 @@
 import dagre from '@dagrejs/dagre';
-import { type Edge, type Node } from '@xyflow/react';
+import { type Edge, MarkerType } from '@xyflow/react';
 import type { BacklogTask } from './shared/types';
 import { NODE_HEIGHT, NODE_WIDTH, type TaskNodeType } from './components/TaskNode';
 
 // Lays tasks out left to right with dagre, each task to the right of its dependencies.
-export function layoutTasks(tasks: BacklogTask[]): { nodes: Node[]; edges: Edge[] } {
-  const taskIds = new Set(tasks.map((task) => task.id));
+// The hidden tasks and the arrows that touch one are left out.
+export function layoutTasks(
+  tasks: BacklogTask[],
+  hidden: ReadonlySet<string> = new Set(),
+): { nodes: TaskNodeType[]; edges: Edge[] } {
+  const visibleTasks = tasks.filter((task) => !hidden.has(task.id));
+  const visibleIds = new Set(visibleTasks.map((task) => task.id));
 
-  const edges: Edge[] = tasks.flatMap((task) =>
+  const edges: Edge[] = visibleTasks.flatMap((task) =>
     task.dependencies
-      .filter((dependencyId) => taskIds.has(dependencyId))
+      .filter((dependencyId) => visibleIds.has(dependencyId) && dependencyId !== task.id)
       .map((dependencyId) => ({
         id: `${dependencyId}-${task.id}`,
         source: dependencyId,
         target: task.id,
+        markerEnd: { type: MarkerType.ArrowClosed },
       })),
   );
 
   const graph = new dagre.graphlib.Graph().setDefaultEdgeLabel(() => ({}));
   graph.setGraph({ rankdir: 'LR', nodesep: 24, ranksep: 80 });
-  for (const task of tasks) {
+  for (const task of visibleTasks) {
     graph.setNode(task.id, { width: NODE_WIDTH, height: NODE_HEIGHT });
   }
   for (const edge of edges) {
@@ -27,7 +33,7 @@ export function layoutTasks(tasks: BacklogTask[]): { nodes: Node[]; edges: Edge[
   }
   dagre.layout(graph);
 
-  const nodes: TaskNodeType[] = tasks.map((task) => {
+  const nodes: TaskNodeType[] = visibleTasks.map((task) => {
     const { x, y } = graph.node(task.id);
     return {
       id: task.id,

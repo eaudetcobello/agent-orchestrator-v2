@@ -1,45 +1,394 @@
-import { Background, BackgroundVariant, Controls, ReactFlow } from '@xyflow/react';
-import { useEffect, useState } from 'react';
-import { BacklogTask, TaskStatus } from './shared/types';
-import { layoutTasks } from './layout';
-import { TaskNode } from './components/TaskNode';
-import { PlanViewDialog } from './components/PlanView';
-import { ReviewContext } from './ReviewContext';
+import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from '@/components/ui/sidebar';
+  isDone,
+  type BacklogTask,
+  type Model,
+  type ModelKind,
+  type Project,
+  type Run,
+  type RunKind,
+  type Sequence,
+  type TaskModels,
+  type TaskStatus,
+} from './shared/types';
+import { errorMessage } from './lib/errors';
+import { TaskGraph } from './components/TaskGraph';
+import { PlanViewDialog } from './components/PlanView';
+import { ProjectSidebar } from './components/ProjectSidebar';
+import { type TaskActions, TaskActionsContext } from './TaskActionsContext';
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 
-const nodeTypes = { task: TaskNode };
+/** The plan views that open in turn, and the position of the open one. */
+type Review = { queue: string[]; index: number };
 
-export default function App() {
-  const [tasks, setTasks] = useState<BacklogTask[]>([]);
-  const [reviewTaskId, setReviewTaskId] = useState<string | null>(null);
-  const { nodes, edges } = layoutTasks(tasks);
-  const doneCount = tasks.filter((task) => task.status === TaskStatus.DONE).length;
+/** Counts the events of the selected project, so an older answer never replaces a newer event. */
+type EventCounts = {
+  tasks: number;
+  runs: Map<string, number>;
+  sequence: number;
+};
 
+function newEventCounts(): EventCounts {
+  return { tasks: 0, runs: new Map(), sequence: 0 };
+}
+
+function showError(action: string, error: unknown): void {
+  window.alert(`${action}: ${errorMessage(error)}`);
+}
+
+export default function App(): JSX.Element {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  // Null while the tasks of the selected project load.
+  const [tasks, setTasks] = useState<BacklogTask[] | null>(null);
+  const [tasksError, setTasksError] = useState<string | null>(null);
+  const [runs, setRuns] = useState<Record<string, Run>>({});
+  const [models, setModels] = useState<Record<string, TaskModels>>({});
+  const [sequence, setSequence] = useState<Sequence | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
+
+  const eventCounts = useRef<EventCounts>(newEventCounts());
+
+  const project = projects.find((candidate) => candidate.id === projectId) ?? null;
+  const doneCount = (tasks ?? []).filter((task) => isDone(task.status)).length;
+
+  // Loads the projects and the selection of the last run of the app.
   useEffect(() => {
-    window.electronAPI.listTasks().then(setTasks);
-    return window.electronAPI.onTasksChanged(setTasks);
+    async function loadProjects(): Promise<void> {
+      const [list, selected] = await Promise.all([
+        window.electronAPI.listProjects(),
+        window.electronAPI.getSelectedProject(),
+      ]);
+      setProjects(list);
+      setProjectId(selected ?? list[0]?.id ?? null);
+    }
+    loadProjects().catch((error: unknown) => showError('Cannot load the projects', error));
   }, []);
+
+  // Watches the selected project, loads its state and follows its events.
+  useEffect(() => {
+    setTasks(null);
+    setTasksError(null);
+    setRuns({});
+    setModels({});
+    setSequence(null);
+    setReview(null);
+    if (projectId === null) {
+      return;
+    }
+
+    let ignore = false;
+    const counts = newEventCounts();
+    eventCounts.current = counts;
+
+    // Listens before loading, so no event sent during the loads is missed.
+    const stopTasks = window.electronAPI.onTasksChanged((change) => {
+      if (change.projectId === projectId) {
+        counts.tasks += 1;
+        setTasks(change.tasks);
+      }
+    });
+    const stopRuns = window.electronAPI.onRunChanged((run) => {
+      if (run.projectId === projectId) {
+        counts.runs.set(run.taskId, (counts.runs.get(run.taskId) ?? 0) + 1);
+        setRuns((current) => ({ ...current, [run.taskId]: run }));
+      }
+    });
+    const stopSequence = window.electronAPI.onSequenceChanged((next) => {
+      if (next.projectId === projectId) {
+        counts.sequence += 1;
+        setSequence(next);
+      }
+    });
+
+    window.electronAPI
+      .selectProject(projectId)
+      .catch((error: unknown) => showError('Cannot watch the project', error));
+
+    const tasksBefore = counts.tasks;
+    window.electronAPI.listTasks(projectId).then(
+      (list) => {
+        if (!ignore && counts.tasks === tasksBefore) {
+          setTasks(list);
+        }
+      },
+      (error: unknown) => {
+        if (!ignore) {
+          setTasksError(errorMessage(error));
+        }
+      },
+    );
+
+    const runsBefore = new Map(counts.runs);
+    window.electronAPI.listRuns(projectId).then((list) => {
+      if (ignore) {
+        return;
+      }
+      // A run with an event since the request keeps the run of its event.
+      setRuns((current) => {
+        const next: Record<string, Run> = {};
+        for (const run of list) {
+          next[run.taskId] = run;
+        }
+        for (const [taskId, count] of counts.runs) {
+          if (runsBefore.get(taskId) !== count && current[taskId]) {
+            next[taskId] = current[taskId];
+          }
+        }
+        return next;
+      });
+    }, console.error);
+
+    const sequenceBefore = counts.sequence;
+    window.electronAPI.getSequence(projectId).then((next) => {
+      if (!ignore && counts.sequence === sequenceBefore) {
+        setSequence(next);
+      }
+    }, console.error);
+
+    window.electronAPI.listModels(projectId).then((next) => {
+      if (!ignore) {
+        setModels(next);
+      }
+    }, console.error);
+
+    return () => {
+      ignore = true;
+      stopTasks();
+      stopRuns();
+      stopSequence();
+    };
+  }, [projectId]);
+
+  const actions = useMemo((): TaskActions => {
+    /** Shows the run as running at once, then applies the answer unless a run event of the task came first. */
+    function launch(taskId: string, kind: RunKind, begin: (id: string) => Promise<Run>): void {
+      if (projectId === null) {
+        return;
+      }
+      const counts = eventCounts.current;
+      const before = counts.runs.get(taskId) ?? 0;
+
+      function apply(run: Run): void {
+        if ((counts.runs.get(taskId) ?? 0) === before) {
+          setRuns((current) => ({ ...current, [taskId]: run }));
+        }
+      }
+
+      const run: Run = {
+        projectId,
+        taskId,
+        kind,
+        state: 'running',
+        step: '',
+        sessionId: null,
+        error: null,
+        branch: null,
+      };
+      apply(run);
+      begin(taskId).then(apply, (error: unknown) => {
+        apply({ ...run, state: 'failed', error: `Cannot start: ${errorMessage(error)}` });
+      });
+    }
+
+    function research(taskId: string): void {
+      launch(taskId, 'research', (id) => window.electronAPI.researchTask(projectId ?? '', id));
+    }
+
+    function start(taskId: string): void {
+      launch(taskId, 'work', (id) => window.electronAPI.startTask(projectId ?? '', id));
+    }
+
+    // The main process sends the stopped run before it answers, so the answer is not needed.
+    function stop(taskId: string): void {
+      if (projectId !== null) {
+        window.electronAPI.stopRun(projectId, taskId).catch(console.error);
+      }
+    }
+
+    // The run event of the merge hides the Merge button. A failed merge changes nothing.
+    function merge(taskId: string): void {
+      if (projectId !== null) {
+        window.electronAPI
+          .mergeTask(projectId, taskId)
+          .catch((error: unknown) => showError(`Cannot merge ${taskId}`, error));
+      }
+    }
+
+    function reviewTask(taskId: string): void {
+      setReview({ queue: [taskId], index: 0 });
+    }
+
+    function setStatus(taskId: string, status: TaskStatus): void {
+      if (projectId !== null) {
+        window.electronAPI
+          .setTaskStatus(projectId, taskId, status)
+          .catch((error: unknown) => showError(`Cannot change the status of ${taskId}`, error));
+      }
+    }
+
+    function archive(taskId: string): void {
+      if (projectId !== null) {
+        window.electronAPI
+          .archiveTask(projectId, taskId)
+          .catch((error: unknown) => showError(`Cannot archive ${taskId}`, error));
+      }
+    }
+
+    // Shows the choice at once and puts the previous one back when the save fails.
+    function setModel(taskId: string, kind: ModelKind, model: Model | null): void {
+      if (projectId === null) {
+        return;
+      }
+
+      let previous: Model | null = null;
+      setModels((current) => {
+        const taskModels = current[taskId] ?? { research: null, work: null };
+        previous = taskModels[kind];
+        return { ...current, [taskId]: { ...taskModels, [kind]: model } };
+      });
+
+      window.electronAPI.setModel(projectId, taskId, kind, model).catch((error: unknown) => {
+        setModels((current) => {
+          const taskModels = current[taskId] ?? { research: null, work: null };
+          return { ...current, [taskId]: { ...taskModels, [kind]: previous } };
+        });
+        showError(`Cannot change the model of ${taskId}`, error);
+      });
+    }
+
+    // The task graph provides folding itself.
+    function ignore(): void {}
+
+    return {
+      research,
+      review: reviewTask,
+      start,
+      stop,
+      merge,
+      setStatus,
+      archive,
+      setModel,
+      hideDependents: ignore,
+      showDependents: ignore,
+    };
+  }, [projectId]);
+
+  // The sequence events show the progress; the answer only fills in when no event came first.
+  function runSequence(kind: RunKind, taskIds: string[]): void {
+    if (projectId === null) {
+      return;
+    }
+    const counts = eventCounts.current;
+    const before = counts.sequence;
+    window.electronAPI.startSequence(projectId, kind, taskIds).then(
+      (next) => {
+        if (counts.sequence === before) {
+          setSequence(next);
+        }
+      },
+      (error: unknown) => showError('Cannot start', error),
+    );
+  }
+
+  function stopRunningSequence(): void {
+    if (projectId !== null) {
+      window.electronAPI.stopSequence(projectId).catch(console.error);
+    }
+  }
+
+  function reviewAll(taskIds: string[]): void {
+    setReview({ queue: taskIds, index: 0 });
+  }
+
+  function moveReview(step: number): void {
+    setReview((current) => {
+      if (current === null) {
+        return null;
+      }
+      const index = Math.min(Math.max(current.index + step, 0), current.queue.length - 1);
+      return { ...current, index };
+    });
+  }
+
+  async function importProject(): Promise<void> {
+    setImportError(null);
+    const result = await window.electronAPI.importProject();
+    if (result === null) {
+      return;
+    }
+    if ('error' in result) {
+      setImportError(result.error);
+      return;
+    }
+
+    setProjects(await window.electronAPI.listProjects());
+    setProjectId(result.project.id);
+  }
+
+  async function removeProject(removed: Project): Promise<void> {
+    const confirmed = window.confirm(
+      `Remove ${removed.name} from the list? Its chats are forgotten and its running agents stop. The folder stays on disk.`,
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    await window.electronAPI.removeProject(removed.id);
+    const list = await window.electronAPI.listProjects();
+    setProjects(list);
+    if (removed.id === projectId) {
+      setProjectId(list[0]?.id ?? null);
+    }
+  }
+
+  function renderCanvas(): JSX.Element {
+    if (project === null) {
+      return <p className="p-8 text-muted-foreground">Import a project to start.</p>;
+    }
+    if (tasksError !== null) {
+      return <p className="p-8 text-destructive">Cannot load the tasks: {tasksError}</p>;
+    }
+    if (tasks === null) {
+      return <p className="p-8 text-muted-foreground">Loading the tasks...</p>;
+    }
+    if (tasks.length === 0) {
+      return <p className="p-8 text-muted-foreground">This backlog has no tasks.</p>;
+    }
+
+    return (
+      <TaskGraph
+        // A new project starts with no folds and no filter.
+        key={project.id}
+        tasks={tasks}
+        runs={runs}
+        models={models}
+        sequence={sequence}
+        onSequence={runSequence}
+        onReviewAll={reviewAll}
+        onStopSequence={stopRunningSequence}
+      />
+    );
+  }
 
   return (
     <SidebarProvider className="h-full min-h-0">
-      <Sidebar>
-        {/* Empty drag area under the macOS traffic lights. */}
-        <SidebarHeader className="h-9 [-webkit-app-region:drag]" />
-        <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupLabel>Projects</SidebarGroupLabel>
-          </SidebarGroup>
-        </SidebarContent>
-      </Sidebar>
+      <ProjectSidebar
+        projects={projects}
+        selectedId={projectId}
+        importError={importError}
+        onSelect={setProjectId}
+        onImport={() => {
+          importProject().catch((error: unknown) => setImportError(errorMessage(error)));
+        }}
+        onRemove={(removed) => {
+          removeProject(removed).catch((error: unknown) =>
+            showError('Cannot remove the project', error),
+          );
+        }}
+      />
 
       <SidebarInset className="min-w-0">
         {/* Replaces the native title bar; dragging it moves the window. With the sidebar
@@ -47,32 +396,33 @@ export default function App() {
         <header className="flex h-9 shrink-0 items-center gap-2 border-b px-2 text-xs font-medium [-webkit-app-region:drag] group-has-data-[collapsible=offcanvas]/sidebar-wrapper:pl-20">
           <SidebarTrigger className="[-webkit-app-region:no-drag]" />
           Agent Orchestrator
+          {project && <span className="text-muted-foreground">{project.name}</span>}
         </header>
 
         <div className="min-h-0 flex-1">
-          <ReviewContext.Provider value={setReviewTaskId}>
-            <ReactFlow
-              nodes={nodes}
-              edges={edges}
-              fitView
-              onNodeClick={(_event, node) => console.log(node)}
-              onEdgeClick={(_event, edge) => console.log(edge)}
-              nodeTypes={nodeTypes}
-            >
-              <Background variant={BackgroundVariant.Lines} gap={70} />
-              <Controls></Controls>
-            </ReactFlow>
-          </ReviewContext.Provider>
+          <TaskActionsContext.Provider value={actions}>
+            {renderCanvas()}
+          </TaskActionsContext.Provider>
         </div>
 
         <footer className="flex h-6 shrink-0 items-center gap-3 border-t px-3 text-[11px] text-muted-foreground">
-          <span>{tasks.length} tasks</span>
+          {project && <span title={project.path}>{project.path}</span>}
+          <span>{tasks?.length ?? 0} tasks</span>
           <span>{doneCount} done</span>
         </footer>
       </SidebarInset>
 
-      {reviewTaskId && (
-        <PlanViewDialog taskId={reviewTaskId} onClose={() => setReviewTaskId(null)} />
+      {review && projectId && (
+        <PlanViewDialog
+          projectId={projectId}
+          taskId={review.queue[review.index]}
+          onClose={() => setReview(null)}
+          walk={
+            review.queue.length > 1
+              ? { index: review.index, total: review.queue.length, onMove: moveReview }
+              : undefined
+          }
+        />
       )}
     </SidebarProvider>
   );

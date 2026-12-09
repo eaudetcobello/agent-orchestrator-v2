@@ -1,5 +1,26 @@
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
-import { TaskStatus, type BacklogTask } from '../shared/types';
+import { type CSSProperties, type JSX, type MouseEvent, useContext } from 'react';
+import {
+  ArchiveIcon,
+  CheckCheckIcon,
+  CpuIcon,
+  EyeIcon,
+  EyeOffIcon,
+  GitMergeIcon,
+  LoaderCircleIcon,
+  OctagonX,
+  TriangleAlertIcon,
+} from 'lucide-react';
+import {
+  isDone,
+  type BacklogTask,
+  type Model,
+  type ModelKind,
+  MODELS,
+  type Run,
+  type TaskModels,
+  TaskStatus,
+} from '../shared/types';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -9,146 +30,266 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { cn } from '@/lib/utils';
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuGroup,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { ArchiveIcon, CheckCheckIcon, LoaderCircleIcon, OctagonX } from 'lucide-react';
-import { useContext, useEffect, useState } from 'react';
-import { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
-  BashInput,
-  FileReadInput,
-  GlobInput,
-  GrepInput,
-} from '@anthropic-ai/claude-agent-sdk/sdk-tools';
-import { ReviewContext } from '@/ReviewContext';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
+import { TaskActionsContext } from '@/TaskActionsContext';
 
-export type TaskNodeType = Node<{ task: BacklogTask }, 'task'>;
+/** The data of a task node. Everything but `task` is added by the task graph. */
+export type TaskNodeData = {
+  task: BacklogTask;
+  run?: Run;
+  models?: TaskModels;
+  /** True when another task depends on this one. */
+  hasDependents?: boolean;
+  /** The number of tasks hidden by folding this one, 0 when it is not folded. */
+  hiddenCount?: number;
+  /** The border color of the task's milestone when Color by milestone is on. */
+  milestoneColor?: string;
+};
+
+export type TaskNodeType = Node<TaskNodeData, 'task'>;
 
 // Fixed card size; dagre spaces the cards on the board with these same numbers.
 export const NODE_WIDTH = 320;
 export const NODE_HEIGHT = 136;
 
-function describeAgentMessage(message: SDKMessage): string | null {
-  if (message.type !== 'assistant') {
-    return null;
-  }
-  const toolCall = message.message.content.find((block) => block.type === 'tool_use');
-  if (!toolCall) {
-    return null;
-  }
-  switch (toolCall.name) {
-    case 'Read':
-      return `Read ${(toolCall.input as FileReadInput).file_path.split('/').pop()}`;
-    case 'Glob':
-      return `Glob ${(toolCall.input as GlobInput).pattern}`;
-    case 'Grep':
-      return `Grep ${(toolCall.input as GrepInput).pattern}`;
-    case 'Bash':
-      return (toolCall.input as BashInput).description ?? 'Bash';
-    default:
-      return toolCall.name;
-  }
+const MODEL_NAMES: Record<Model, string> = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
+const KIND_NAMES: Record<ModelKind, string> = { research: 'Research', work: 'Work' };
+const RUN_NAMES: Record<Run['kind'], string> = { research: 'Research', work: 'Work' };
+const DEFAULT_VALUE = 'default';
+
+function modelName(model: Model | null): string {
+  return model ? MODEL_NAMES[model] : 'Default';
 }
 
-// Canvas card for one Backlog.md task: id, status, title and the agent buttons.
-export function TaskNode({ data }: NodeProps<TaskNodeType>) {
-  const { task } = data;
-  const muted = task.status === TaskStatus.DONE || !task.isReady;
+// One letter per model on the button, a dash for the default.
+function modelLetter(model: Model | null): string {
+  return model ? MODEL_NAMES[model][0] : '–';
+}
 
-  const [isResearching, setIsResearching] = useState(false);
-  const [researchError, setResearchError] = useState<string | null>(null);
-  const [researchSuccess, setResearchSuccess] = useState<boolean>(false);
-  const [isCanceled, setIsCanceled] = useState<boolean>(false);
+function stopPropagation(event: MouseEvent): void {
+  event.stopPropagation();
+}
 
-  const [lastActivity, setLastActivity] = useState<string | null>(null);
+type RunStatusProps = {
+  task: BacklogTask;
+  run: Run;
+};
 
-  const openReview = useContext(ReviewContext);
+// The status line of a node: the last step of a running agent, or how the last run ended.
+function RunStatus({ task, run }: RunStatusProps): JSX.Element {
+  const actions = useContext(TaskActionsContext);
+  const name = RUN_NAMES[run.kind];
 
-  useEffect(() => {
-    function handleAgentMessage(messageTaskId: string, message: SDKMessage) {
-      if (messageTaskId !== task.id) {
-        return;
-      }
-      console.log(task.id, message);
-      // Most messages (tool results, text) have no activity; keep the last one shown.
-      const activity = describeAgentMessage(message);
-      if (activity) {
-        setLastActivity(activity);
-      }
-    }
-    return window.electronAPI.onAgentMessage(handleAgentMessage);
-  }, [task.id]);
-
-  async function handleResearch(event: React.MouseEvent) {
-    event.stopPropagation();
-    setIsCanceled(false);
-    setIsResearching(true);
-    setResearchSuccess(false);
-    setResearchError(null);
-    setLastActivity(null);
-    try {
-      const result = await window.electronAPI.researchTask(task.id);
-      if (result !== null) {
-        setResearchSuccess(true);
-      }
-    } catch (error) {
-      setResearchError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setIsResearching(false);
-    }
+  if (run.state === 'running') {
+    return (
+      <>
+        <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
+        <span className="shimmer min-w-0 flex-1 truncate" title={run.step || undefined}>
+          {run.step || 'Starting...'}
+        </span>
+        <Button
+          variant="outline"
+          className="nodrag nopan h-4 shrink-0 rounded-sm px-1.5 text-[10px]"
+          onClick={(event) => {
+            event.stopPropagation();
+            actions.stop(task.id);
+          }}
+        >
+          Stop
+        </Button>
+      </>
+    );
   }
 
-  function handleCancel(event: React.MouseEvent) {
-    event.stopPropagation();
-    setIsCanceled(true);
-    window.electronAPI.cancelAgent(task.id);
+  if (run.state === 'failed') {
+    return (
+      <>
+        <TriangleAlertIcon className="size-3 shrink-0 text-destructive" />
+        <span
+          className="min-w-0 cursor-help truncate text-destructive"
+          title={run.error ?? undefined}
+        >
+          {name} failed: {run.error}
+        </span>
+      </>
+    );
   }
 
-  function handleReview(event: React.MouseEvent) {
-    event.stopPropagation();
-    openReview(task.id);
+  if (run.state === 'stopped') {
+    return (
+      <>
+        <OctagonX className="size-3 shrink-0" />
+        <span className="min-w-0 truncate">{name} stopped</span>
+      </>
+    );
   }
 
-  function handleStart(event: React.MouseEvent) {
+  const canMerge = run.kind === 'work' && run.branch !== null;
+  return (
+    <>
+      <CheckCheckIcon className="size-3 shrink-0 text-success" />
+      <span className="min-w-0 flex-1 truncate text-success">{name} done</span>
+      {canMerge && (
+        <Button
+          variant="outline"
+          className="nodrag nopan h-4 shrink-0 gap-1 rounded-sm px-1.5 text-[10px]"
+          title={`Merge ${run.branch} into the current branch, then remove its worktree`}
+          onClick={(event) => {
+            event.stopPropagation();
+            actions.merge(task.id);
+          }}
+        >
+          <GitMergeIcon className="size-2.5" />
+          Merge
+        </Button>
+      )}
+    </>
+  );
+}
+
+type ModelMenuProps = {
+  taskId: string;
+  models: TaskModels;
+};
+
+// The model button of a node: shows the research and work models, and chooses them.
+function ModelMenu({ taskId, models }: ModelMenuProps): JSX.Element {
+  const actions = useContext(TaskActionsContext);
+  const kinds: ModelKind[] = ['research', 'work'];
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        {/* Stays enabled during a run: a change applies to the next run. */}
+        <Button
+          variant="ghost"
+          size="xs"
+          className="nodrag nopan ml-auto h-6 gap-0.5 px-1 text-[11px] text-muted-foreground"
+          aria-label="Models"
+          title={`Research model: ${modelName(models.research)}\nWork model: ${modelName(models.work)}`}
+          onClick={stopPropagation}
+        >
+          <CpuIcon className="size-3" />
+          {modelLetter(models.research)}/{modelLetter(models.work)}
+        </Button>
+      </DropdownMenuTrigger>
+      {/* The portal still bubbles React events up to the node. */}
+      <DropdownMenuContent align="end" className="min-w-40" onClick={stopPropagation}>
+        {kinds.map((kind, index) => (
+          <div key={kind}>
+            {index > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuLabel>{KIND_NAMES[kind]} model</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={models[kind] ?? DEFAULT_VALUE}
+              onValueChange={(value) => {
+                const model = value === DEFAULT_VALUE ? null : (value as Model);
+                actions.setModel(taskId, kind, model);
+              }}
+            >
+              <DropdownMenuRadioItem value={DEFAULT_VALUE}>Default</DropdownMenuRadioItem>
+              {MODELS.map((model) => (
+                <DropdownMenuRadioItem key={model} value={model}>
+                  {MODEL_NAMES[model]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </div>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// Canvas card for one Backlog.md task: id, status, title, the state of its agent run and the agent buttons.
+export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
+  const { task, run, hasDependents = false, hiddenCount = 0, milestoneColor } = data;
+  const models = data.models ?? { research: null, work: null };
+  const muted = isDone(task.status) || !task.isReady;
+  const running = run?.state === 'running';
+  const folded = hiddenCount > 0;
+
+  const actions = useContext(TaskActionsContext);
+
+  function handleResearch(event: MouseEvent): void {
     event.stopPropagation();
-    console.log('Start', task.id);
+    actions.research(task.id);
   }
+
+  function handleReview(event: MouseEvent): void {
+    event.stopPropagation();
+    actions.review(task.id);
+  }
+
+  function handleStart(event: MouseEvent): void {
+    event.stopPropagation();
+    actions.start(task.id);
+  }
+
+  let startTitle: string | undefined;
+  if (!task.hasPlan) {
+    startTitle = 'Research the task first: it has no plan';
+  } else if (!task.isReady) {
+    startTitle = 'A task it depends on is not Done';
+  }
+
+  // The Card draws its border with a ring, so the milestone color goes in the ring color variable.
+  const milestoneStyle = milestoneColor
+    ? ({ '--tw-ring-color': milestoneColor } as CSSProperties)
+    : undefined;
 
   return (
     <>
-      <Handle type="target" position={Position.Left} />
+      <Handle type="target" position={Position.Left} isConnectable={false} />
       <ContextMenu>
         <ContextMenuTrigger>
           <Card
             className={cn(
               'gap-1 rounded-md px-3 py-2 text-[13px] shadow-none',
               muted && 'opacity-45',
+              milestoneColor && 'ring-2',
             )}
-            style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
+            style={{ width: NODE_WIDTH, height: NODE_HEIGHT, ...milestoneStyle }}
           >
             <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
               <span className="font-semibold">{task.id}</span>
+              {folded && (
+                <span
+                  className="rounded-sm border px-1 text-[10px]"
+                  title={`${hiddenCount} tasks to the right are hidden`}
+                >
+                  {hiddenCount} hidden
+                </span>
+              )}
               <Select
                 value={task.status}
-                onValueChange={(status) =>
-                  window.electronAPI.setTaskStatus(task.id, status as TaskStatus)
-                }
+                onValueChange={(status) => actions.setStatus(task.id, status as TaskStatus)}
               >
                 <SelectTrigger
                   size="sm"
                   className="nodrag nopan ml-auto gap-1 px-1.5 text-[10px] data-[size=sm]:h-5 [&_svg:not([class*='size-'])]:size-3"
-                  onClick={(event) => event.stopPropagation()}
+                  onClick={stopPropagation}
                 >
                   <SelectValue />
                 </SelectTrigger>
                 {/* The portal still bubbles React events up to the node. */}
-                <SelectContent onClick={(event) => event.stopPropagation()}>
+                <SelectContent onClick={stopPropagation}>
                   {Object.values(TaskStatus).map((status) => (
                     <SelectItem key={status} value={status}>
                       {status}
@@ -164,52 +305,14 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
               className="flex h-4 min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground"
               role="status"
             >
-              {isResearching && (
-                <>
-                  <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
-                  <span
-                    className="shimmer min-w-0 flex-1 truncate"
-                    title={lastActivity ?? undefined}
-                  >
-                    {lastActivity ?? 'Starting...'}
-                  </span>
-                  <Button
-                    variant="outline"
-                    className="nodrag nopan h-4 shrink-0 rounded-sm px-1.5 text-[10px]"
-                    onClick={handleCancel}
-                  >
-                    Cancel
-                  </Button>
-                </>
-              )}
-              {!isResearching && researchError && (
-                <span className="min-w-0 truncate text-destructive" title={researchError}>
-                  {researchError}
-                </span>
-              )}
-              {!isResearching && !researchError && researchSuccess && (
-                <>
-                  <CheckCheckIcon className="size-3 shrink-0 text-success" />
-                  <span className="min-w-0 truncate text-success" title="Done">
-                    Research done
-                  </span>
-                </>
-              )}
-              {!isResearching && isCanceled && (
-                <>
-                  <OctagonX className="size-3 shrink-0" />
-                  <span className="min-w-0 truncate" title="Done">
-                    Canceled
-                  </span>
-                </>
-              )}
+              {run && <RunStatus task={task} run={run} />}
             </div>
             <div className="nodrag nopan mt-auto flex gap-1">
               <Button
                 variant="outline"
                 size="xs"
                 className="h-6 px-2 text-[11px]"
-                disabled={isResearching}
+                disabled={running}
                 onClick={handleResearch}
               >
                 Research
@@ -218,7 +321,8 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
                 variant="outline"
                 size="xs"
                 className="h-6 px-2 text-[11px]"
-                disabled={isResearching}
+                disabled={running || !task.hasPlan}
+                title={task.hasPlan ? undefined : 'Research the task first: it has no plan'}
                 onClick={handleReview}
               >
                 Review
@@ -227,21 +331,48 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
                 variant="outline"
                 size="xs"
                 className="h-6 px-2 text-[11px]"
-                disabled={isResearching}
+                disabled={running || !task.hasPlan || !task.isReady}
+                title={startTitle}
                 onClick={handleStart}
               >
                 Start
               </Button>
+              <ModelMenu taskId={task.id} models={models} />
             </div>
           </Card>
         </ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuGroup>
+            {folded ? (
+              <ContextMenuItem
+                onClick={(event) => {
+                  event.stopPropagation();
+                  actions.showDependents(task.id);
+                }}
+              >
+                <EyeIcon />
+                Show hidden tasks
+              </ContextMenuItem>
+            ) : (
+              <ContextMenuItem
+                disabled={!hasDependents}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  actions.hideDependents(task.id);
+                }}
+              >
+                <EyeOffIcon />
+                Hide all tasks to the right
+              </ContextMenuItem>
+            )}
+          </ContextMenuGroup>
+          <ContextMenuSeparator />
+          <ContextMenuGroup>
             <ContextMenuItem
               variant="destructive"
               onClick={(event) => {
                 event.stopPropagation();
-                window.electronAPI.archiveTask(task.id);
+                actions.archive(task.id);
               }}
             >
               <ArchiveIcon />
@@ -250,7 +381,7 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>) {
           </ContextMenuGroup>
         </ContextMenuContent>
       </ContextMenu>
-      <Handle type="source" position={Position.Right} />
+      <Handle type="source" position={Position.Right} isConnectable={false} />
     </>
   );
 }

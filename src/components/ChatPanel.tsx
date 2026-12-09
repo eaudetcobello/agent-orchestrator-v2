@@ -1,85 +1,168 @@
-import { type SubmitEvent, type JSX, useState } from 'react';
+import {
+  type JSX,
+  type KeyboardEvent,
+  type SubmitEvent,
+  useEffect,
+  useReducer,
+  useState,
+} from 'react';
+import Markdown from 'react-markdown';
+import { LoaderCircleIcon } from 'lucide-react';
+import type { ChatMessage } from '../shared/types';
+import { chatReducer, initialChatState } from '../chat';
+import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 type ChatPanelProps = {
+  projectId: string;
   taskId: string;
 };
 
-// One line in the chat: who said it and what they said.
-type ChatMessage = {
-  role: 'user' | 'agent';
-  text: string;
+type MessageBubbleProps = {
+  message: ChatMessage;
+  /** True for the answer the agent is still writing. */
+  thinking: boolean;
 };
 
-// Vertical chat column: message list on top, text box at the bottom.
-export function ChatPanel({ taskId }: ChatPanelProps): JSX.Element {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+// One message of the chat. The agent's answers are markdown; raw HTML in them shows as text.
+function MessageBubble({ message, thinking }: MessageBubbleProps): JSX.Element {
+  const fromUser = message.role === 'user';
+
+  return (
+    <div
+      className={cn(
+        'max-w-full rounded-lg px-2.5 py-1.5',
+        fromUser ? 'self-end bg-muted whitespace-pre-wrap' : 'self-start',
+      )}
+    >
+      {fromUser && message.text}
+      {!fromUser && message.text && (
+        <div className="prose prose-sm prose-neutral max-w-none">
+          <Markdown>{message.text}</Markdown>
+        </div>
+      )}
+      {!fromUser && !message.text && thinking && (
+        <span className="flex items-center gap-2 text-muted-foreground">
+          <LoaderCircleIcon className="size-3.5 animate-spin" />
+          Thinking...
+        </span>
+      )}
+      {message.error && <p className="text-destructive">{message.error}</p>}
+    </div>
+  );
+}
+
+// Vertical chat column: the conversation of the task on top, updated as the agent answers, and a text box at the bottom.
+export function ChatPanel({ projectId, taskId }: ChatPanelProps): JSX.Element {
+  const [state, dispatch] = useReducer(chatReducer, initialChatState);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
-  const [thinking, setThinking] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const { conversation } = state;
 
-  async function handleSubmit(event: SubmitEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
+  // Listens before the first load, so no event sent during the load is missed.
+  useEffect(() => {
+    return window.electronAPI.onChatEvent((event) => dispatch({ type: 'event', event }));
+  }, []);
 
-    const text = draft.trim();
-    if (!text) {
+  // Loads the conversation on mount and each time an event could not be applied.
+  const needsLoad = conversation === null || state.stale;
+  useEffect(() => {
+    if (!needsLoad) {
       return;
     }
 
-    setMessages((current) => [...current, { role: 'user', text }]);
-    setDraft('');
+    let ignore = false;
+    window.electronAPI.getChat(projectId, taskId).then(
+      (loaded) => {
+        if (!ignore) {
+          setLoadError(null);
+          dispatch({ type: 'loaded', conversation: loaded });
+        }
+      },
+      (error: unknown) => {
+        if (!ignore) {
+          setLoadError(errorMessage(error));
+        }
+      },
+    );
 
-    setThinking(true);
+    return () => {
+      ignore = true;
+    };
+  }, [projectId, taskId, needsLoad]);
+
+  const disabled = !conversation || conversation.answering || sending;
+
+  async function send(): Promise<void> {
+    const text = draft.trim();
+    if (disabled || !text) {
+      return;
+    }
+
+    setSending(true);
+    setSendError(null);
     try {
-      const result = await window.electronAPI.sendChatMessage(taskId, text);
-      if (result === null) {
-        return; // Cancelled.
-      }
-      setMessages((current) => [...current, { role: 'agent', text: result.text }]);
+      const sent = await window.electronAPI.sendChatMessage(projectId, taskId, text);
+      setDraft('');
+      dispatch({ type: 'loaded', conversation: sent });
     } catch (error) {
-      setMessages((current) => [
-        ...current,
-        {
-          role: 'agent',
-          text:
-            error instanceof Error
-              ? '{DEBUG: Agent Error}: ' + error.message
-              : '{DEBUG: Agent Error}: ' + String(error),
-        },
-      ]);
+      // The typed text stays, so it can be sent again.
+      setSendError(errorMessage(error));
     } finally {
-      setThinking(false);
+      setSending(false);
     }
   }
+
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    void send();
+  }
+
+  // Enter sends, Shift+Enter makes a new line.
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void send();
+    }
+  }
+
+  const messages = conversation?.messages ?? [];
+  const lastId = messages.length - 1;
 
   return (
     <div className="flex h-full flex-col gap-2">
       <div className="flex flex-1 flex-col gap-2 overflow-y-auto text-sm">
-        {messages.length === 0 && <p className="text-muted-foreground">No messages yet.</p>}
+        {loadError && <p className="text-destructive">Cannot load the chat: {loadError}</p>}
+        {conversation && messages.length === 0 && (
+          <p className="text-muted-foreground">Ask the agent about the plan of {taskId}.</p>
+        )}
 
-        {messages.map((message, index) => (
-          <div
-            key={index}
-            className={cn(
-              'rounded-lg px-2.5 py-1.5 whitespace-pre-wrap',
-              message.role === 'user' ? 'self-end bg-muted' : 'self-start',
-            )}
-          >
-            {message.text}
-          </div>
+        {messages.map((message) => (
+          <MessageBubble
+            key={message.id}
+            message={message}
+            thinking={Boolean(conversation?.answering) && message.id === lastId}
+          />
         ))}
-
-        {thinking && <p className="animate-pulse text-muted-foreground">Thinking...</p>}
       </div>
 
-      <form className="flex gap-2" onSubmit={handleSubmit}>
-        <Input
+      <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
+        <textarea
+          aria-label="Message"
+          className="min-h-16 w-full resize-none rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="Message..."
+          onKeyDown={handleKeyDown}
+          disabled={disabled}
+          placeholder="Ask about the plan"
         />
-        <Button type="submit">Send</Button>
+        {sendError && <p className="text-sm text-destructive">{sendError}</p>}
+        <Button type="submit" className="self-end" disabled={disabled || draft.trim() === ''}>
+          Send
+        </Button>
       </form>
     </div>
   );
