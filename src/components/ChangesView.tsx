@@ -141,7 +141,20 @@ function ChangesContent({ changes, viewType }: ChangesContentProps): JSX.Element
   );
 }
 
-// Shows what merging a task branch brings: its commits and the diff of every file. Merge merges it and closes the view.
+/** The line under the title: which branch, and whether the changes are merged yet. */
+function changesDescription(changes: TaskChanges | null): string {
+  if (changes === null) {
+    return 'Changes of the task branch';
+  }
+  if (changes.merge === null) {
+    return `Changes of ${changes.branch} that Merge brings into the current branch`;
+  }
+
+  const mergedAt = new Date(changes.merge.mergedAt).toLocaleString();
+  return `Changes of ${changes.branch}, merged in ${changes.merge.commit.slice(0, 10)} on ${mergedAt}`;
+}
+
+// Shows what merging a task branch brings: its commits and the diff of every file. Merge merges it and closes the view. A merged task shows what its last merge brought, without Merge.
 export function ChangesViewDialog({
   projectId,
   taskId,
@@ -223,11 +236,7 @@ export function ChangesViewDialog({
               {split ? 'Unified' : 'Split'}
             </Button>
           </div>
-          <DialogDescription>
-            {changes
-              ? `Changes of ${changes.branch} that Merge brings into the current branch`
-              : 'Changes of the task branch'}
-          </DialogDescription>
+          <DialogDescription>{changesDescription(changes)}</DialogDescription>
         </DialogHeader>
 
         <div className="flex h-[70vh] flex-col gap-3">
@@ -242,23 +251,23 @@ export function ChangesViewDialog({
             {changes && <ChangesContent changes={changes} viewType={viewType} />}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 border-t pt-3">
-            <span
-              className={mergeError ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}
-            >
-              {mergeError ??
-                'Merge brings these changes into the current branch, then removes the worktree.'}
-            </span>
-            <Button
-              size="sm"
-              className="ml-auto"
-              disabled={changes === null || merging}
-              onClick={() => void merge()}
-            >
-              <GitMergeIcon />
-              {merging ? 'Merging...' : 'Merge'}
-            </Button>
-          </div>
+          {/* A merged task's changes are only read: there is nothing left to merge. */}
+          {changes?.merge === null && (
+            <div className="flex shrink-0 items-center gap-2 border-t pt-3">
+              <span
+                className={
+                  mergeError ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'
+                }
+              >
+                {mergeError ??
+                  'Merge brings these changes into the current branch, then removes the worktree.'}
+              </span>
+              <Button size="sm" className="ml-auto" disabled={merging} onClick={() => void merge()}>
+                <GitMergeIcon />
+                {merging ? 'Merging...' : 'Merge'}
+              </Button>
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

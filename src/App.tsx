@@ -226,8 +226,8 @@ export default function App(): JSX.Element {
       }
     }
 
-    // Shows the changes of the task branch first. The changes view merges.
-    function merge(taskId: string): void {
+    // Merge also comes here: the changes view merges.
+    function showChanges(taskId: string): void {
       setChangesTaskId(taskId);
     }
 
@@ -283,7 +283,7 @@ export default function App(): JSX.Element {
       review: reviewTask,
       start,
       stop,
-      merge,
+      showChanges,
       setStatus,
       archive,
       setModel,

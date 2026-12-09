@@ -8,6 +8,7 @@ import {
   EyeIcon,
   EyeOffIcon,
   FlagIcon,
+  GitCompareIcon,
   GitMergeIcon,
   LoaderCircleIcon,
   MessageSquareIcon,
@@ -171,7 +172,7 @@ function RunStatus({ task, run }: RunStatusProps): JSX.Element {
           title={`Review the changes of ${run.branch}, then merge it into the current branch`}
           onClick={(event) => {
             event.stopPropagation();
-            actions.merge(task.id);
+            actions.showChanges(task.id);
           }}
         >
           <GitMergeIcon className="size-2.5" />
@@ -389,6 +390,20 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
             >
               <MessageSquareIcon />
               Chat about this task
+            </ContextMenuItem>
+          </ContextMenuGroup>
+          <ContextMenuSeparator />
+          <ContextMenuGroup>
+            {/* A Done task may have a recorded merge. The view says so when it has none. */}
+            <ContextMenuItem
+              disabled={!isDone(task.status) && readiness.merge !== null}
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.showChanges(task.id);
+              }}
+            >
+              <GitCompareIcon />
+              Show changes
             </ContextMenuItem>
           </ContextMenuGroup>
           <ContextMenuSeparator />

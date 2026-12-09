@@ -7,8 +7,8 @@ export type TaskActions = {
   review(taskId: string): void;
   start(taskId: string): void;
   stop(taskId: string): void;
-  /** Shows the changes of the task branch, from which the user merges it. */
-  merge(taskId: string): void;
+  /** Shows the changes of the task branch: before Merge, from which the user merges it, or after its last merge. */
+  showChanges(taskId: string): void;
   setStatus(taskId: string, status: TaskStatus): void;
   archive(taskId: string): void;
   setModel(taskId: string, kind: ModelKind, model: Model | null): void;
@@ -28,7 +28,7 @@ export const TaskActionsContext = createContext<TaskActions>({
   review: ignore,
   start: ignore,
   stop: ignore,
-  merge: ignore,
+  showChanges: ignore,
   setStatus: ignore,
   archive: ignore,
   setModel: ignore,
