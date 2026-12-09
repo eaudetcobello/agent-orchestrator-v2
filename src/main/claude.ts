@@ -56,12 +56,9 @@ export function researchPrompt(taskId: string): string {
 }
 
 /** The prompt of a chat message: the current state of the task, then the user's text. */
-export function chatPrompt(task: BacklogTask, text: string): string {
+export function chatPrompt(taskId: string, text: string): string {
   const values: Record<string, string> = {
-    taskId: task.id,
-    title: task.title,
-    description: task.description || '(none)',
-    plan: task.implementationPlan || '(none)',
+    taskId,
   };
 
   // One pass, so a placeholder inside the task text is never replaced.
@@ -107,14 +104,12 @@ export async function chatTask(
     throw new Error('Research the task first.');
   }
 
-  const task = await getTask(projectPath, taskId);
-
   const options = {
     ...researchOptions(projectPath, taskRecord.researchModel, abortController),
     resume: taskRecord.sessionId,
   };
 
-  const result = await runAgent(chatPrompt(task, text), options, onMessage);
+  const result = await runAgent(chatPrompt(taskId, text), options, onMessage);
 
   return { text: result.result };
 }
