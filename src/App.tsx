@@ -13,6 +13,7 @@ import {
 } from './shared/types';
 import { errorMessage } from './lib/errors';
 import { type GraphView, TaskGraph } from './components/TaskGraph';
+import { ChangesViewDialog } from './components/ChangesView';
 import { PlanViewDialog } from './components/PlanView';
 import { ChatDialog, type ChatTarget } from './components/ChatDialog';
 import { ProjectSidebar } from './components/ProjectSidebar';
@@ -54,6 +55,8 @@ export default function App(): JSX.Element {
   const [models, setModels] = useState<Record<string, TaskModels>>({});
   const [sequence, setSequence] = useState<Sequence | null>(null);
   const [review, setReview] = useState<Review | null>(null);
+  // The task whose branch changes are shown before Merge.
+  const [changesTaskId, setChangesTaskId] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatTarget | null>(null);
   const [workLogOpen, setWorkLogOpen] = useState(false);
 
@@ -85,6 +88,7 @@ export default function App(): JSX.Element {
     setModels({});
     setSequence(null);
     setReview(null);
+    setChangesTaskId(null);
     setChat(null);
     setWorkLogOpen(false);
     if (projectId === null) {
@@ -222,13 +226,9 @@ export default function App(): JSX.Element {
       }
     }
 
-    // The run event of the merge hides the Merge button. A failed merge changes nothing.
+    // Shows the changes of the task branch first. The changes view merges.
     function merge(taskId: string): void {
-      if (projectId !== null) {
-        window.electronAPI
-          .mergeTask(projectId, taskId)
-          .catch((error: unknown) => showError(`Cannot merge ${taskId}`, error));
-      }
+      setChangesTaskId(taskId);
     }
 
     function reviewTask(taskId: string): void {
@@ -462,6 +462,15 @@ export default function App(): JSX.Element {
               ? { index: review.index, total: review.queue.length, onMove: moveReview }
               : undefined
           }
+        />
+      )}
+
+      {changesTaskId && projectId && (
+        <ChangesViewDialog
+          projectId={projectId}
+          taskId={changesTaskId}
+          title={tasks?.find((task) => task.id === changesTaskId)?.title ?? null}
+          onClose={() => setChangesTaskId(null)}
         />
       )}
 

@@ -168,7 +168,7 @@ function RunStatus({ task, run }: RunStatusProps): JSX.Element {
         <Button
           variant="outline"
           className="nodrag nopan h-4 shrink-0 gap-1 rounded-sm px-1.5 text-[10px]"
-          title={`Merge ${run.branch} into the current branch, then remove its worktree`}
+          title={`Review the changes of ${run.branch}, then merge it into the current branch`}
           onClick={(event) => {
             event.stopPropagation();
             actions.merge(task.id);
