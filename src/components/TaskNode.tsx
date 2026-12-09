@@ -25,6 +25,7 @@ import {
   type TaskModels,
   TaskStatus,
 } from '../shared/types';
+import { taskReadiness } from '../shared/readiness';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -93,10 +94,8 @@ function stopPropagation(event: MouseEvent): void {
   event.stopPropagation();
 }
 
+// The hint of an allowed Review button: where the plan stands.
 function reviewTitle(task: BacklogTask): string {
-  if (!task.hasPlan) {
-    return 'Research the task first: it has no plan';
-  }
   if (task.planApproved) {
     return 'The plan is approved. Click to read it again.';
   }
@@ -160,7 +159,7 @@ function RunStatus({ task, run }: RunStatusProps): JSX.Element {
     );
   }
 
-  const canMerge = run.kind === 'work' && run.branch !== null;
+  const canMerge = taskReadiness(task, run).merge === null;
   return (
     <>
       <CheckCheckIcon className="size-3 shrink-0 text-success" />
@@ -241,7 +240,7 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
   const { task, run, hasDependents = false, hiddenCount = 0, milestoneColor, focused } = data;
   const models = data.models ?? { research: null, work: null };
   const muted = isDone(task.status) || !task.isReady;
-  const running = run?.state === 'running';
+  const readiness = taskReadiness(task, run);
   const folded = hiddenCount > 0;
 
   const actions = useContext(TaskActionsContext);
@@ -259,15 +258,6 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
   function handleStart(event: MouseEvent): void {
     event.stopPropagation();
     actions.start(task.id);
-  }
-
-  let startTitle: string | undefined;
-  if (!task.hasPlan) {
-    startTitle = 'Research the task first: it has no plan';
-  } else if (!task.planApproved) {
-    startTitle = 'Approve the plan first: press Review';
-  } else if (!task.isReady) {
-    startTitle = 'A task it depends on is not Done';
   }
 
   // The Card draws its border with a ring, so the milestone color goes in the ring color variable.
@@ -340,9 +330,10 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
                   'h-6 px-2 text-[11px]',
                   task.hasPlan && 'gap-1 text-muted-foreground',
                 )}
-                disabled={running}
+                disabled={readiness.research !== null}
                 title={
-                  task.hasPlan ? 'The task has a plan. Click to research it again.' : undefined
+                  readiness.research ??
+                  (task.hasPlan ? 'The task has a plan. Click to research it again.' : undefined)
                 }
                 onClick={handleResearch}
               >
@@ -356,8 +347,8 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
                   'h-6 px-2 text-[11px]',
                   (task.planApproved || task.planDisapproved) && 'gap-1 text-muted-foreground',
                 )}
-                disabled={running || !task.hasPlan}
-                title={reviewTitle(task)}
+                disabled={readiness.review !== null}
+                title={readiness.review ?? reviewTitle(task)}
                 onClick={handleReview}
               >
                 {task.planApproved && <CheckIcon className="size-3 text-success" />}
@@ -368,8 +359,8 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
                 variant="outline"
                 size="xs"
                 className="h-6 px-2 text-[11px]"
-                disabled={running || !task.planApproved || !task.isReady}
-                title={startTitle}
+                disabled={readiness.start !== null}
+                title={readiness.start ?? undefined}
                 onClick={handleStart}
               >
                 Start

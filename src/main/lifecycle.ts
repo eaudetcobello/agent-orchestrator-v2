@@ -1,11 +1,11 @@
+import { taskReadiness } from '../shared/readiness';
 import type { Project, Run, RunKind } from '../shared/types';
 import { isDone } from '../shared/types';
 import { getTask, listTasks } from './backlog';
-import type { BacklogTaskDetail } from './backlog';
 import { isAnswering } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
 import { getModels, saveResearch } from './db';
-import { getRun, listRuns, markMerged, reserveTask, restoreRun, startRun } from './runs';
+import { getRun, markMerged, reserveTask, restoreRun, startRun } from './runs';
 import {
   ensureWorktree,
   isClean,
@@ -30,6 +30,13 @@ export type SequenceStep = {
   finish?: (project: Project, run: Run) => Promise<void>;
 };
 
+/** Throws RunRefusedError with a refusal from the task's readiness, and does nothing when the action is allowed. */
+function refuseUnless(refusal: string | null, action: string, taskId: string): void {
+  if (refusal !== null) {
+    throw new RunRefusedError(`Cannot ${action} ${taskId}. ${refusal}`);
+  }
+}
+
 /** Refuses a run while the plan chat of the task answers, since both use the task's session. */
 function refuseWhileAnswering(project: Project, taskId: string): void {
   if (isAnswering(project.id, { kind: 'plan', id: taskId })) {
@@ -40,13 +47,8 @@ function refuseWhileAnswering(project: Project, taskId: string): void {
 /** Starts a research run on a task. A done research run leaves a new, non-empty plan in the task, and its session is saved for the chat. */
 export async function researchTask(project: Project, taskId: string): Promise<Run> {
   const task = await getTask(project, taskId);
+  refuseUnless(taskReadiness(task, getRun(project.id, task.id)).research, 'research', task.id);
   refuseWhileAnswering(project, task.id);
-
-  // A research run replaces the task's last run, which would drop the Merge of an unmerged work run.
-  const last = getRun(project.id, task.id);
-  if (last?.kind === 'work' && last.state === 'done' && last.branch !== null) {
-    throw new RunRefusedError(`Merge ${last.branch} before researching ${task.id} again`);
-  }
 
   const model = getModels(project.id, task.id).research;
 
@@ -76,21 +78,10 @@ export async function researchTask(project: Project, taskId: string): Promise<Ru
   });
 }
 
-/** Starts a work run on a task in its git worktree. A done work run leaves a clean worktree and the task Done. Throws RunRefusedError when the task has no approved plan or a dependency that is not Done, and WorktreeError when git cannot prepare the worktree. */
+/** Starts a work run on a task in its git worktree. A done work run leaves a clean worktree and the task Done. Throws RunRefusedError when the task's readiness refuses Start, and WorktreeError when git cannot prepare the worktree. Unfinished dependencies do not refuse it. */
 export async function workOnTask(project: Project, taskId: string): Promise<Run> {
   const task = await getTask(project, taskId);
-  if (!task.hasPlan) {
-    throw new RunRefusedError(`Task ${task.id} has no plan`);
-  }
-  if (!task.planApproved) {
-    throw new RunRefusedError(`The plan of ${task.id} is not approved. Review it first.`);
-  }
-
-  const blocking = await firstUnfinishedDependency(project, task);
-  if (blocking !== null) {
-    throw new RunRefusedError(`Task ${task.id} depends on ${blocking}, which is not Done`);
-  }
-
+  refuseUnless(taskReadiness(task, getRun(project.id, task.id)).start, 'start', task.id);
   refuseWhileAnswering(project, task.id);
   // Reserved before git, so a double click or a chat message cannot start while the worktree is prepared.
   const release = reserveTask(project.id, task.id);
@@ -129,17 +120,20 @@ export async function workOnTask(project: Project, taskId: string): Promise<Run>
   });
 }
 
-/** Merges the branch of the done work run of a task into the project's current branch, removes its worktree and branch, and resolves with the branch. Throws RunRefusedError when the task has no done work run, and WorktreeError when git cannot merge. */
+/** Merges the branch of the done work run of a task into the project's current branch, removes its worktree and branch, and resolves with the branch. Throws RunRefusedError when the task's readiness refuses Merge, and WorktreeError when git cannot merge. */
 export async function mergeTask(project: Project, taskId: string): Promise<string> {
   await restoreRuns(project);
 
-  const run = listRuns(project.id).find((candidate) => candidate.taskId === taskId);
-  if (!run || run.kind !== 'work' || run.state !== 'done' || run.branch === null) {
-    throw new RunRefusedError(`Task ${taskId} has no done work run to merge`);
+  const task = await getTask(project, taskId);
+  const run = getRun(project.id, task.id);
+  refuseUnless(taskReadiness(task, run).merge, 'merge', task.id);
+  const branch = run?.branch ?? null;
+  if (branch === null) {
+    throw new Error(`Readiness allowed merging ${task.id} without a branch`);
   }
 
-  await mergeBranch(project, taskId, run.branch);
-  return run.branch;
+  await mergeBranch(project, task.id, branch);
+  return branch;
 }
 
 /** Adds a done work run for each task worktree on disk whose task is Done and that has no run in memory, so Merge survives an app restart. */
@@ -205,16 +199,6 @@ async function mergeAndClean(project: Project, taskId: string, branch: string): 
   } catch (error) {
     console.warn(`Merged ${branch}, but cannot remove its worktree:`, error);
   }
-}
-
-/** The first dependency of a task that is not Done. A dependency with no task counts as not Done. */
-async function firstUnfinishedDependency(
-  project: Project,
-  task: BacklogTaskDetail,
-): Promise<string | null> {
-  const statuses = await taskStatuses(project);
-  const blocking = task.dependencies.find((dependency) => !isDone(statuses.get(dependency)));
-  return blocking ?? null;
 }
 
 async function taskStatuses(project: Project): Promise<Map<string, string>> {

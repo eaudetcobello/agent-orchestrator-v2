@@ -248,7 +248,7 @@ export function TaskGraph({
   }
 
   const barActions = shownMilestone
-    ? milestoneActions(tasks, shownMilestone, sequence, {
+    ? milestoneActions(tasks, runs, shownMilestone, sequence, {
         onSequence,
         onReviewAll,
         onChat: chatAboutMilestone,

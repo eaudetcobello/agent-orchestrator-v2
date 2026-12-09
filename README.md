@@ -97,7 +97,7 @@ Requires [Node.js](https://nodejs.org/) and Git.
 ### Canvas
 
 - The tasks are laid out left to right with dagre. An arrow goes from a task to each task that depends on it.
-- A node shows the task id, its status (a dropdown that changes it), its title, the state of its agent run and the buttons Research, Review and Start. Done tasks and tasks with an unfinished dependency are dimmed.
+- A node shows the task id, its status (a dropdown that changes it), its title, the state of its agent run and the buttons Research, Review and Start. Done tasks and tasks with an unfinished dependency are dimmed. A disabled button names the reason in its tooltip.
 - Right-click a node to chat about the task or its milestone, to archive the task, or to hide every task that depends on it. A folded node shows how many tasks it hides, and its menu shows them again.
 - Chat about this task opens a task chat in a modal. Its agent has its own session, separate from the plan chat, uses the task's research model, and keeps to that task. Chat about this milestone opens the milestone chat, and is disabled for a task without a milestone.
 - The Filter button shows all tasks or the tasks of one milestone, and Color by milestone gives the tasks of each milestone the same border color.
@@ -105,10 +105,10 @@ Requires [Node.js](https://nodejs.org/) and Git.
 
 ### Agent runs
 
-- Research starts a research run: the agent reads the project (Read, Glob, Grep), the backlog and Loom, and writes the implementation plan into the task. It has no shell and cannot edit files. A run that ends without a new plan fails.
-- Start is enabled once the task's plan is approved and every dependency is Done. It starts a work run in the git worktree `<project>/.worktrees/<task id>` on the branch `<task id>-<title slug>`, created from the current `HEAD`. The agent has every tool with no permission prompts, commits in the worktree and sets the task Done. Backlog edits go to the main checkout, so the canvas shows them live. A run that leaves uncommitted changes or a task that is not Done fails. Before it adds a worktree, the app adds `.worktrees/` to the project's `.gitignore` unless git already ignores it.
+- Research starts a research run: the agent reads the project (Read, Glob, Grep), the backlog and Loom, and writes the implementation plan into the task. It has no shell and cannot edit files. A run that ends without a new plan fails. Research is refused while a done work run of the task is not merged.
+- Start is enabled once the task's plan is approved. Unfinished dependencies do not block it: they only set the order of sequences. It starts a work run in the git worktree `<project>/.worktrees/<task id>` on the branch `<task id>-<title slug>`, created from the current `HEAD`. The agent has every tool with no permission prompts, commits in the worktree and sets the task Done. Backlog edits go to the main checkout, so the canvas shows them live. A run that leaves uncommitted changes or a task that is not Done fails. Before it adds a worktree, the app adds `.worktrees/` to the project's `.gitignore` unless git already ignores it.
 - While a run is active, the node shows the last step of the agent and a Stop button. A finished run shows done, failed (with the error) or stopped.
-- A done work run shows Merge: it merges the task branch into the project's current branch, then removes the worktree and the branch. Merge stays available after an app restart for each worktree whose task is Done.
+- A done work run with an unmerged branch shows Merge: it merges the task branch into the project's current branch, then removes the worktree and the branch. Merge stays available after an app restart for each worktree whose task is Done.
 - Quitting the app stops every agent.
 
 ### Models
@@ -134,7 +134,7 @@ Requires [Node.js](https://nodejs.org/) and Git.
   - Chat opens a milestone chat in a modal. Its header shows a "Milestone chat" badge in the milestone's color with the milestone's title. The badge is a menu that switches the modal to the project chat and back at once; each chat keeps its own conversation. The project chat's badge is the same menu: it switches to the chat of the milestone shown on the canvas, and its Milestone chat item is disabled with all tasks shown. The agent finds the milestone's tasks through the backlog tools and changes them when asked. A milestone chat has its own agent session and uses the default model, and the conversation is kept across restarts.
   - Research this milestone researches the tasks without a plan, one after another.
   - Review this milestone opens the plan view of each task with a plan, with Previous and Next.
-  - Work on this milestone works on every task one after another, and merges each done run before the next one starts. It is disabled while a task has no plan or an unapproved plan.
+  - Work on this milestone works on every task one after another, and merges each done run before the next one starts. It is disabled while a task refuses Start, for example with no plan or an unapproved plan, and its tooltip names the tasks and why.
 - A card at the top right shows the progress of the sequence (`Researching task 2/5 · TASK-3`) with a Stop button, then how the sequence ended. A failed or stopped run ends the sequence.
 - The card also lists every running run, started by a sequence or by a task card, each with its own Stop button.
 - Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue.

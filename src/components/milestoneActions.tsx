@@ -1,6 +1,8 @@
 import { ClipboardCheckIcon, MessageSquareIcon, PlayIcon, SearchIcon } from 'lucide-react';
 import { isDone } from '../shared/types';
-import type { BacklogTask, Milestone, RunKind, Sequence } from '../shared/types';
+import type { BacklogTask, Milestone, Run, RunKind, Sequence } from '../shared/types';
+import { taskReadiness } from '../shared/readiness';
+import type { TaskAction } from '../shared/readiness';
 import { inDependencyOrder } from '../order';
 import type { BarAction } from './ActionBar';
 import type { ProgressStatus } from './ProgressCard';
@@ -21,38 +23,65 @@ function list(ids: string[]): string {
   return ids.join(', ');
 }
 
-/** The bar actions of a milestone: Chat about it, then Research, Review and Work on its tasks that are not Done, in dependency order. Research takes the tasks without a plan, Review the tasks with one, Work all of them and needs an approved plan on each. */
+/** Why the tasks refuse an action, each refusal after the tasks that give it, or null when every task allows it. */
+function refusals(
+  ids: string[],
+  action: TaskAction,
+  tasks: Map<string, BacklogTask>,
+  runs: Record<string, Run>,
+): string | null {
+  const byReason = new Map<string, string[]>();
+  for (const id of ids) {
+    const task = tasks.get(id);
+    const reason = task ? taskReadiness(task, runs[id])[action] : null;
+    if (reason !== null) {
+      byReason.set(reason, [...(byReason.get(reason) ?? []), id]);
+    }
+  }
+  if (byReason.size === 0) {
+    return null;
+  }
+
+  const parts: string[] = [];
+  for (const [reason, reasonIds] of byReason) {
+    parts.push(`${list(reasonIds)}: ${reason}`);
+  }
+  return parts.join(' ');
+}
+
+/** The bar actions of a milestone: Chat about it, then Research, Review and Work on its tasks that are not Done, in dependency order. Research takes the tasks without a plan, Review the tasks with one, Work all of them. Research and Work are disabled while a task's readiness refuses them. */
 export function milestoneActions(
   tasks: BacklogTask[],
+  runs: Record<string, Run>,
   milestone: Milestone,
   sequence: Sequence | null,
   handlers: BarHandlers,
 ): BarAction[] {
   const open = tasks.filter((task) => task.milestone?.id === milestone.id && !isDone(task.status));
-  const hasPlan = new Map(open.map((task) => [task.id, task.hasPlan]));
-  const ids = inDependencyOrder(tasks, hasPlan.keys());
-  const approved = new Set(open.filter((task) => task.planApproved).map((task) => task.id));
-  const unplanned = ids.filter((id) => !hasPlan.get(id));
-  const planned = ids.filter((id) => hasPlan.get(id));
-  const unapproved = planned.filter((id) => !approved.has(id));
+  const byId = new Map(open.map((task) => [task.id, task]));
+  const ids = inDependencyOrder(tasks, byId.keys());
+  const unplanned = ids.filter((id) => !byId.get(id)?.hasPlan);
+  const planned = ids.filter((id) => byId.get(id)?.hasPlan);
   const busy = sequence?.state === 'running';
 
+  const researchRefusal = refusals(unplanned, 'research', byId, runs);
   let researchTitle = `Plans ${list(unplanned)} one after another`;
   if (busy) {
     researchTitle = BUSY;
   } else if (unplanned.length === 0) {
     researchTitle = 'Every open task of the milestone has a plan';
+  } else if (researchRefusal !== null) {
+    researchTitle = researchRefusal;
   }
 
+  const workRefusal = refusals(ids, 'start', byId, runs);
   let workTitle = `Works on ${list(ids)} one after another and merges each one`;
   if (busy) {
     workTitle = BUSY;
   } else if (ids.length === 0) {
     workTitle = 'Every task of the milestone is Done';
-  } else if (unplanned.length > 0) {
-    workTitle = `${list(unplanned)} ${unplanned.length === 1 ? 'has' : 'have'} no plan`;
-  } else if (unapproved.length > 0) {
-    workTitle = `The plan of ${list(unapproved)} ${unapproved.length === 1 ? 'is' : 'are'} not approved`;
+  } else if (workRefusal !== null) {
+    workTitle = workRefusal;
   }
 
   return [
@@ -67,7 +96,7 @@ export function milestoneActions(
       id: 'research',
       label: 'Research this milestone',
       icon: <SearchIcon />,
-      disabled: busy || unplanned.length === 0,
+      disabled: busy || unplanned.length === 0 || researchRefusal !== null,
       title: researchTitle,
       onClick: () => handlers.onSequence('research', unplanned),
     },
@@ -86,7 +115,7 @@ export function milestoneActions(
       id: 'work',
       label: 'Work on this milestone',
       icon: <PlayIcon />,
-      disabled: busy || ids.length === 0 || unplanned.length > 0 || unapproved.length > 0,
+      disabled: busy || ids.length === 0 || workRefusal !== null,
       title: workTitle,
       onClick: () => handlers.onSequence('work', ids),
     },
