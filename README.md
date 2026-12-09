@@ -169,7 +169,3 @@ Run the unit tests with `npm test`.
 - [ ] Resolve/Track PR status from Bitbucket & Github.
 - [ ] Retry work, handle agent failure, ask for new, different implementation with specific notes.
 - [ ] Trigger security review.
-
-## AI Disclosure
-
-All code, except UI code, is typed by hand, but can originate from agent conversations.
