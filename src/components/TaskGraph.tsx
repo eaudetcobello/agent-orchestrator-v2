@@ -1,5 +1,5 @@
 import { Background, BackgroundVariant, Controls, ReactFlow } from '@xyflow/react';
-import { type JSX, useContext, useMemo, useState } from 'react';
+import { type JSX, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { BacklogTask, Run, Sequence, TaskModels } from '../shared/types';
 import { dependentsMap, dependentsOf, hiddenTasks } from '../hide';
 import { layoutTasks } from '../layout';
@@ -19,6 +19,9 @@ import { cn } from '@/lib/utils';
 
 // Declared outside the component: a new object on each render makes React Flow remount every node.
 const nodeTypes = { task: TaskNode };
+
+/** How long the milestone highlight stays after the cursor leaves a task, in milliseconds. */
+const HOVER_CLEAR_DELAY = 120;
 
 type TaskGraphProps = {
   tasks: BacklogTask[];
@@ -50,6 +53,16 @@ export function TaskGraph({
   const [colorByMilestone, setColorByMilestone] = useState(false);
   // The milestone of the hovered task: the tasks of other milestones fade. Null when no task with a milestone is hovered.
   const [hoveredMilestone, setHoveredMilestone] = useState<string | null>(null);
+  // Clears the highlight shortly after the cursor leaves a task, so moving to the next task
+  // across the gap keeps it instead of flashing every task back to full opacity.
+  const clearTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    function cancelClear(): void {
+      clearTimeout(clearTimer.current);
+    }
+    return cancelClear;
+  }, []);
 
   const dependents = useMemo(() => dependentsMap(tasks), [tasks]);
   const milestones = useMemo(() => milestonesOf(tasks), [tasks]);
@@ -83,7 +96,10 @@ export function TaskGraph({
 
       return {
         ...node,
-        className: cn(hoveredMilestone !== null && !inHoveredMilestone && 'opacity-25'),
+        className: cn(
+          'transition-opacity duration-150',
+          hoveredMilestone !== null && !inHoveredMilestone && 'opacity-25',
+        ),
         data: {
           ...node.data,
           run: runs[node.id],
@@ -99,12 +115,13 @@ export function TaskGraph({
   }, [layout, runs, models, dependents, collapsed, colorByMilestone, colors, hoveredMilestone]);
 
   function handleNodeMouseEnter(_event: unknown, node: TaskNodeType): void {
-    const milestoneId = node.data.task.milestone?.id;
-    setHoveredMilestone(milestoneId ?? null);
+    clearTimeout(clearTimer.current);
+    setHoveredMilestone(node.data.task.milestone?.id ?? null);
   }
 
   function handleNodeMouseLeave(): void {
-    setHoveredMilestone(null);
+    clearTimeout(clearTimer.current);
+    clearTimer.current = setTimeout(() => setHoveredMilestone(null), HOVER_CLEAR_DELAY);
   }
 
   const actions = useMemo((): TaskActions => {
