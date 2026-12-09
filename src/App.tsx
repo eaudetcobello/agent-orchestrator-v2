@@ -12,7 +12,7 @@ import {
   type TaskStatus,
 } from './shared/types';
 import { errorMessage } from './lib/errors';
-import { type GraphView, TaskGraph } from './components/TaskGraph';
+import { type CanvasFocus, type GraphView, TaskGraph } from './components/TaskGraph';
 import { ChangesViewDialog } from './components/ChangesView';
 import { TaskHistoryDialog } from './components/TaskHistoryDialog';
 import { PlanViewDialog } from './components/PlanView';
@@ -68,6 +68,8 @@ export default function App(): JSX.Element {
   const [historyTaskId, setHistoryTaskId] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatTarget | null>(null);
   const [workLogOpen, setWorkLogOpen] = useState(false);
+  // The task or milestone the canvas was last asked to show.
+  const [canvasFocus, setCanvasFocus] = useState<CanvasFocus | null>(null);
 
   const eventCounts = useRef<EventCounts>(newEventCounts());
   // The canvas view of each project opened this session, by project id.
@@ -101,6 +103,7 @@ export default function App(): JSX.Element {
     setHistoryTaskId(null);
     setChat(null);
     setWorkLogOpen(false);
+    setCanvasFocus(null);
     if (projectId === null) {
       return;
     }
@@ -346,6 +349,21 @@ export default function App(): JSX.Element {
     });
   }
 
+  /** True when the canvas has the task or a task of the milestone, so it can show it. */
+  function canFocus(kind: CanvasFocus['kind'], id: string): boolean {
+    const shown = tasks ?? [];
+    if (kind === 'task') {
+      return shown.some((task) => task.id === id);
+    }
+    return shown.some((task) => task.milestone?.id === id);
+  }
+
+  /** Closes the work log and shows the task or milestone on the canvas. */
+  function focusOnCanvas(kind: CanvasFocus['kind'], id: string): void {
+    setWorkLogOpen(false);
+    setCanvasFocus((current) => ({ kind, id, serial: (current?.serial ?? 0) + 1 }));
+  }
+
   function taskTitle(taskId: string): string | null {
     return tasks?.find((task) => task.id === taskId)?.title ?? null;
   }
@@ -412,6 +430,7 @@ export default function App(): JSX.Element {
         onProjectChat={(milestone) =>
           setChat({ subject: { kind: 'project', id: project.id }, title: project.name, milestone })
         }
+        focus={canvasFocus}
       />
     );
   }
@@ -500,6 +519,8 @@ export default function App(): JSX.Element {
           projectId={project.id}
           projectName={project.name}
           onShowChanges={(taskId, mergeCommit) => setChanges({ taskId, mergeCommit })}
+          canFocus={canFocus}
+          onFocus={focusOnCanvas}
           onClose={() => setWorkLogOpen(false)}
         />
       )}

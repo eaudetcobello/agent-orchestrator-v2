@@ -38,6 +38,13 @@ const GO_TO_DURATION = 300;
 /** The task to move the view to. An object, so going to the same task twice moves the view again. */
 type GoToTarget = { taskId: string };
 
+/** A request from outside the canvas to show a task or a milestone. A new `serial` asks again for the same one. */
+export type CanvasFocus = {
+  kind: 'task' | 'milestone';
+  id: string;
+  serial: number;
+};
+
 /** What a project's canvas shows, kept when another project is opened so coming back restores it. */
 export type GraphView = {
   viewport: Viewport;
@@ -63,6 +70,8 @@ type TaskGraphProps = {
   savedView: GraphView | undefined;
   /** Receives the view when the canvas unmounts, so the next mount can restore it. */
   onSaveView: (view: GraphView) => void;
+  /** The task or milestone to show, null for none. A task shows like a line of the progress card; a milestone shows like the filter. */
+  focus: CanvasFocus | null;
 };
 
 /** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each; clicking a line shows the milestone of its task and centers the task. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
@@ -78,6 +87,7 @@ export function TaskGraph({
   onProjectChat,
   savedView,
   onSaveView,
+  focus,
 }: TaskGraphProps): JSX.Element {
   const parentActions = useContext(TaskActionsContext);
 
@@ -289,6 +299,21 @@ export function TaskGraph({
     setCollapsed(unfoldAbove);
     focusMilestone(task.milestone?.id ?? null, taskId);
   }
+
+  // Shows the task or milestone asked from outside the canvas, once per request.
+  const shownFocus = useRef<number | null>(null);
+  useEffect(() => {
+    if (focus === null || shownFocus.current === focus.serial) {
+      return;
+    }
+    shownFocus.current = focus.serial;
+
+    if (focus.kind === 'task') {
+      goToTask(focus.id);
+    } else {
+      focusMilestone(focus.id);
+    }
+  });
 
   // A task without a milestone keeps the current view.
   function handleNodeClick(_event: unknown, node: TaskNodeType): void {

@@ -10,13 +10,55 @@ type WorkLogDialogProps = {
   projectName: string;
   /** Opens the changes view of a recorded merge of a task. */
   onShowChanges(taskId: string, mergeCommit: string): void;
+  /** True when the canvas can show the task or milestone. */
+  canFocus(kind: FocusKind, id: string): boolean;
+  /** Shows the task or milestone on the canvas. */
+  onFocus(kind: FocusKind, id: string): void;
   onClose(): void;
 };
+
+type FocusKind = 'task' | 'milestone';
 
 type WorkLogRowProps = {
   entry: WorkLogEntry;
   onShowChanges(taskId: string, mergeCommit: string): void;
+  canFocus(kind: FocusKind, id: string): boolean;
+  onFocus(kind: FocusKind, id: string): void;
 };
+
+type SubjectCellProps = {
+  entry: WorkLogEntry;
+  canFocus(kind: FocusKind, id: string): boolean;
+  onFocus(kind: FocusKind, id: string): void;
+};
+
+// The task or milestone of an entry. It shows it on the canvas when clicked, unless the canvas no longer has it.
+function SubjectCell({ entry, canFocus, onFocus }: SubjectCellProps): JSX.Element {
+  const kind: FocusKind = entry.taskId !== null ? 'task' : 'milestone';
+  const id = entry.taskId ?? entry.milestoneId;
+
+  if (id === null) {
+    return <span className="w-20 shrink-0" />;
+  }
+  if (!canFocus(kind, id)) {
+    return (
+      <span className="w-20 shrink-0 truncate font-medium" title={`${id} is not on the canvas`}>
+        {id}
+      </span>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className="w-20 shrink-0 truncate text-left font-medium text-primary hover:underline"
+      title={`Show ${id} on the canvas`}
+      onClick={() => onFocus(kind, id)}
+    >
+      {id}
+    </button>
+  );
+}
 
 /** The merge commit a merge entry of the work log names: the newest recorded merge of its task made before the entry. Null when the app recorded none, for a merge older than its merge records. */
 async function entryMergeCommit(entry: WorkLogEntry, taskId: string): Promise<string | null> {
@@ -45,7 +87,7 @@ function addEntries(current: WorkLogEntry[], added: WorkLogEntry[]): WorkLogEntr
 }
 
 // One action: a check or a warning sign, the time, the task and what was done, with the error below when it failed.
-function WorkLogRow({ entry, onShowChanges }: WorkLogRowProps): JSX.Element {
+function WorkLogRow({ entry, onShowChanges, canFocus, onFocus }: WorkLogRowProps): JSX.Element {
   const failed = entry.error !== null;
   const [finding, setFinding] = useState(false);
   const [changesError, setChangesError] = useState<string | null>(null);
@@ -79,7 +121,7 @@ function WorkLogRow({ entry, onShowChanges }: WorkLogRowProps): JSX.Element {
       <span className="w-32 shrink-0 text-muted-foreground tabular-nums">
         {formatTime(entry.at)}
       </span>
-      <span className="w-20 shrink-0 font-medium">{entry.taskId ?? ''}</span>
+      <SubjectCell entry={entry} canFocus={canFocus} onFocus={onFocus} />
       <div className="min-w-0 flex-1">
         <p className="break-words">{entry.detail}</p>
         {failed && <p className="break-words text-destructive">{entry.error}</p>}
@@ -106,6 +148,8 @@ export function WorkLogDialog({
   projectId,
   projectName,
   onShowChanges,
+  canFocus,
+  onFocus,
   onClose,
 }: WorkLogDialogProps): JSX.Element {
   const [entries, setEntries] = useState<WorkLogEntry[] | null>(null);
@@ -163,7 +207,13 @@ export function WorkLogDialog({
           {entries !== null && entries.length > 0 && (
             <ul>
               {entries.map((entry) => (
-                <WorkLogRow key={entry.id} entry={entry} onShowChanges={onShowChanges} />
+                <WorkLogRow
+                  key={entry.id}
+                  entry={entry}
+                  onShowChanges={onShowChanges}
+                  canFocus={canFocus}
+                  onFocus={onFocus}
+                />
               ))}
             </ul>
           )}
