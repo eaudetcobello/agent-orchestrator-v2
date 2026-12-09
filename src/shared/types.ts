@@ -104,8 +104,9 @@ export type Sequence = {
   error: string | null;
 };
 
-/** What a chat is about: one task, one milestone and its tasks, or the whole project. A project subject's id is the project id. */
+/** What a chat is about: the plan of one task (the review dialog chat, which resumes the research session), one task, one milestone and its tasks, or the whole project. A project subject's id is the project id. */
 export type ChatSubject =
+  | { kind: 'plan'; id: string }
   | { kind: 'task'; id: string }
   | { kind: 'milestone'; id: string }
   | { kind: 'project'; id: string };

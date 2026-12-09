@@ -41,11 +41,11 @@ export function onChatEvent(listener: (event: ChatEvent) => void): void {
 
 /** "Task TASK-1" or "Milestone m-1", for error texts. */
 function subjectName(subject: ChatSubject): string {
-  const names = { task: 'Task', milestone: 'Milestone', project: 'Project' };
+  const names = { plan: 'Plan of', task: 'Task', milestone: 'Milestone', project: 'Project' };
   return `${names[subject.kind]} ${subject.id}`;
 }
 
-/** The key of a subject in a project's chats, so a task and a milestone never share one. */
+/** The key of a subject in a project's chats, so two kinds of chat never share one. */
 function subjectKey(subject: ChatSubject): string {
   return `${subject.kind}:${subject.id}`;
 }
@@ -87,12 +87,16 @@ export function isAnswering(projectId: string, subject: ChatSubject): boolean {
   return chatsByProject.get(projectId)?.get(subjectKey(subject))?.conversation.answering ?? false;
 }
 
-/** The SDK options of a chat message. A task chat resumes the session of the task's research run, so it remembers the research, and uses the task's research model. A milestone chat resumes its own session with the default model. Both can read files and change tasks only. The project chat resumes its own session and can also edit files and run commands in the project root. */
+/** The SDK options of a chat message. A plan chat resumes the session of the task's research run, so it remembers the research, and uses the task's research model. A task chat resumes its own session with the task's research model. A milestone chat resumes its own session with the default model. These can read files and change tasks only. The project chat resumes its own session and can also edit files and run commands in the project root. */
 function chatSetup(project: Project, subject: ChatSubject): Options {
   switch (subject.kind) {
-    case 'task': {
+    case 'plan': {
       const sessionId = getTaskSession(project.id, subject.id)?.sessionId ?? null;
       return chatOptions(project.path, sessionId, getModels(project.id, subject.id).research);
+    }
+    case 'task': {
+      const model = getModels(project.id, subject.id).research;
+      return chatOptions(project.path, getChatSession(project.id, subject), model);
     }
     case 'milestone':
       return chatOptions(project.path, getChatSession(project.id, subject), null);
@@ -101,13 +105,13 @@ function chatSetup(project: Project, subject: ChatSubject): Options {
   }
 }
 
-/** Sends a message to the agent of a task, a milestone or the project and returns the conversation at once. The answer streams as chat events. Throws RunConflictError while a run is running on the task of a task chat, and ChatBusyError while the agent answers. */
+/** Sends a message to the agent of a plan, a task, a milestone or the project and returns the conversation at once. The answer streams as chat events. Throws RunConflictError while a run is running on the task of a plan chat, since both use its session, and ChatBusyError while the agent answers. */
 export function sendChatMessage(
   project: Project,
   subject: ChatSubject,
   text: string,
 ): Conversation {
-  if (subject.kind === 'task' && isBusy(project.id, subject.id)) {
+  if (subject.kind === 'plan' && isBusy(project.id, subject.id)) {
     throw new RunConflictError(subject.id);
   }
 
@@ -250,7 +254,7 @@ function saveSession(projectId: string, subject: ChatSubject, sessionId: string 
   if (sessionId === null) {
     return;
   }
-  if (subject.kind === 'task') {
+  if (subject.kind === 'plan') {
     saveTaskChatSession(projectId, subject.id, sessionId);
     return;
   }

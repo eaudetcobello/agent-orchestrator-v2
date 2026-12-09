@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import type { Model, ModelKind, TaskStatus } from './shared/types';
+import type { BacklogTask, Model, ModelKind, TaskStatus } from './shared/types';
 
 /** What a task node can ask the app to do. App provides it; task nodes call it. */
 export type TaskActions = {
@@ -14,6 +14,10 @@ export type TaskActions = {
   /** Hides every task that depends on this one. */
   hideDependents(taskId: string): void;
   showDependents(taskId: string): void;
+  /** Opens a chat about the task alone. */
+  chatAboutTask(task: BacklogTask): void;
+  /** Opens the chat of the task's milestone. */
+  chatAboutMilestone(task: BacklogTask): void;
 };
 
 function ignore(): void {}
@@ -29,4 +33,6 @@ export const TaskActionsContext = createContext<TaskActions>({
   setModel: ignore,
   hideDependents: ignore,
   showDependents: ignore,
+  chatAboutTask: ignore,
+  chatAboutMilestone: ignore,
 });

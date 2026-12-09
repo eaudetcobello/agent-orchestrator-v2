@@ -27,10 +27,15 @@ type ChatPanelProps = {
 /** The hint shown in an empty chat and the placeholder of its text box. */
 function chatHints(subject: ChatSubject): { empty: string; placeholder: string } {
   switch (subject.kind) {
-    case 'task':
+    case 'plan':
       return {
         empty: `Ask the agent about the plan of ${subject.id}.`,
         placeholder: 'Ask about the plan',
+      };
+    case 'task':
+      return {
+        empty: `Ask the agent about task ${subject.id}.`,
+        placeholder: 'Ask about the task',
       };
     case 'milestone':
       return {
@@ -79,7 +84,7 @@ function MessageBubble({ message, thinking }: MessageBubbleProps): JSX.Element {
   );
 }
 
-// Vertical chat column: the conversation of a task or milestone on top, updated as the agent answers, and a text box at the bottom.
+// Vertical chat column: the conversation of its subject on top, updated as the agent answers, and a text box at the bottom.
 export function ChatPanel({ projectId, subject }: ChatPanelProps): JSX.Element {
   const { kind, id } = subject;
   const [state, dispatch] = useReducer(chatReducer, initialChatState);

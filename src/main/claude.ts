@@ -4,7 +4,8 @@ import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
 import { existsSync, readFileSync } from 'node:fs';
 import researchPromptRaw from './prompts/research.md?raw';
-import chatPromptRaw from './prompts/chat.md?raw';
+import planChatPromptRaw from './prompts/plan-chat.md?raw';
+import taskChatPromptRaw from './prompts/task-chat.md?raw';
 import milestoneChatPromptRaw from './prompts/milestone-chat.md?raw';
 import projectChatPromptRaw from './prompts/project-chat.md?raw';
 import workPromptRaw from './prompts/work.md?raw';
@@ -77,8 +78,10 @@ export function researchPrompt(taskId: string): string {
 /** The instructions of a chat about a subject, read from its file in prompts/. */
 function chatContext(subject: ChatSubject): string {
   switch (subject.kind) {
+    case 'plan':
+      return fillTemplate(planChatPromptRaw, { taskId: subject.id });
     case 'task':
-      return fillTemplate(chatPromptRaw, { taskId: subject.id });
+      return fillTemplate(taskChatPromptRaw, { taskId: subject.id });
     case 'milestone':
       return fillTemplate(milestoneChatPromptRaw, { milestoneId: subject.id });
     case 'project':

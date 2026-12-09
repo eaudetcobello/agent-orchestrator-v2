@@ -7,8 +7,10 @@ import {
   CpuIcon,
   EyeIcon,
   EyeOffIcon,
+  FlagIcon,
   GitMergeIcon,
   LoaderCircleIcon,
+  MessageSquareIcon,
   OctagonX,
   TriangleAlertIcon,
 } from 'lucide-react';
@@ -356,6 +358,28 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
           </Card>
         </ContextMenuTrigger>
         <ContextMenuContent>
+          <ContextMenuGroup>
+            <ContextMenuItem
+              disabled={task.milestone === null}
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.chatAboutMilestone(task);
+              }}
+            >
+              <FlagIcon />
+              {task.milestone ? 'Chat about this milestone' : 'Chat about this milestone (none)'}
+            </ContextMenuItem>
+            <ContextMenuItem
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.chatAboutTask(task);
+              }}
+            >
+              <MessageSquareIcon />
+              Chat about this task
+            </ContextMenuItem>
+          </ContextMenuGroup>
+          <ContextMenuSeparator />
           <ContextMenuGroup>
             {folded ? (
               <ContextMenuItem

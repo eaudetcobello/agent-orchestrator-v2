@@ -1,5 +1,11 @@
 import { type JSX, useState } from 'react';
-import { ChevronDownIcon, FlagIcon, FolderIcon, SquareCheckIcon } from 'lucide-react';
+import {
+  ChevronDownIcon,
+  ClipboardListIcon,
+  FlagIcon,
+  FolderIcon,
+  SquareCheckIcon,
+} from 'lucide-react';
 import type { ChatSubject } from '../shared/types';
 import { ChatPanel } from './ChatPanel';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -45,6 +51,7 @@ type ModeMenuProps = {
 type Mode = 'milestone' | 'project';
 
 const KINDS = {
+  plan: { label: 'Plan chat', Icon: ClipboardListIcon },
   task: { label: 'Task chat', Icon: SquareCheckIcon },
   milestone: { label: 'Milestone chat', Icon: FlagIcon },
   project: { label: 'Project chat', Icon: FolderIcon },
@@ -109,8 +116,10 @@ function ModeMenu({ subject, color, hasMilestone, onMode }: ModeMenuProps): JSX.
 
 function describe(subject: ChatSubject): string {
   switch (subject.kind) {
-    case 'task':
+    case 'plan':
       return `The agent reads task ${subject.id} and its plan, and changes it when you ask.`;
+    case 'task':
+      return `The agent reads task ${subject.id} and changes it when you ask.`;
     case 'milestone':
       return `The agent reads milestone ${subject.id} and its tasks, and changes them when you ask.`;
     case 'project':
@@ -118,7 +127,7 @@ function describe(subject: ChatSubject): string {
   }
 }
 
-/** A modal chat about a task, a milestone or the project: a header that names what the chat is about, and the conversation in a centered column. The badge of a milestone or project chat is a menu that switches between the two; both conversations stay mounted, so a switch is instant. */
+/** A modal chat about a plan, a task, a milestone or the project: a header that names what the chat is about, and the conversation in a centered column. The badge of a milestone or project chat is a menu that switches between the two; both conversations stay mounted, so a switch is instant. */
 export function ChatDialog({
   projectId,
   projectName,
@@ -129,14 +138,14 @@ export function ChatDialog({
     target.subject.kind === 'milestone' ? 'milestone' : 'project',
   );
 
-  const canSwitch = target.subject.kind !== 'task';
+  const canSwitch = target.subject.kind === 'milestone' || target.subject.kind === 'project';
   const milestoneTarget = target.subject.kind === 'milestone' ? target : target.milestone;
   const projectTarget: ChatTarget =
     target.subject.kind === 'project'
       ? target
       : { subject: { kind: 'project', id: projectId }, title: projectName };
 
-  // Every chat the dialog can show: the task chat alone, or the milestone chat (if any) and the project chat.
+  // Every chat the dialog can show: the plan or task chat alone, or the milestone chat (if any) and the project chat.
   const panels = canSwitch
     ? [milestoneTarget, projectTarget].filter((panel) => panel !== undefined)
     : [target];

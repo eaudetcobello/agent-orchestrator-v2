@@ -128,7 +128,7 @@ function handleSetModel(
 
 /** Checks a chat subject sent by the renderer. A project subject must name the project of the call. */
 function checkSubject(projectId: string, subject: ChatSubject): ChatSubject {
-  const kinds = ['task', 'milestone', 'project'];
+  const kinds = ['plan', 'task', 'milestone', 'project'];
   const valid =
     kinds.includes(subject?.kind) && typeof subject.id === 'string' && subject.id !== '';
   if (!valid || (subject.kind === 'project' && subject.id !== projectId)) {

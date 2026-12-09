@@ -96,6 +96,17 @@ function createSchema(): void {
   `);
 
   migrateChats();
+  migratePlanChats();
+}
+
+/** Renames the stored chats of kind 'task' to 'plan' once: they were the plan chats of the review dialog, before plain task chats existed. */
+function migratePlanChats(): void {
+  const version = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
+  if (version >= 1) {
+    return;
+  }
+  db.exec("UPDATE chat_messages SET kind = 'plan' WHERE kind = 'task'");
+  db.exec('PRAGMA user_version = 1');
 }
 
 function hasTable(table: string): boolean {
@@ -116,7 +127,7 @@ function migrateChats(): void {
     {
       table: 'legacy_task_chat_messages',
       insert: `INSERT INTO chat_messages (project_id, kind, subject_id, id, role, text, error, created_at)
-        SELECT project_id, 'task', task_id, id, role, text, error, created_at FROM legacy_task_chat_messages`,
+        SELECT project_id, 'plan', task_id, id, role, text, error, created_at FROM legacy_task_chat_messages`,
     },
     {
       table: 'milestone_chat_messages',
@@ -234,10 +245,10 @@ export function saveTaskChatSession(projectId: string, taskId: string, sessionId
   db.prepare(query).run(projectId, taskId, sessionId);
 }
 
-/** A chat with a session of its own. A task chat resumes the session of its task, in task_sessions. */
-export type OwnSessionSubject = Exclude<ChatSubject, { kind: 'task' }>;
+/** A chat with a session of its own. A plan chat resumes the session of its task, in task_sessions. */
+export type OwnSessionSubject = Exclude<ChatSubject, { kind: 'plan' }>;
 
-/** The agent session of a milestone or project chat, null before its first answer. */
+/** The agent session of a task, milestone or project chat, null before its first answer. */
 export function getChatSession(projectId: string, subject: OwnSessionSubject): string | null {
   const row = db
     .prepare(

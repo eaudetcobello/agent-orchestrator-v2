@@ -268,7 +268,7 @@ export default function App(): JSX.Element {
       });
     }
 
-    // The task graph provides folding itself.
+    // The task graph provides folding and chats itself.
     function ignore(): void {}
 
     return {
@@ -282,6 +282,8 @@ export default function App(): JSX.Element {
       setModel,
       hideDependents: ignore,
       showDependents: ignore,
+      chatAboutTask: ignore,
+      chatAboutMilestone: ignore,
     };
   }, [projectId]);
 

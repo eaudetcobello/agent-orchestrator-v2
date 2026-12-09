@@ -46,7 +46,7 @@ type TaskGraphProps = {
   onProjectChat: (milestone: ChatTarget | undefined) => void;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom, with a button on its left that opens the project chat. With a milestone chosen it can open a chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom, with a button on its left that opens the project chat. With a milestone chosen it can open a chat about the milestone and research, review or work on its tasks in order; with all tasks shown it has no buttons. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each. Mount it again (with a key) to reset the folds and the filter. */
 export function TaskGraph({
   tasks,
   runs,
@@ -196,8 +196,28 @@ export function TaskGraph({
       });
     }
 
-    return { ...parentActions, hideDependents, showDependents };
-  }, [parentActions, dependents]);
+    function chatAboutTask(task: BacklogTask): void {
+      onChat({ subject: { kind: 'task', id: task.id }, title: task.title });
+    }
+
+    function chatAboutMilestone(task: BacklogTask): void {
+      if (task.milestone) {
+        onChat({
+          subject: { kind: 'milestone', id: task.milestone.id },
+          title: task.milestone.title,
+          color: colors.get(task.milestone.id),
+        });
+      }
+    }
+
+    return {
+      ...parentActions,
+      hideDependents,
+      showDependents,
+      chatAboutTask,
+      chatAboutMilestone,
+    };
+  }, [parentActions, dependents, onChat, colors]);
 
   // Every running run, in the order of the tasks, whether a sequence or a task node started it.
   const runningRuns = useMemo((): Run[] => {
