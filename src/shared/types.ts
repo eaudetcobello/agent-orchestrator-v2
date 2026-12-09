@@ -158,6 +158,36 @@ export type ChatEvent =
       error: string | null;
     };
 
+/** The kinds of user action the work log records. */
+export type WorkLogAction =
+  | 'research'
+  | 'start'
+  | 'stop'
+  | 'merge'
+  | 'approvePlan'
+  | 'disapprovePlan'
+  | 'setStatus'
+  | 'archive'
+  | 'setModel'
+  | 'chat'
+  | 'startSequence'
+  | 'stopSequence';
+
+/** One action of the user in a project, with how it ended. */
+export type WorkLogEntry = {
+  id: number;
+  projectId: string;
+  /** When the action ended, as an ISO 8601 time. */
+  at: string;
+  action: WorkLogAction;
+  /** The task the action was on, null for a milestone, project or sequence action. */
+  taskId: string | null;
+  /** What was done, in words, for example `Set status to Done`. */
+  detail: string;
+  /** The error text of a failed action, null when it succeeded. */
+  error: string | null;
+};
+
 /** Call to stop receiving updates. */
 export type StopListening = () => void;
 
@@ -203,8 +233,12 @@ export type Api = {
   startSequence(projectId: string, kind: RunKind, taskIds: string[]): Promise<Sequence>;
   stopSequence(projectId: string): Promise<Sequence>;
 
+  /** The work log of a project, newest first. */
+  listWorkLog(projectId: string): Promise<WorkLogEntry[]>;
+
   onTasksChanged(callback: (change: TasksChange) => void): StopListening;
   onRunChanged(callback: (run: Run) => void): StopListening;
   onChatEvent(callback: (event: ChatEvent) => void): StopListening;
   onSequenceChanged(callback: (sequence: Sequence) => void): StopListening;
+  onWorkLogEntry(callback: (entry: WorkLogEntry) => void): StopListening;
 };

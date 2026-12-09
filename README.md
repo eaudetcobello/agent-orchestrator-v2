@@ -37,7 +37,7 @@ The IPC channel names are declared once in `src/shared/ipc.ts`, and the payload 
 
 Main process modules (`src/main/`):
 
-- `projects.ts` and `db.ts`: the imported projects, the selected project, the task sessions, the model choices and the chat messages, in a SQLite database in the app's user data folder.
+- `projects.ts` and `db.ts`: the imported projects, the selected project, the task sessions, the model choices, the plan reviews, the work log and the chat messages, in a SQLite database in the app's user data folder.
 - `backlog.ts`: task reads and edits through the `backlog` CLI, and the file watcher of the selected project.
 - `runs.ts`: the agent run of each task, with its state and last step. Runs live in memory and keep going when another project is selected.
 - `lifecycle.ts`: when a research or work run may start, what a done run must leave behind, and the merge of a done work run.
@@ -123,6 +123,10 @@ Requires [Node.js](https://nodejs.org/) and Git.
 - The right side is the plan chat of the task, in a sidebar that the Chat button of the header shows or hides. A hidden chat keeps its conversation. The agent resumes the session of the research run, so it remembers its research. It reads and edits tasks through the backlog tools, and creates, archives and restores tasks when asked. It cannot edit source files. Enter sends, Shift+Enter makes a new line. The answer streams as it is written, and the conversation is kept across restarts.
 - Every chat scrolls to its newest message while it is scrolled to the end. Scrolling up stops that until you scroll back down.
 - The Project chat button, left of the action bar, opens a chat in the project's root folder. Its agent has every Claude Code tool with no permission prompts, so it edits files and runs shell commands directly in the project checkout, not in a worktree. It has its own session, uses the default model, and its conversation is kept across restarts.
+
+### Work log
+
+- The Work log button at the right of the title bar opens a modal with your actions in the selected project, newest first: research, start, stop, merge, approve and disapprove a plan, status change, archive, model change, chat message, and the start and stop of a sequence. Each line shows the time, the task, what was done and, for a failed action, its error. The log is kept across restarts, holds the last 500 actions on screen, and the open modal adds new actions as they happen.
 
 ### Milestones and sequences
 

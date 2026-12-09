@@ -30,9 +30,12 @@ export const IPC = {
   sequenceStart: 'sequence:start',
   sequenceStop: 'sequence:stop',
 
+  workLogList: 'workLog:list',
+
   // Sent by the main process.
   tasksChanged: 'tasks:changed',
   runChanged: 'run:changed',
   chatEvent: 'chat:event',
   sequenceChanged: 'sequence:changed',
+  workLogEntry: 'workLog:entry',
 } as const;

@@ -16,6 +16,9 @@ import { TaskGraph } from './components/TaskGraph';
 import { PlanViewDialog } from './components/PlanView';
 import { ChatDialog, type ChatTarget } from './components/ChatDialog';
 import { ProjectSidebar } from './components/ProjectSidebar';
+import { WorkLogDialog } from './components/WorkLogDialog';
+import { HistoryIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { type TaskActions, TaskActionsContext } from './TaskActionsContext';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 
@@ -52,6 +55,7 @@ export default function App(): JSX.Element {
   const [sequence, setSequence] = useState<Sequence | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [chat, setChat] = useState<ChatTarget | null>(null);
+  const [workLogOpen, setWorkLogOpen] = useState(false);
 
   const eventCounts = useRef<EventCounts>(newEventCounts());
 
@@ -80,6 +84,7 @@ export default function App(): JSX.Element {
     setSequence(null);
     setReview(null);
     setChat(null);
+    setWorkLogOpen(false);
     if (projectId === null) {
       return;
     }
@@ -412,6 +417,18 @@ export default function App(): JSX.Element {
           <SidebarTrigger className="[-webkit-app-region:no-drag]" />
           Agent Orchestrator
           {project && <span className="text-muted-foreground">{project.name}</span>}
+          {project && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="ml-auto gap-1 [-webkit-app-region:no-drag]"
+              title="Your actions in this project"
+              onClick={() => setWorkLogOpen(true)}
+            >
+              <HistoryIcon />
+              Work log
+            </Button>
+          )}
         </header>
 
         <div className="min-h-0 flex-1">
@@ -441,6 +458,14 @@ export default function App(): JSX.Element {
               ? { index: review.index, total: review.queue.length, onMove: moveReview }
               : undefined
           }
+        />
+      )}
+
+      {workLogOpen && project && (
+        <WorkLogDialog
+          projectId={project.id}
+          projectName={project.name}
+          onClose={() => setWorkLogOpen(false)}
         />
       )}
 

@@ -6,6 +6,8 @@ import type {
   ModelKind,
   Project,
   TaskModels,
+  WorkLogAction,
+  WorkLogEntry,
 } from '../shared/types';
 import { MODELS } from '../shared/types';
 
@@ -83,6 +85,16 @@ function createSchema(): void {
       verdict TEXT NOT NULL,
       reviewed_at TEXT DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (project_id, task_id)
+    ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS work_log(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id TEXT NOT NULL,
+      at TEXT NOT NULL,
+      action TEXT NOT NULL,
+      task_id TEXT,
+      detail TEXT NOT NULL,
+      error TEXT
     ) STRICT;
 
     CREATE TABLE IF NOT EXISTS chat_messages(
@@ -221,6 +233,7 @@ export function deleteProject(projectId: string): void {
     'task_sessions',
     'task_models',
     'plan_reviews',
+    'work_log',
     'chat_messages',
     'chat_sessions',
   ];
@@ -389,6 +402,37 @@ export function savePlanReview(projectId: string, taskId: string, review: PlanRe
       DO UPDATE SET plan_hash = excluded.plan_hash, verdict = excluded.verdict,
         reviewed_at = excluded.reviewed_at`;
   db.prepare(query).run(projectId, taskId.toUpperCase(), review.planHash, review.verdict);
+}
+
+// Work log.
+
+/** The most entries the work log of a project returns. */
+const WORK_LOG_LIMIT = 500;
+
+/** Saves an entry of the work log and returns it with its id. */
+export function saveWorkLogEntry(entry: Omit<WorkLogEntry, 'id'>): WorkLogEntry {
+  const query = `INSERT INTO work_log (project_id, at, action, task_id, detail, error)
+    VALUES (?, ?, ?, ?, ?, ?)`;
+  const result = db
+    .prepare(query)
+    .run(entry.projectId, entry.at, entry.action, entry.taskId, entry.detail, entry.error);
+  return { ...entry, id: Number(result.lastInsertRowid) };
+}
+
+/** The last entries of a project's work log, newest first. */
+export function listWorkLog(projectId: string): WorkLogEntry[] {
+  const query = `SELECT * FROM work_log WHERE project_id = ? ORDER BY id DESC LIMIT ?`;
+  const rows = db.prepare(query).all(projectId, WORK_LOG_LIMIT);
+
+  return rows.map((row) => ({
+    id: Number(row.id),
+    projectId: String(row.project_id),
+    at: String(row.at),
+    action: String(row.action) as WorkLogAction,
+    taskId: row.task_id === null ? null : String(row.task_id),
+    detail: String(row.detail),
+    error: row.error === null ? null : String(row.error),
+  }));
 }
 
 // Chat messages.

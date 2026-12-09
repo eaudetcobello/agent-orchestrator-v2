@@ -21,6 +21,7 @@ import type {
   TaskModels,
   TasksChange,
   TaskStatus,
+  WorkLogEntry,
 } from './shared/types';
 
 /** Calls back with the payload of each event sent on a channel, until the returned function is called. */
@@ -118,6 +119,10 @@ const api: Api = {
     return ipcRenderer.invoke(IPC.sequenceStop, projectId);
   },
 
+  listWorkLog(projectId: string): Promise<WorkLogEntry[]> {
+    return ipcRenderer.invoke(IPC.workLogList, projectId);
+  },
+
   onTasksChanged(callback: (change: TasksChange) => void): StopListening {
     return listen(IPC.tasksChanged, callback);
   },
@@ -129,6 +134,9 @@ const api: Api = {
   },
   onSequenceChanged(callback: (sequence: Sequence) => void): StopListening {
     return listen(IPC.sequenceChanged, callback);
+  },
+  onWorkLogEntry(callback: (entry: WorkLogEntry) => void): StopListening {
+    return listen(IPC.workLogEntry, callback);
   },
 };
 
