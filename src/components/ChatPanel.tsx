@@ -9,7 +9,7 @@ import {
 } from 'react';
 import Markdown from 'react-markdown';
 import { LoaderCircleIcon } from 'lucide-react';
-import type { ChatMessage } from '../shared/types';
+import { type ChatMessage, type ChatSubject, sameSubject } from '../shared/types';
 import { chatReducer, initialChatState } from '../chat';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
@@ -17,8 +17,22 @@ import { cn } from '@/lib/utils';
 
 type ChatPanelProps = {
   projectId: string;
-  taskId: string;
+  subject: ChatSubject;
 };
+
+/** The hint shown in an empty chat and the placeholder of its text box. */
+function chatHints(subject: ChatSubject): { empty: string; placeholder: string } {
+  if (subject.kind === 'milestone') {
+    return {
+      empty: `Ask the agent about milestone ${subject.id} and its tasks.`,
+      placeholder: 'Ask about the milestone',
+    };
+  }
+  return {
+    empty: `Ask the agent about the plan of ${subject.id}.`,
+    placeholder: 'Ask about the plan',
+  };
+}
 
 type MessageBubbleProps = {
   message: ChatMessage;
@@ -54,8 +68,9 @@ function MessageBubble({ message, thinking }: MessageBubbleProps): JSX.Element {
   );
 }
 
-// Vertical chat column: the conversation of the task on top, updated as the agent answers, and a text box at the bottom.
-export function ChatPanel({ projectId, taskId }: ChatPanelProps): JSX.Element {
+// Vertical chat column: the conversation of a task or milestone on top, updated as the agent answers, and a text box at the bottom.
+export function ChatPanel({ projectId, subject }: ChatPanelProps): JSX.Element {
+  const { kind, id } = subject;
   const [state, dispatch] = useReducer(chatReducer, initialChatState);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -70,12 +85,12 @@ export function ChatPanel({ projectId, taskId }: ChatPanelProps): JSX.Element {
   // Listens before the first load, so no event sent during the load is missed.
   useEffect(() => {
     return window.electronAPI.onChatEvent((event) => {
-      if (event.projectId === projectId && event.taskId === taskId) {
+      if (event.projectId === projectId && sameSubject(event.subject, { kind, id })) {
         eventCount.current += 1;
         dispatch({ type: 'event', event });
       }
     });
-  }, [projectId, taskId]);
+  }, [projectId, kind, id]);
 
   // Loads the conversation on mount and each time an event could not be applied.
   const needsLoad = conversation === null || state.stale;
@@ -86,7 +101,7 @@ export function ChatPanel({ projectId, taskId }: ChatPanelProps): JSX.Element {
 
     let ignore = false;
     const before = eventCount.current;
-    window.electronAPI.getChat(projectId, taskId).then(
+    window.electronAPI.getChat(projectId, { kind, id }).then(
       (loaded) => {
         if (ignore) {
           return;
@@ -109,7 +124,7 @@ export function ChatPanel({ projectId, taskId }: ChatPanelProps): JSX.Element {
     return () => {
       ignore = true;
     };
-  }, [projectId, taskId, needsLoad, reloads]);
+  }, [projectId, kind, id, needsLoad, reloads]);
 
   const disabled = !conversation || conversation.answering || sending;
 
@@ -122,7 +137,7 @@ export function ChatPanel({ projectId, taskId }: ChatPanelProps): JSX.Element {
     setSending(true);
     setSendError(null);
     try {
-      const sent = await window.electronAPI.sendChatMessage(projectId, taskId, text);
+      const sent = await window.electronAPI.sendChatMessage(projectId, subject, text);
       setDraft('');
       dispatch({ type: 'loaded', conversation: sent });
     } catch (error) {
@@ -148,13 +163,14 @@ export function ChatPanel({ projectId, taskId }: ChatPanelProps): JSX.Element {
 
   const messages = conversation?.messages ?? [];
   const lastId = messages.length - 1;
+  const hints = chatHints(subject);
 
   return (
     <div className="flex h-full flex-col gap-2">
       <div className="flex flex-1 flex-col gap-2 overflow-y-auto text-sm">
         {loadError && <p className="text-destructive">Cannot load the chat: {loadError}</p>}
         {conversation && messages.length === 0 && (
-          <p className="text-muted-foreground">Ask the agent about the plan of {taskId}.</p>
+          <p className="text-muted-foreground">{hints.empty}</p>
         )}
 
         {messages.map((message) => (
@@ -174,7 +190,7 @@ export function ChatPanel({ projectId, taskId }: ChatPanelProps): JSX.Element {
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={handleKeyDown}
           disabled={disabled}
-          placeholder="Ask about the plan"
+          placeholder={hints.placeholder}
         />
         {sendError && <p className="text-sm text-destructive">{sendError}</p>}
         <Button type="submit" className="self-end" disabled={disabled || draft.trim() === ''}>

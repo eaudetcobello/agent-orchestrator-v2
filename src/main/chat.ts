@@ -1,20 +1,29 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { ChatEvent, ChatMessage, Conversation, Project } from '../shared/types';
+import type {
+  ChatEvent,
+  ChatMessage,
+  ChatSubject,
+  Conversation,
+  Model,
+  Project,
+} from '../shared/types';
 import { chatOptions, chatPrompt } from './claude';
 import {
+  getMilestoneSession,
   getModels,
   getTaskSession,
   listChatMessages,
   saveChatMessage,
   saveChatSession,
+  saveMilestoneSession,
 } from './db';
 import { isBusy, RunConflictError } from './runs';
 
-/** Thrown when a message is sent to a task whose agent is still answering. */
+/** Thrown when a message is sent to a chat whose agent is still answering. */
 export class ChatBusyError extends Error {
-  constructor(taskId: string) {
-    super(`Task ${taskId} is already answering a message`);
+  constructor(subject: ChatSubject) {
+    super(`${subjectName(subject)} is already answering a message`);
     this.name = 'ChatBusyError';
   }
 }
@@ -27,7 +36,7 @@ type ChatEntry = {
   sessionId: string | null;
 };
 
-/** Project id to task id to the conversation of that task. Loaded from the database on first use. */
+/** Project id to subject key to the conversation of that subject. Loaded from the database on first use. */
 const chatsByProject = new Map<string, Map<string, ChatEntry>>();
 
 let notifyChatEvent: (event: ChatEvent) => void = () => {};
@@ -37,54 +46,87 @@ export function onChatEvent(listener: (event: ChatEvent) => void): void {
   notifyChatEvent = listener;
 }
 
-function copyConversation(conversation: Conversation): Conversation {
-  return { ...conversation, messages: conversation.messages.map((message) => ({ ...message })) };
+/** "Task TASK-1" or "Milestone m-1", for error texts. */
+function subjectName(subject: ChatSubject): string {
+  return `${subject.kind === 'task' ? 'Task' : 'Milestone'} ${subject.id}`;
 }
 
-function chatEntry(projectId: string, taskId: string): ChatEntry {
+/** The key of a subject in a project's chats, so a task and a milestone never share one. */
+function subjectKey(subject: ChatSubject): string {
+  return `${subject.kind}:${subject.id}`;
+}
+
+function copyConversation(conversation: Conversation): Conversation {
+  return {
+    ...conversation,
+    subject: { ...conversation.subject },
+    messages: conversation.messages.map((message) => ({ ...message })),
+  };
+}
+
+function chatEntry(projectId: string, subject: ChatSubject): ChatEntry {
   let chats = chatsByProject.get(projectId);
   if (!chats) {
     chats = new Map();
     chatsByProject.set(projectId, chats);
   }
 
-  let entry = chats.get(taskId);
+  const key = subjectKey(subject);
+  let entry = chats.get(key);
   if (!entry) {
-    const messages = listChatMessages(projectId, taskId);
+    const messages = listChatMessages(projectId, subject);
     entry = {
-      conversation: { projectId, taskId, answering: false, messages },
+      conversation: { projectId, subject: { ...subject }, answering: false, messages },
       controller: null,
       sessionId: null,
     };
-    chats.set(taskId, entry);
+    chats.set(key, entry);
   }
   return entry;
 }
 
-export function getConversation(projectId: string, taskId: string): Conversation {
-  return copyConversation(chatEntry(projectId, taskId).conversation);
+export function getConversation(projectId: string, subject: ChatSubject): Conversation {
+  return copyConversation(chatEntry(projectId, subject).conversation);
 }
 
-export function isAnswering(projectId: string, taskId: string): boolean {
-  return chatsByProject.get(projectId)?.get(taskId)?.conversation.answering ?? false;
+export function isAnswering(projectId: string, subject: ChatSubject): boolean {
+  return chatsByProject.get(projectId)?.get(subjectKey(subject))?.conversation.answering ?? false;
 }
 
-/** Sends a message to the agent of a task and returns the conversation at once. The answer streams as chat events. The agent resumes the session of the task's research run, so it remembers the research. Throws RunConflictError while a run is running on the task and ChatBusyError while the agent answers. */
-export function sendChatMessage(project: Project, taskId: string, text: string): Conversation {
-  if (isBusy(project.id, taskId)) {
-    throw new RunConflictError(taskId);
+/** The session the agent resumes and the model it answers with. A task chat resumes the session of the task's research run, so it remembers the research, and uses the task's research model. A milestone chat resumes its own session with the default model. */
+function chatSetup(
+  projectId: string,
+  subject: ChatSubject,
+): { sessionId: string | null; model: Model | null } {
+  if (subject.kind === 'milestone') {
+    return { sessionId: getMilestoneSession(projectId, subject.id), model: null };
+  }
+  return {
+    sessionId: getTaskSession(projectId, subject.id)?.sessionId ?? null,
+    model: getModels(projectId, subject.id).research,
+  };
+}
+
+/** Sends a message to the agent of a task or milestone and returns the conversation at once. The answer streams as chat events. Throws RunConflictError while a run is running on the task of a task chat, and ChatBusyError while the agent answers. */
+export function sendChatMessage(
+  project: Project,
+  subject: ChatSubject,
+  text: string,
+): Conversation {
+  if (subject.kind === 'task' && isBusy(project.id, subject.id)) {
+    throw new RunConflictError(subject.id);
   }
 
-  const entry = chatEntry(project.id, taskId);
+  const entry = chatEntry(project.id, subject);
   const { conversation } = entry;
   if (conversation.answering) {
-    throw new ChatBusyError(taskId);
+    throw new ChatBusyError(subject);
   }
 
   const { messages } = conversation;
   const question: ChatMessage = { id: messages.length, role: 'user', text, error: null };
   messages.push(question);
-  saveChatMessage(project.id, taskId, question);
+  saveChatMessage(project.id, subject, question);
 
   const answer: ChatMessage = { id: messages.length, role: 'assistant', text: '', error: null };
   messages.push(answer);
@@ -94,17 +136,16 @@ export function sendChatMessage(project: Project, taskId: string, text: string):
   entry.controller = controller;
   entry.sessionId = null;
 
-  emit({ kind: 'message', projectId: project.id, taskId, message: { ...question } });
-  emit({ kind: 'message', projectId: project.id, taskId, message: { ...answer } });
+  emit({ kind: 'message', projectId: project.id, subject, message: { ...question } });
+  emit({ kind: 'message', projectId: project.id, subject, message: { ...answer } });
 
-  const session = getTaskSession(project.id, taskId);
-  const model = getModels(project.id, taskId).research;
-  const options = chatOptions(project.path, session?.sessionId ?? null, model);
+  const { sessionId, model } = chatSetup(project.id, subject);
+  const options = chatOptions(project.path, sessionId, model);
 
   let stream: AsyncIterable<SDKMessage> | undefined;
   try {
     stream = query({
-      prompt: chatPrompt(taskId, text),
+      prompt: chatPrompt(subject, text),
       options: { ...options, abortController: controller },
     });
   } catch (error) {
@@ -142,10 +183,10 @@ async function consumeAnswer(
   stream: AsyncIterable<SDKMessage>,
 ): Promise<void> {
   function append(text: string): void {
-    const { projectId, taskId } = entry.conversation;
+    const { projectId, subject } = entry.conversation;
     const offset = answer.text.length;
     answer.text += text;
-    emit({ kind: 'delta', projectId, taskId, messageId: answer.id, offset, text });
+    emit({ kind: 'delta', projectId, subject, messageId: answer.id, offset, text });
   }
 
   try {
@@ -196,22 +237,31 @@ async function consumeAnswer(
 /** Ends the answer of a conversation with its error text, null on success, and saves it. */
 function endAnswer(entry: ChatEntry, answer: ChatMessage, error: string | null): void {
   const { conversation } = entry;
-  const { projectId, taskId } = conversation;
+  const { projectId, subject } = conversation;
 
   answer.error = error;
   conversation.answering = false;
   entry.controller = null;
 
   // The project may have been removed while the agent answered: then nothing is saved.
-  const forgotten = chatsByProject.get(projectId)?.get(taskId) !== entry;
+  const forgotten = chatsByProject.get(projectId)?.get(subjectKey(subject)) !== entry;
   if (!forgotten) {
-    saveChatMessage(projectId, taskId, answer);
-    if (entry.sessionId !== null) {
-      saveChatSession(projectId, taskId, entry.sessionId);
-    }
+    saveChatMessage(projectId, subject, answer);
+    saveSession(projectId, subject, entry.sessionId);
   }
 
-  emit({ kind: 'end', projectId, taskId, messageId: answer.id, error });
+  emit({ kind: 'end', projectId, subject, messageId: answer.id, error });
+}
+
+function saveSession(projectId: string, subject: ChatSubject, sessionId: string | null): void {
+  if (sessionId === null) {
+    return;
+  }
+  if (subject.kind === 'task') {
+    saveChatSession(projectId, subject.id, sessionId);
+  } else {
+    saveMilestoneSession(projectId, subject.id, sessionId);
+  }
 }
 
 function emit(event: ChatEvent): void {

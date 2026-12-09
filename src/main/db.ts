@@ -1,5 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
-import type { ChatMessage, Model, ModelKind, Project, TaskModels } from '../shared/types';
+import type {
+  ChatMessage,
+  ChatSubject,
+  Model,
+  ModelKind,
+  Project,
+  TaskModels,
+} from '../shared/types';
 import { MODELS } from '../shared/types';
 
 let db: DatabaseSync;
@@ -57,6 +64,25 @@ export function open(path: string): DatabaseSync {
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (project_id, task_id, id)
     ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS milestone_chat_messages(
+      project_id TEXT NOT NULL,
+      milestone_id TEXT NOT NULL,
+      id INTEGER NOT NULL,
+      role TEXT NOT NULL,
+      text TEXT NOT NULL,
+      error TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (project_id, milestone_id, id)
+    ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS milestone_sessions(
+      project_id TEXT NOT NULL,
+      milestone_id TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, milestone_id)
+    ) STRICT;
   `);
 
   return db;
@@ -96,7 +122,15 @@ export function insertProject(project: Project): void {
 
 /** Deletes a project and everything the app stored about its tasks. */
 export function deleteProject(projectId: string): void {
-  for (const table of ['projects', 'task_sessions', 'task_models', 'chat_messages']) {
+  const tables = [
+    'projects',
+    'task_sessions',
+    'task_models',
+    'chat_messages',
+    'milestone_chat_messages',
+    'milestone_sessions',
+  ];
+  for (const table of tables) {
     const column = table === 'projects' ? 'id' : 'project_id';
     db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).run(projectId);
   }
@@ -145,6 +179,27 @@ export function saveChatSession(projectId: string, taskId: string, sessionId: st
       DO UPDATE SET session_id = excluded.session_id, updated_at = excluded.updated_at`;
 
   db.prepare(query).run(projectId, taskId, sessionId);
+}
+
+/** The agent session of a milestone chat, null before its first answer. */
+export function getMilestoneSession(projectId: string, milestoneId: string): string | null {
+  const row = db
+    .prepare('SELECT session_id FROM milestone_sessions WHERE project_id = ? AND milestone_id = ?')
+    .get(projectId, milestoneId);
+  return row === undefined ? null : String(row.session_id);
+}
+
+export function saveMilestoneSession(
+  projectId: string,
+  milestoneId: string,
+  sessionId: string,
+): void {
+  const query = `INSERT INTO milestone_sessions (project_id, milestone_id, session_id, updated_at)
+    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT (project_id, milestone_id)
+      DO UPDATE SET session_id = excluded.session_id, updated_at = excluded.updated_at`;
+
+  db.prepare(query).run(projectId, milestoneId, sessionId);
 }
 
 export function getTaskSession(projectId: string, taskId: string): TaskSession | null {
@@ -213,12 +268,21 @@ export function setModel(
 
 // Chat messages.
 
-export function listChatMessages(projectId: string, taskId: string): ChatMessage[] {
+/** The table and id column that hold the messages of a chat subject. */
+function messagesTable(subject: ChatSubject): { table: string; column: string } {
+  if (subject.kind === 'milestone') {
+    return { table: 'milestone_chat_messages', column: 'milestone_id' };
+  }
+  return { table: 'chat_messages', column: 'task_id' };
+}
+
+export function listChatMessages(projectId: string, subject: ChatSubject): ChatMessage[] {
+  const { table, column } = messagesTable(subject);
   const rows = db
     .prepare(
-      'SELECT id, role, text, error FROM chat_messages WHERE project_id = ? AND task_id = ? ORDER BY id',
+      `SELECT id, role, text, error FROM ${table} WHERE project_id = ? AND ${column} = ? ORDER BY id`,
     )
-    .all(projectId, taskId);
+    .all(projectId, subject.id);
 
   return rows.map((row) => ({
     id: Number(row.id),
@@ -228,10 +292,22 @@ export function listChatMessages(projectId: string, taskId: string): ChatMessage
   }));
 }
 
-export function saveChatMessage(projectId: string, taskId: string, message: ChatMessage): void {
-  const query = `INSERT INTO chat_messages (project_id, task_id, id, role, text, error)
+export function saveChatMessage(
+  projectId: string,
+  subject: ChatSubject,
+  message: ChatMessage,
+): void {
+  const { table, column } = messagesTable(subject);
+  const query = `INSERT INTO ${table} (project_id, ${column}, id, role, text, error)
     VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT (project_id, task_id, id)
+    ON CONFLICT (project_id, ${column}, id)
       DO UPDATE SET text = excluded.text, error = excluded.error`;
-  db.prepare(query).run(projectId, taskId, message.id, message.role, message.text, message.error);
+  db.prepare(query).run(
+    projectId,
+    subject.id,
+    message.id,
+    message.role,
+    message.text,
+    message.error,
+  );
 }

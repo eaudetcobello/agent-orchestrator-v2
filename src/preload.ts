@@ -7,6 +7,7 @@ import type {
   Api,
   BacklogTask,
   ChatEvent,
+  ChatSubject,
   Conversation,
   ImportResult,
   Model,
@@ -94,11 +95,11 @@ const api: Api = {
     return ipcRenderer.invoke(IPC.modelsSet, projectId, taskId, kind, model);
   },
 
-  getChat(projectId: string, taskId: string): Promise<Conversation> {
-    return ipcRenderer.invoke(IPC.chatGet, projectId, taskId);
+  getChat(projectId: string, subject: ChatSubject): Promise<Conversation> {
+    return ipcRenderer.invoke(IPC.chatGet, projectId, subject);
   },
-  sendChatMessage(projectId: string, taskId: string, text: string): Promise<Conversation> {
-    return ipcRenderer.invoke(IPC.chatSend, projectId, taskId, text);
+  sendChatMessage(projectId: string, subject: ChatSubject, text: string): Promise<Conversation> {
+    return ipcRenderer.invoke(IPC.chatSend, projectId, subject, text);
   },
 
   getSequence(projectId: string): Promise<Sequence | null> {

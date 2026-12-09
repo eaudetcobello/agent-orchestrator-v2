@@ -157,7 +157,7 @@ export function PlanViewDialog({
           </div>
 
           <div className="w-96 border-l pl-4">
-            <ChatPanel key={taskId} projectId={projectId} taskId={taskId} />
+            <ChatPanel key={taskId} projectId={projectId} subject={{ kind: 'task', id: taskId }} />
           </div>
         </div>
       </DialogContent>

@@ -3,6 +3,7 @@ import { IPC } from '../shared/ipc';
 import { MODELS } from '../shared/types';
 import type {
   BacklogTask,
+  ChatSubject,
   Conversation,
   ImportResult,
   Model,
@@ -125,16 +126,25 @@ function handleSetModel(
   return setModel(getProject(projectId).id, taskId, kind, model);
 }
 
+/** Checks a chat subject sent by the renderer. */
+function checkSubject(subject: ChatSubject): ChatSubject {
+  const validKind = subject?.kind === 'task' || subject?.kind === 'milestone';
+  if (!validKind || typeof subject.id !== 'string' || subject.id === '') {
+    throw new Error('Unknown chat subject');
+  }
+  return { kind: subject.kind, id: subject.id };
+}
+
 function handleSendChat(
   _event: IpcMainInvokeEvent,
   projectId: string,
-  taskId: string,
+  subject: ChatSubject,
   text: string,
 ): Conversation {
   if (text.trim() === '') {
     throw new Error('The message is empty');
   }
-  return sendChatMessage(getProject(projectId), taskId, text);
+  return sendChatMessage(getProject(projectId), checkSubject(subject), text);
 }
 
 function handleStartSequence(
@@ -193,8 +203,8 @@ export function registerIpcHandlers(): void {
   );
   ipcMain.handle(IPC.modelsSet, handleSetModel);
 
-  ipcMain.handle(IPC.chatGet, (_event, projectId: string, taskId: string) =>
-    getConversation(getProject(projectId).id, taskId),
+  ipcMain.handle(IPC.chatGet, (_event, projectId: string, subject: ChatSubject) =>
+    getConversation(getProject(projectId).id, checkSubject(subject)),
   );
   ipcMain.handle(IPC.chatSend, handleSendChat);
 

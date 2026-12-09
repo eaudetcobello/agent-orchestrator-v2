@@ -104,7 +104,15 @@ export type Sequence = {
   error: string | null;
 };
 
-/** One message of a task chat. `id` is its index in the conversation. */
+/** What a chat is about: one task, or one milestone and its tasks. */
+export type ChatSubject = { kind: 'task'; id: string } | { kind: 'milestone'; id: string };
+
+/** True when both subjects name the same task or the same milestone. */
+export function sameSubject(a: ChatSubject, b: ChatSubject): boolean {
+  return a.kind === b.kind && a.id === b.id;
+}
+
+/** One message of a chat. `id` is its index in the conversation. */
 export type ChatMessage = {
   id: number;
   role: 'user' | 'assistant';
@@ -113,10 +121,10 @@ export type ChatMessage = {
   error: string | null;
 };
 
-/** The chat of one task with its agent. */
+/** The chat of one subject with its agent. */
 export type Conversation = {
   projectId: string;
-  taskId: string;
+  subject: ChatSubject;
   /** True while the agent answers the last message. */
   answering: boolean;
   messages: ChatMessage[];
@@ -124,17 +132,23 @@ export type Conversation = {
 
 /** A change of a conversation, streamed to the renderer while the agent answers. */
 export type ChatEvent =
-  | { kind: 'message'; projectId: string; taskId: string; message: ChatMessage }
+  | { kind: 'message'; projectId: string; subject: ChatSubject; message: ChatMessage }
   /** Text appended to a message. `offset` is the length of its text before the append. */
   | {
       kind: 'delta';
       projectId: string;
-      taskId: string;
+      subject: ChatSubject;
       messageId: number;
       offset: number;
       text: string;
     }
-  | { kind: 'end'; projectId: string; taskId: string; messageId: number; error: string | null };
+  | {
+      kind: 'end';
+      projectId: string;
+      subject: ChatSubject;
+      messageId: number;
+      error: string | null;
+    };
 
 /** Call to stop receiving updates. */
 export type StopListening = () => void;
@@ -169,9 +183,9 @@ export type Api = {
     model: Model | null,
   ): Promise<TaskModels>;
 
-  getChat(projectId: string, taskId: string): Promise<Conversation>;
+  getChat(projectId: string, subject: ChatSubject): Promise<Conversation>;
   /** Sends a message and resolves at once. The answer streams through onChatEvent. */
-  sendChatMessage(projectId: string, taskId: string, text: string): Promise<Conversation>;
+  sendChatMessage(projectId: string, subject: ChatSubject, text: string): Promise<Conversation>;
 
   getSequence(projectId: string): Promise<Sequence | null>;
   startSequence(projectId: string, kind: RunKind, taskIds: string[]): Promise<Sequence>;

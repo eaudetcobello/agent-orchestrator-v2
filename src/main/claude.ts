@@ -1,10 +1,11 @@
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Model } from '../shared/types';
+import type { ChatSubject, Model } from '../shared/types';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
 import researchPromptRaw from './prompts/research.md?raw';
 import chatPromptRaw from './prompts/chat.md?raw';
+import milestoneChatPromptRaw from './prompts/milestone-chat.md?raw';
 import workPromptRaw from './prompts/work.md?raw';
 
 export const RESEARCH_TOOLS = ['Read', 'Glob', 'Grep'];
@@ -20,10 +21,13 @@ export const RESEARCH_BACKLOG_TOOLS = [
   'get_backlog_instructions',
 ].map((name) => `mcp__backlog__${name}`);
 
-/** The backlog tools a chat may call on top of those of a research run, so it can create, archive and restore tasks. */
-export const CHAT_BACKLOG_TOOLS = ['task_create', 'task_archive', 'task_restore'].map(
-  (name) => `mcp__backlog__${name}`,
-);
+/** The backlog tools a chat may call on top of those of a research run, so it can create, archive and restore tasks and find milestones. */
+export const CHAT_BACKLOG_TOOLS = [
+  'task_create',
+  'task_archive',
+  'task_restore',
+  'milestone_list',
+].map((name) => `mcp__backlog__${name}`);
 
 /** Loom, the shared memory and code index served by the local Docker install in ~/.loom. */
 export const LOOM_MCP_URL = 'http://127.0.0.1:7777/mcp?toolset=coding';
@@ -69,9 +73,12 @@ export function researchPrompt(taskId: string): string {
   return fillTemplate(researchPromptRaw, { taskId });
 }
 
-/** The prompt of a chat message: how to handle the task, then the user's text. */
-export function chatPrompt(taskId: string, text: string): string {
-  const context = fillTemplate(chatPromptRaw, { taskId });
+/** The prompt of a chat message: how to handle its task or milestone, then the user's text. */
+export function chatPrompt(subject: ChatSubject, text: string): string {
+  const context =
+    subject.kind === 'task'
+      ? fillTemplate(chatPromptRaw, { taskId: subject.id })
+      : fillTemplate(milestoneChatPromptRaw, { milestoneId: subject.id });
   return `${context}\n\nUser message:\n${text}`;
 }
 

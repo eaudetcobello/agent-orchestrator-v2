@@ -1,4 +1,4 @@
-import type { ChatEvent, Conversation } from './shared/types';
+import { type ChatEvent, type Conversation, sameSubject } from './shared/types';
 
 /** The conversation the chat panel shows. `stale` is true when an event could not be applied, so the panel loads the conversation again. */
 export type ChatState = { conversation: Conversation | null; stale: boolean };
@@ -22,7 +22,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   const ours =
     conversation !== null &&
     event.projectId === conversation.projectId &&
-    event.taskId === conversation.taskId;
+    sameSubject(event.subject, conversation.subject);
   if (!ours) {
     return state;
   }

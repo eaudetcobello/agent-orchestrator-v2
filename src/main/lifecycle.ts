@@ -32,7 +32,7 @@ export type SequenceStep = {
 
 /** Refuses a run while the chat agent of the task answers, since both use the task's session. */
 function refuseWhileAnswering(project: Project, taskId: string): void {
-  if (isAnswering(project.id, taskId)) {
+  if (isAnswering(project.id, { kind: 'task', id: taskId })) {
     throw new RunRefusedError(`Task ${taskId} is answering a chat message`);
   }
 }
