@@ -3,15 +3,13 @@ import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatEvent, ChatMessage, ChatSubject, Conversation, Project } from '../shared/types';
 import { chatOptions, chatPrompt, projectChatOptions } from './claude';
 import {
-  getMilestoneSession,
+  getChatSession,
   getModels,
-  getProjectSession,
   getTaskSession,
   listChatMessages,
   saveChatMessage,
+  saveTaskChatSession,
   saveChatSession,
-  saveMilestoneSession,
-  saveProjectSession,
 } from './db';
 import { isBusy, RunConflictError } from './runs';
 
@@ -97,9 +95,9 @@ function chatSetup(project: Project, subject: ChatSubject): Options {
       return chatOptions(project.path, sessionId, getModels(project.id, subject.id).research);
     }
     case 'milestone':
-      return chatOptions(project.path, getMilestoneSession(project.id, subject.id), null);
+      return chatOptions(project.path, getChatSession(project.id, subject), null);
     case 'project':
-      return projectChatOptions(project.path, getProjectSession(project.id));
+      return projectChatOptions(project.path, getChatSession(project.id, subject));
   }
 }
 
@@ -252,17 +250,11 @@ function saveSession(projectId: string, subject: ChatSubject, sessionId: string 
   if (sessionId === null) {
     return;
   }
-  switch (subject.kind) {
-    case 'task':
-      saveChatSession(projectId, subject.id, sessionId);
-      break;
-    case 'milestone':
-      saveMilestoneSession(projectId, subject.id, sessionId);
-      break;
-    case 'project':
-      saveProjectSession(projectId, sessionId);
-      break;
+  if (subject.kind === 'task') {
+    saveTaskChatSession(projectId, subject.id, sessionId);
+    return;
   }
+  saveChatSession(projectId, subject, sessionId);
 }
 
 function emit(event: ChatEvent): void {
