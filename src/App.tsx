@@ -738,7 +738,9 @@ export default function App(): JSX.Element {
         <PlanViewDialog
           projectId={projectId}
           taskId={review.queue[review.index]}
+          run={runs[review.queue[review.index]]}
           onClose={() => setReview(null)}
+          onResearch={actions.research}
           onShowHistory={setHistoryTaskId}
           walk={
             review.queue.length > 1

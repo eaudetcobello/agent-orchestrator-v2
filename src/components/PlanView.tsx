@@ -4,13 +4,15 @@ import {
   CheckIcon,
   CheckSquareIcon,
   HistoryIcon,
+  LoaderCircleIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
   SquareIcon,
   ThumbsDownIcon,
   XIcon,
 } from 'lucide-react';
-import type { Task } from '../shared/types';
+import type { Run, Task } from '../shared/types';
+import { taskReadiness } from '../shared/readiness';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
 import { ChatPanel } from './ChatPanel';
@@ -26,7 +28,11 @@ export type ReviewWalk = {
 type PlanViewDialogProps = {
   projectId: string;
   taskId: string;
+  /** The last run of the shown task, which decides whether Research is allowed. */
+  run: Run | undefined;
   onClose(): void;
+  /** Starts a research run that writes the plan of the shown task. */
+  onResearch(taskId: string): void;
   /** Opens the history of the shown task above the plan view. */
   onShowHistory(taskId: string): void;
   walk?: ReviewWalk;
@@ -75,25 +81,60 @@ function TaskContent({ task }: TaskContentProps): JSX.Element {
 
 type ApprovalBarProps = {
   task: Task;
+  run: Run | undefined;
   /** True while an approval change is being saved. */
   saving: boolean;
   error: string | null;
   onApprove(): void;
   onDisapprove(): void;
+  onResearch(): void;
 };
 
-// The footer under the plan: whether it is approved, and the Approve and Disapprove buttons.
+type ResearchBarProps = {
+  task: Task;
+  run: Run | undefined;
+  onResearch(): void;
+};
+
+// The footer of a task without a plan: a Research button that writes one, disabled while readiness refuses it.
+function ResearchBar({ task, run, onResearch }: ResearchBarProps): JSX.Element {
+  const researching = run?.state === 'running' && run.kind === 'research';
+  const refusal = taskReadiness(task, run).research;
+
+  let state = 'No plan to approve yet.';
+  if (researching) {
+    state = 'Researching: the plan shows here once written.';
+  } else if (refusal !== null) {
+    state = refusal;
+  }
+
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-t pt-3">
+      <span className="text-sm text-muted-foreground">{state}</span>
+      <Button size="sm" className="ml-auto" disabled={refusal !== null} onClick={onResearch}>
+        {researching && <LoaderCircleIcon className="animate-spin" />}
+        Research
+      </Button>
+    </div>
+  );
+}
+
+// The footer under the plan: whether it is approved, and the Approve and Disapprove buttons. A task without a plan gets the Research bar instead.
 function ApprovalBar({
   task,
+  run,
   saving,
   error,
   onApprove,
   onDisapprove,
+  onResearch,
 }: ApprovalBarProps): JSX.Element {
-  let state = 'Not approved: Start stays disabled until you approve the plan.';
   if (!task.hasPlan) {
-    state = 'No plan to approve yet.';
-  } else if (task.planApproved) {
+    return <ResearchBar task={task} run={run} onResearch={onResearch} />;
+  }
+
+  let state = 'Not approved: Start stays disabled until you approve the plan.';
+  if (task.planApproved) {
     state = 'Approved.';
   } else if (task.planDisapproved) {
     state = 'Disapproved: ask the chat for changes, then approve the new plan.';
@@ -108,13 +149,13 @@ function ApprovalBar({
         variant="outline"
         size="sm"
         className="ml-auto"
-        disabled={saving || !task.hasPlan}
+        disabled={saving}
         onClick={onDisapprove}
       >
         {task.planDisapproved ? <XIcon className="text-destructive" /> : <ThumbsDownIcon />}
         {task.planDisapproved ? 'Disapproved' : 'Disapprove'}
       </Button>
-      <Button size="sm" disabled={saving || !task.hasPlan} onClick={onApprove}>
+      <Button size="sm" disabled={saving} onClick={onApprove}>
         <CheckIcon />
         {task.planApproved ? 'Approved' : 'Approve'}
       </Button>
@@ -127,7 +168,9 @@ function ApprovalBar({
 export function PlanViewDialog({
   projectId,
   taskId,
+  run,
   onClose,
+  onResearch,
   onShowHistory,
   walk,
 }: PlanViewDialogProps): JSX.Element {
@@ -282,10 +325,12 @@ export function PlanViewDialog({
             {task && (
               <ApprovalBar
                 task={task}
+                run={run}
                 saving={saving}
                 error={approvalError}
                 onApprove={() => void approve(task)}
                 onDisapprove={() => void disapprove(task)}
+                onResearch={() => onResearch(task.id)}
               />
             )}
           </div>
