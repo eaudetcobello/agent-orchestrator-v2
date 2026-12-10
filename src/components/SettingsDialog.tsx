@@ -1,7 +1,15 @@
 import { type JSX, useEffect, useState } from 'react';
-import { CpuIcon, type LucideIcon, SlidersHorizontalIcon } from 'lucide-react';
+import { CpuIcon, type LucideIcon, PlugIcon, SlidersHorizontalIcon } from 'lucide-react';
 import { DEFAULT_MODEL_KINDS, FALLBACK_MODELS, GRAPH_LAYOUTS, MODELS } from '../shared/types';
-import type { AppSettings, DefaultModelKind, GraphLayout, Model } from '../shared/types';
+import type {
+  AppSettings,
+  Connector,
+  ConnectorStatus,
+  DefaultModelKind,
+  GraphLayout,
+  Model,
+} from '../shared/types';
+import { Button } from './ui/button';
 import { errorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -30,7 +38,7 @@ const KIND_LABELS: Record<DefaultModelKind, { title: string; hint: string }> = {
   recap: { title: 'Work log summary', hint: 'The daily recap of the work log' },
 };
 
-type SectionId = 'general' | 'models';
+type SectionId = 'general' | 'models' | 'connectors';
 
 type Section = {
   id: SectionId;
@@ -52,6 +60,13 @@ const SECTIONS: Section[] = [
     title: 'Models',
     description: 'The default model of each agent. A task with its own model keeps it.',
     icon: CpuIcon,
+  },
+  {
+    id: 'connectors',
+    title: 'Connectors',
+    description:
+      'The MCP servers the agent that opens a milestone PR can use. Add or remove servers with claude mcp add and claude mcp remove.',
+    icon: PlugIcon,
   },
 ];
 
@@ -152,6 +167,159 @@ function GeneralSection({ graphLayout, onGraphLayoutChange }: GeneralSectionProp
   );
 }
 
+const STATUS_LABELS: Record<ConnectorStatus['status'], { text: string; className: string }> = {
+  connected: { text: 'Connected', className: 'text-green-600' },
+  'needs-auth': { text: 'Needs sign-in', className: 'text-amber-600' },
+  failed: { text: 'Failed', className: 'text-destructive' },
+  pending: { text: 'No answer', className: 'text-muted-foreground' },
+  disabled: { text: 'Disabled', className: 'text-muted-foreground' },
+};
+
+type StatusTextProps = {
+  status: ConnectorStatus;
+};
+
+// How a server answered the check: its state, its tool count once connected, and how to fix it otherwise.
+function StatusText({ status }: StatusTextProps): JSX.Element {
+  const label = STATUS_LABELS[status.status];
+  let hint = '';
+  if (status.status === 'connected') {
+    hint = `${status.tools} ${status.tools === 1 ? 'tool' : 'tools'}`;
+  } else if (status.status === 'needs-auth') {
+    hint = 'Sign in with /mcp in Claude Code';
+  } else if (status.error) {
+    hint = status.error;
+  }
+
+  return (
+    <span className="text-xs" title={hint}>
+      <span className={label.className}>{label.text}</span>
+      {hint && <span className="text-muted-foreground"> · {hint}</span>}
+    </span>
+  );
+}
+
+type ConnectorRowProps = {
+  connector: Connector;
+  /** How the server answered the last check, if it was checked. */
+  status: ConnectorStatus | undefined;
+  /** For the claude.ai row, how each claude.ai connector answered the last check. */
+  children?: JSX.Element[];
+  onToggle(name: string, enabled: boolean): void;
+};
+
+// One connector: its name and where it runs on the left, its check result, and its switch on the right.
+function ConnectorRow({ connector, status, children, onToggle }: ConnectorRowProps): JSX.Element {
+  return (
+    <div className="grid gap-1">
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="font-medium">{connector.name}</div>
+          <div className="truncate text-xs text-muted-foreground" title={connector.detail}>
+            {connector.detail}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-3">
+          {status && <StatusText status={status} />}
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            aria-label={`Use ${connector.name}`}
+            checked={connector.enabled}
+            onChange={(event) => onToggle(connector.name, event.target.checked)}
+          />
+        </div>
+      </div>
+
+      {children && children.length > 0 && <div className="grid gap-1 pl-4">{children}</div>}
+    </div>
+  );
+}
+
+type ConnectorsSectionProps = {
+  onError(message: string | null): void;
+};
+
+// The connectors of the PR agent, each with a switch, and a button that checks how the ones turned on connect.
+function ConnectorsSection({ onError }: ConnectorsSectionProps): JSX.Element {
+  // Null while the connectors load.
+  const [connectors, setConnectors] = useState<Connector[] | null>(null);
+  // Null until the first check ends.
+  const [statuses, setStatuses] = useState<ConnectorStatus[] | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    window.electronAPI.listConnectors().then(setConnectors, (error: unknown) => {
+      onError(errorMessage(error));
+    });
+  }, [onError]);
+
+  function toggle(name: string, enabled: boolean): void {
+    onError(null);
+    window.electronAPI.setConnectorEnabled(name, enabled).then(setConnectors, (error: unknown) => {
+      onError(errorMessage(error));
+    });
+  }
+
+  function check(): void {
+    onError(null);
+    setChecking(true);
+    window.electronAPI
+      .checkConnectors()
+      .then(setStatuses, (error: unknown) => onError(errorMessage(error)))
+      .finally(() => setChecking(false));
+  }
+
+  function userStatus(name: string): ConnectorStatus | undefined {
+    return statuses?.find((status) => status.name === name && status.scope !== 'claudeai');
+  }
+
+  function claudeAiRows(): JSX.Element[] {
+    const rows = statuses?.filter((status) => status.scope === 'claudeai') ?? [];
+    return rows.map((status) => (
+      <div key={status.name} className="flex items-center justify-between gap-4 text-xs">
+        <span className="truncate">{status.name}</span>
+        <StatusText status={status} />
+      </div>
+    ));
+  }
+
+  if (connectors === null) {
+    return <section />;
+  }
+
+  return (
+    <section className="grid gap-4">
+      {connectors.map((connector) =>
+        connector.source === 'claudeai' ? (
+          <ConnectorRow
+            key={connector.name}
+            connector={connector}
+            status={undefined}
+            onToggle={toggle}
+          >
+            {claudeAiRows()}
+          </ConnectorRow>
+        ) : (
+          <ConnectorRow
+            key={connector.name}
+            connector={connector}
+            status={userStatus(connector.name)}
+            onToggle={toggle}
+          />
+        ),
+      )}
+
+      <div>
+        <Button size="sm" variant="outline" disabled={checking} onClick={check}>
+          {checking ? 'Checking...' : 'Check connections'}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 // The settings of the app, shared by every project: the sections on the left, the chosen one on the right. Each change saves at once.
 export function SettingsDialog({ onClose, onSettingsChange }: SettingsDialogProps): JSX.Element {
   const [sectionId, setSectionId] = useState<SectionId>('general');
@@ -218,6 +386,8 @@ export function SettingsDialog({ onClose, onSettingsChange }: SettingsDialogProp
         return (
           <ModelsSection defaultModels={settings.defaultModels} onChange={changeDefaultModel} />
         );
+      case 'connectors':
+        return <ConnectorsSection onError={setError} />;
     }
   }
 
