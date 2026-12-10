@@ -19,6 +19,7 @@ import { PlanViewDialog } from './components/PlanView';
 import { ChatDialog, type ChatTarget } from './components/ChatDialog';
 import { ProjectSidebar } from './components/ProjectSidebar';
 import { WorkLogDialog } from './components/WorkLogDialog';
+import { SettingsDialog } from './components/SettingsDialog';
 import { HistoryIcon, SparklesIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { type TaskActions, TaskActionsContext } from './TaskActionsContext';
@@ -70,6 +71,7 @@ export default function App(): JSX.Element {
   const [workLogOpen, setWorkLogOpen] = useState(false);
   // True when the work log was opened by the sparkle button, so it asks for the daily recap at once.
   const [workLogRecap, setWorkLogRecap] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // The task or milestone the canvas was last asked to show.
   const [canvasFocus, setCanvasFocus] = useState<CanvasFocus | null>(null);
 
@@ -458,6 +460,7 @@ export default function App(): JSX.Element {
             showError('Cannot remove the project', error),
           );
         }}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       <SidebarInset className="min-w-0">
@@ -555,6 +558,8 @@ export default function App(): JSX.Element {
           onClose={() => setChanges(null)}
         />
       )}
+
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
 
       {chat && project && (
         <ChatDialog

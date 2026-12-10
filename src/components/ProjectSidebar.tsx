@@ -1,9 +1,10 @@
 import type { JSX } from 'react';
-import { FolderIcon, PlusIcon, XIcon } from 'lucide-react';
+import { FolderIcon, PlusIcon, SettingsIcon, XIcon } from 'lucide-react';
 import type { Project } from '../shared/types';
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupAction,
   SidebarGroupContent,
@@ -23,9 +24,10 @@ type ProjectSidebarProps = {
   onSelect(projectId: string): void;
   onImport(): void;
   onRemove(project: Project): void;
+  onOpenSettings(): void;
 };
 
-// The list of imported projects: select one to show its tasks, import a folder, or remove a project.
+// The list of imported projects: select one to show its tasks, import a folder, or remove a project. The footer opens the settings.
 export function ProjectSidebar({
   projects,
   selectedId,
@@ -33,6 +35,7 @@ export function ProjectSidebar({
   onSelect,
   onImport,
   onRemove,
+  onOpenSettings,
 }: ProjectSidebarProps): JSX.Element {
   return (
     <Sidebar>
@@ -77,6 +80,17 @@ export function ProjectSidebar({
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton title="Settings of the app" onClick={onOpenSettings}>
+              <SettingsIcon />
+              <span>Settings</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
     </Sidebar>
   );
 }
