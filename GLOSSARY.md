@@ -7,3 +7,5 @@ Domain terms of the app. Code, UI text and docs use these words with these meani
 **Verdict**: the user's approve or disapprove decision on a plan. It is stored with the hash of the plan text it was given on, and counts only while the plan still has that hash. Editing the plan clears it.
 
 **Readiness**: whether each action on a task (research, start, merge) is allowed now, and the reason when it is not. It is computed from the task, its verdict and its last run by one shared rule that both the main process and the renderer use. Dependencies do not affect readiness: they only set the order of sequences and the layout.
+
+**Work log**: the record of what happened to the tasks of a project, whoever caused it: the user through the UI, or a sequence. Each entry names its task (or milestone) and its error, if any. A task's history is its work log entries.
