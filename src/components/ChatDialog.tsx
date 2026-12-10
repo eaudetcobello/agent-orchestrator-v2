@@ -48,7 +48,8 @@ type ModeMenuProps = {
 /** The chat a milestone or project chat dialog shows: the milestone's own, or the project chat. */
 type Mode = 'milestone' | 'project';
 
-const KINDS = {
+/** The label and icon of each kind of chat. */
+export const CHAT_KINDS = {
   plan: { label: 'Plan chat', Icon: ClipboardListIcon },
   task: { label: 'Task chat', Icon: SquareCheckIcon },
   changes: { label: 'Changes chat', Icon: FileDiffIcon },
@@ -58,7 +59,7 @@ const KINDS = {
 
 // The pill that names the kind of chat, so a milestone or project chat never reads as a task chat.
 function KindBadge({ subject }: KindBadgeProps): JSX.Element {
-  const { label, Icon } = KINDS[subject.kind];
+  const { label, Icon } = CHAT_KINDS[subject.kind];
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium">
@@ -74,7 +75,7 @@ function isMode(value: string): value is Mode {
 
 // The kind badge of a milestone or project chat, as a menu that switches between the milestone chat and the project chat.
 function ModeMenu({ subject, hasMilestone, onMode }: ModeMenuProps): JSX.Element {
-  const { label, Icon } = KINDS[subject.kind];
+  const { label, Icon } = CHAT_KINDS[subject.kind];
 
   function handleValueChange(value: string): void {
     if (isMode(value)) {
@@ -94,12 +95,12 @@ function ModeMenu({ subject, hasMilestone, onMode }: ModeMenuProps): JSX.Element
           <DropdownMenuRadioItem value="milestone" disabled={!hasMilestone}>
             <FlagIcon />
             {hasMilestone
-              ? KINDS.milestone.label
-              : `${KINDS.milestone.label} (filter on a milestone)`}
+              ? CHAT_KINDS.milestone.label
+              : `${CHAT_KINDS.milestone.label} (filter on a milestone)`}
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="project">
             <FolderIcon />
-            {KINDS.project.label}
+            {CHAT_KINDS.project.label}
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
@@ -122,6 +123,29 @@ function describe(subject: ChatSubject): string {
   }
 }
 
+/** Every chat a dialog opened on `target` can show: the plan, task or changes chat alone, or the milestone chat (if any) then the project chat. The project chat keeps the milestone chat, so reopening it can switch back. */
+export function chatPanels(
+  projectId: string,
+  projectName: string,
+  target: ChatTarget,
+): ChatTarget[] {
+  const { kind } = target.subject;
+  if (kind !== 'milestone' && kind !== 'project') {
+    return [target];
+  }
+
+  const milestoneTarget = kind === 'milestone' ? target : target.milestone;
+  const projectTarget: ChatTarget =
+    kind === 'project'
+      ? target
+      : { subject: { kind: 'project', id: projectId }, title: projectName, milestone: target };
+
+  if (milestoneTarget === undefined) {
+    return [projectTarget];
+  }
+  return [milestoneTarget, projectTarget];
+}
+
 /** A modal chat about a plan, a task, a milestone or the project: a header that names what the chat is about, and the conversation in a centered column. The badge of a milestone or project chat is a menu that switches between the two; both conversations stay mounted, so a switch is instant. */
 export function ChatDialog({
   projectId,
@@ -134,20 +158,13 @@ export function ChatDialog({
   );
 
   const canSwitch = target.subject.kind === 'milestone' || target.subject.kind === 'project';
-  const milestoneTarget = target.subject.kind === 'milestone' ? target : target.milestone;
-  const projectTarget: ChatTarget =
-    target.subject.kind === 'project'
-      ? target
-      : { subject: { kind: 'project', id: projectId }, title: projectName };
+  const panels = chatPanels(projectId, projectName, target);
+  const milestoneTarget = panels.find((panel) => panel.subject.kind === 'milestone');
+  const projectTarget = panels.find((panel) => panel.subject.kind === 'project');
 
-  // Every chat the dialog can show: the plan or task chat alone, or the milestone chat (if any) and the project chat.
-  const panels = canSwitch
-    ? [milestoneTarget, projectTarget].filter((panel) => panel !== undefined)
-    : [target];
-
-  let shown = target;
+  let shown = panels[0];
   if (canSwitch) {
-    shown = mode === 'milestone' && milestoneTarget ? milestoneTarget : projectTarget;
+    shown = mode === 'milestone' && milestoneTarget ? milestoneTarget : (projectTarget ?? shown);
   }
   const { subject, title } = shown;
 

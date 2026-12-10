@@ -176,6 +176,7 @@ Run the unit tests with `npm test`.
   - Work on this milestone works on every task one after another, and merges each done run before the next one starts. It is disabled while a task refuses Start, for example with no plan or an unapproved plan, and its tooltip names the tasks and why.
 - A card at the top right shows the progress of the sequence (`Researching task 2/5 · TASK-3`) with a Stop button, then how the sequence ended. A failed or stopped run ends the sequence.
 - The card also lists every running run, started by a sequence or by a task card, each with its own Stop button.
+- Closing a chat dialog while its agent answers puts the chat in the card, with what the agent is doing. Clicking the line opens the chat again. The line goes away when the answer ends. Several closed chats show at once.
 - Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue.
 
 ## Nice to have

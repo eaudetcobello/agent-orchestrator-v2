@@ -17,7 +17,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MessageSquareIcon } from 'lucide-rea
 import { ActionBar } from './ActionBar';
 import type { ChatTarget } from './ChatDialog';
 import { FilterMenu } from './FilterMenu';
-import { ProgressCard } from './ProgressCard';
+import { type ChatProgress, ProgressCard } from './ProgressCard';
 import { type BarHandlers, milestoneActions, sequenceStatus } from './milestoneActions';
 import { TaskNode, type TaskNodeType } from './TaskNode';
 import { Button } from '@/components/ui/button';
@@ -66,6 +66,8 @@ type TaskGraphProps = {
   onChat: (target: ChatTarget) => void;
   /** Opens the chat in the project's root folder, given the chat of the milestone shown, if any, so its menu can switch to it. */
   onProjectChat: (milestone: ChatTarget | undefined) => void;
+  /** The answering chats whose dialog was closed, shown in the progress card. */
+  chats: ChatProgress[];
   /** The view to restore on mount, undefined to fit all tasks. */
   savedView: GraphView | undefined;
   /** Receives the view when the canvas unmounts, so the next mount can restore it. */
@@ -74,7 +76,7 @@ type TaskGraphProps = {
   focus: CanvasFocus | null;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each; clicking a line shows the milestone of its task and centers the task. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each, and every answering chat whose dialog was closed; clicking a run line shows the milestone of its task and centers the task, clicking a chat line opens the chat again. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
 export function TaskGraph({
   tasks,
   runs,
@@ -85,6 +87,7 @@ export function TaskGraph({
   onStopSequence,
   onChat,
   onProjectChat,
+  chats,
   savedView,
   onSaveView,
   focus,
@@ -475,6 +478,7 @@ export function TaskGraph({
               <ProgressCard
                 sequence={sequence && sequenceStatus(sequence, onStopSequence)}
                 runs={runningRuns}
+                chats={chats}
                 onStop={actions.stop}
                 onGoToTask={goToTask}
               />

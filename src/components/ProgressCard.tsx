@@ -14,6 +14,15 @@ export type ProgressStatus = {
   onStop?: () => void;
 };
 
+/** A chat whose dialog was closed while its agent answers. `onOpen` shows its dialog again. */
+export type ChatProgress = {
+  key: string;
+  label: string;
+  /** What the agent is doing, such as "Read chat.ts", null when it is thinking or writing. */
+  activity: string | null;
+  onOpen: () => void;
+};
+
 const DOING: Record<RunKind, string> = { research: 'Researching', work: 'Working on' };
 
 type ProgressCardProps = {
@@ -21,19 +30,22 @@ type ProgressCardProps = {
   sequence: ProgressStatus | null;
   /** The running runs. */
   runs: Run[];
+  /** The answering chats whose dialog was closed. */
+  chats: ChatProgress[];
   onStop: (taskId: string) => void;
   /** Shows the task and its milestone on the canvas. */
   onGoToTask: (taskId: string) => void;
 };
 
-/** A floating card with everything in progress: the line of the last sequence, then one row per running run, whether a sequence or a task node started it. Clicking a line goes to its task on the canvas. Nothing renders when there is neither. */
+/** A floating card with everything in progress: the line of the last sequence, one row per running run, whether a sequence or a task node started it, then one row per answering chat whose dialog was closed. Clicking a run line goes to its task on the canvas; clicking a chat row opens its chat again. Nothing renders when there is none. */
 export function ProgressCard({
   sequence,
   runs,
+  chats,
   onStop,
   onGoToTask,
 }: ProgressCardProps): JSX.Element | null {
-  if (!sequence && runs.length === 0) {
+  if (!sequence && runs.length === 0 && chats.length === 0) {
     return null;
   }
 
@@ -101,6 +113,28 @@ export function ProgressCard({
               >
                 Stop
               </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {chats.length > 0 && (
+        <ul
+          aria-label="Answering chats"
+          className={cn('flex flex-col gap-1', (sequence || runs.length > 0) && 'border-t pt-1.5')}
+        >
+          {chats.map((chat) => (
+            <li key={chat.key} className="flex items-center gap-2 text-[13px]">
+              <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
+              <button
+                type="button"
+                className="min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left hover:underline"
+                title={chat.activity ?? undefined}
+                onClick={chat.onOpen}
+              >
+                <span className="font-medium">{chat.label}</span>
+                <span className="text-muted-foreground"> · {chat.activity ?? 'Thinking...'}</span>
+              </button>
             </li>
           ))}
         </ul>

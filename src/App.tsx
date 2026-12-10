@@ -1,7 +1,10 @@
 import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isDone,
+  sameSubject,
   type BacklogTask,
+  type ChatEvent,
+  type ChatSubject,
   type ImportResult,
   type Model,
   type ModelKind,
@@ -17,7 +20,8 @@ import { type CanvasFocus, type GraphView, TaskGraph } from './components/TaskGr
 import { ChangesViewDialog } from './components/ChangesView';
 import { TaskHistoryDialog } from './components/TaskHistoryDialog';
 import { PlanViewDialog } from './components/PlanView';
-import { ChatDialog, type ChatTarget } from './components/ChatDialog';
+import { CHAT_KINDS, ChatDialog, type ChatTarget, chatPanels } from './components/ChatDialog';
+import type { ChatProgress } from './components/ProgressCard';
 import { ProjectSidebar } from './components/ProjectSidebar';
 import { WorkLogDialog } from './components/WorkLogDialog';
 import { SettingsDialog } from './components/SettingsDialog';
@@ -49,6 +53,33 @@ type ChangesTarget = {
   mergeCommit: string | null;
 };
 
+/** A chat whose dialog was closed while its agent answers. It leaves the list when the answer ends or its dialog opens again. */
+type BackgroundChat = {
+  projectId: string;
+  target: ChatTarget;
+  activity: string | null;
+};
+
+function isChat(chat: BackgroundChat, projectId: string, subject: ChatSubject): boolean {
+  return chat.projectId === projectId && sameSubject(chat.target.subject, subject);
+}
+
+/** Follows a chat event: the end of an answer drops its chat, a new activity replaces the one shown. */
+function followChatEvent(chats: BackgroundChat[], event: ChatEvent): BackgroundChat[] {
+  const index = chats.findIndex((chat) => isChat(chat, event.projectId, event.subject));
+  if (index === -1) {
+    return chats;
+  }
+
+  if (event.kind === 'end') {
+    return chats.toSpliced(index, 1);
+  }
+  if (event.kind === 'activity') {
+    return chats.with(index, { ...chats[index], activity: event.activity });
+  }
+  return chats;
+}
+
 function showError(action: string, error: unknown): void {
   window.alert(`${action}: ${errorMessage(error)}`);
 }
@@ -72,6 +103,7 @@ export default function App(): JSX.Element {
   // The task whose history is shown.
   const [historyTaskId, setHistoryTaskId] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatTarget | null>(null);
+  const [backgroundChats, setBackgroundChats] = useState<BackgroundChat[]>([]);
   const [workLogOpen, setWorkLogOpen] = useState(false);
   // True when the work log was opened by the sparkle button, so it asks for the daily recap at once.
   const [workLogRecap, setWorkLogRecap] = useState(false);
@@ -99,6 +131,13 @@ export default function App(): JSX.Element {
       setProjectId(selected ?? list[0]?.id ?? null);
     }
     loadProjects().catch((error: unknown) => showError('Cannot load the projects', error));
+  }, []);
+
+  // Follows the answers of chats whose dialog was closed, in every project.
+  useEffect(() => {
+    return window.electronAPI.onChatEvent((event) => {
+      setBackgroundChats((current) => followChatEvent(current, event));
+    });
   }, []);
 
   // Watches the selected project, loads its state and follows its events.
@@ -322,6 +361,66 @@ export default function App(): JSX.Element {
     };
   }, [projectId]);
 
+  /** Opens a chat dialog. Its chats leave the progress card, since the dialog shows them. */
+  function openChat(target: ChatTarget): void {
+    if (project === null) {
+      return;
+    }
+    const panels = chatPanels(project.id, project.name, target);
+    const openedId = project.id;
+    setBackgroundChats((current) =>
+      current.filter(
+        (background) => !panels.some((panel) => isChat(background, openedId, panel.subject)),
+      ),
+    );
+    setChat(target);
+  }
+
+  /** Closes the chat dialog. Its chats that still answer go to the progress card. */
+  function closeChat(): void {
+    if (chat !== null && project !== null) {
+      const panels = chatPanels(project.id, project.name, chat);
+      for (const panel of panels) {
+        keepIfAnswering(project.id, panel).catch(console.error);
+      }
+    }
+    setChat(null);
+  }
+
+  // An answer that ends before the conversation loads sends its end event after it, so the chat never stays in the list.
+  async function keepIfAnswering(chatProjectId: string, target: ChatTarget): Promise<void> {
+    const conversation = await window.electronAPI.getChat(chatProjectId, target.subject);
+    if (!conversation.answering) {
+      return;
+    }
+
+    const kept: BackgroundChat = {
+      projectId: chatProjectId,
+      target,
+      activity: conversation.activity,
+    };
+    setBackgroundChats((current) => {
+      const others = current.filter(
+        (background) => !isChat(background, chatProjectId, target.subject),
+      );
+      return [...others, kept];
+    });
+  }
+
+  /** The progress card rows of the selected project's answering chats whose dialog was closed. */
+  function chatProgress(): ChatProgress[] {
+    const shown = backgroundChats.filter((background) => background.projectId === projectId);
+    return shown.map((background) => {
+      const { subject, title } = background.target;
+      return {
+        key: `${subject.kind}:${subject.id}`,
+        label: `${CHAT_KINDS[subject.kind].label} · ${title}`,
+        activity: background.activity,
+        onOpen: () => openChat(background.target),
+      };
+    });
+  }
+
   // The sequence events show the progress; the answer only fills in when no event came first.
   function runSequence(kind: RunKind, taskIds: string[]): void {
     if (projectId === null) {
@@ -472,10 +571,11 @@ export default function App(): JSX.Element {
         onSequence={runSequence}
         onReviewAll={reviewAll}
         onStopSequence={stopRunningSequence}
-        onChat={setChat}
+        onChat={openChat}
         onProjectChat={(milestone) =>
-          setChat({ subject: { kind: 'project', id: project.id }, title: project.name, milestone })
+          openChat({ subject: { kind: 'project', id: project.id }, title: project.name, milestone })
         }
+        chats={chatProgress()}
         focus={canvasFocus}
       />
     );
@@ -619,7 +719,7 @@ export default function App(): JSX.Element {
           projectId={project.id}
           projectName={project.name}
           target={chat}
-          onClose={() => setChat(null)}
+          onClose={closeChat}
         />
       )}
     </SidebarProvider>
