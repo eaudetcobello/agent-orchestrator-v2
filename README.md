@@ -109,6 +109,7 @@ Run the unit tests with `npm test`.
 
 - The sidebar lists the imported projects. A project is a folder that holds `backlog/` or `.backlog/` with a `config.yml`. Importing another folder shows an error under the list.
 - The + button of the sidebar opens a menu: Import folder imports a folder as above. Import from Slack asks for a Slack thread link, then for a parent folder. Claude reads the thread through the claude.ai Slack connector (read tools only), names the project with a short slug and splits the work into small tasks with acceptance criteria and dependencies. The app then creates the folder `<parent>/<slug>` as a git repository with a backlog, creates the tasks, commits them and imports the project. The agent uses the default research model.
+- The ⋯ button of a project opens a menu. Change folder points the project at another folder, for example after the folder moved, and renames the project after it. The folder must hold a backlog, and no other project may use it. The project keeps its chats, models and work log: the app copies the Claude Code transcripts of its chats to the new folder so the chats resume. Change folder is refused while an agent or a sequence of the project runs. Remove from the list forgets the project.
 - Selecting a project shows its tasks and watches its backlog files, so the canvas follows every change. The app selects it again at the next start.
 - Removing a project forgets its chats and model choices and stops its agents. The folder stays on disk.
 
