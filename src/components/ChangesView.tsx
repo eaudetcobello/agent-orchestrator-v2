@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { changesLabel } from '../shared/changes';
 import type { ChangesPick, ChangesSource, LineRange, TaskChanges } from '../shared/types';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
 import { type ChangesAttachment, ChatPanel } from './ChatPanel';
@@ -301,7 +302,7 @@ function changesDescription(changes: TaskChanges | null): string {
     return 'Changes of the task branch';
   }
   if (changes.merge === null) {
-    return `Changes of ${changes.branch} that Merge brings into the current branch`;
+    return `Changes of ${changes.branch} that Merge brings into ${changes.target}`;
   }
 
   const mergedAt = new Date(changes.merge.mergedAt).toLocaleString();
@@ -603,17 +604,26 @@ export function ChangesViewDialog({
                   }
                 >
                   {mergeError ??
-                    'Merge brings these changes into the current branch, then removes the worktree.'}
+                    `Merge brings these changes into ${changes.target}, then removes the worktree.`}
                 </span>
-                <Button
-                  size="sm"
-                  className="ml-auto"
-                  disabled={merging}
-                  onClick={() => void merge()}
-                >
-                  <GitMergeIcon />
-                  {merging ? 'Merging...' : 'Merge'}
-                </Button>
+                <TooltipProvider delayDuration={200}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="sm"
+                        className="ml-auto"
+                        disabled={merging}
+                        onClick={() => void merge()}
+                      >
+                        <GitMergeIcon />
+                        {merging ? 'Merging...' : 'Merge'}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" sideOffset={6}>
+                      Merges into {changes.target}
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               </div>
             )}
           </div>

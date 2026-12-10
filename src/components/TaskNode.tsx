@@ -27,6 +27,7 @@ import {
   type TaskModels,
   TaskStatus,
 } from '../shared/types';
+import { milestoneBranch } from '../shared/branches';
 import { taskReadiness } from '../shared/readiness';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -172,7 +173,7 @@ function RunStatus({ task, run }: RunStatusProps): JSX.Element {
         <Button
           variant="outline"
           className="nodrag nopan h-4 shrink-0 gap-1 rounded-sm px-1.5 text-[10px]"
-          title={`Review the changes of ${run.branch}, then merge it into the current branch`}
+          title={`Review the changes of ${run.branch}, then merge it into ${mergeTargetName(task)}`}
           onClick={(event) => {
             event.stopPropagation();
             actions.showChanges(task.id);
@@ -184,6 +185,11 @@ function RunStatus({ task, run }: RunStatusProps): JSX.Element {
       )}
     </>
   );
+}
+
+/** Where Merge brings a task: its milestone branch, otherwise the project's current branch. */
+function mergeTargetName(task: BacklogTask): string {
+  return task.milestone === null ? 'the current branch' : milestoneBranch(task.milestone);
 }
 
 type ModelMenuProps = {
