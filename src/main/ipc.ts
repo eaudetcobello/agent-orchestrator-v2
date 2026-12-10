@@ -17,8 +17,8 @@ import type {
   RunKind,
   Sequence,
   Task,
-  TaskHistory,
   TaskModels,
+  WorkLogEntry,
 } from '../shared/types';
 import {
   approvePlan,
@@ -32,7 +32,6 @@ import {
 import { forgetChats, getConversation, onChatEvent, sendChatMessage, setChatModel } from './chat';
 import {
   getTaskSession,
-  listMerges,
   listModels,
   listProjects,
   listTaskWorkLog,
@@ -141,12 +140,8 @@ function handleGetTaskHistory(
   _event: IpcMainInvokeEvent,
   projectId: string,
   taskId: string,
-): TaskHistory {
-  const project = getProject(projectId);
-  return {
-    actions: listTaskWorkLog(project.id, taskId),
-    merges: listMerges(project.id, taskId),
-  };
+): WorkLogEntry[] {
+  return listTaskWorkLog(getProject(projectId).id, taskId);
 }
 
 async function handleListRuns(_event: IpcMainInvokeEvent, projectId: string): Promise<Run[]> {
@@ -328,14 +323,8 @@ const handlers: Handlers = {
     ),
 
   listRuns: handleListRuns,
-  researchTask: (_event, projectId, taskId) =>
-    logged(projectId, { action: 'research', taskId, detail: 'Started research' }, () =>
-      researchTask(getProject(projectId), taskId),
-    ),
-  startTask: (_event, projectId, taskId) =>
-    logged(projectId, { action: 'start', taskId, detail: 'Started work' }, () =>
-      workOnTask(getProject(projectId), taskId),
-    ),
+  researchTask: (_event, projectId, taskId) => researchTask(getProject(projectId), taskId, 'user'),
+  startTask: (_event, projectId, taskId) => workOnTask(getProject(projectId), taskId, 'user'),
   stopRun: (_event, projectId, taskId) =>
     logged(projectId, { action: 'stop', taskId, detail: 'Stopped the run' }, () =>
       stopRun(getProject(projectId).id, taskId),
@@ -343,10 +332,7 @@ const handlers: Handlers = {
   getTaskChanges: (_event, projectId, taskId, mergeCommit) =>
     taskChanges(getProject(projectId), taskId, mergeCommit ?? null),
   getTaskHistory: handleGetTaskHistory,
-  mergeTask: (_event, projectId, taskId) =>
-    logged(projectId, { action: 'merge', taskId, detail: 'Merged the task branch' }, () =>
-      mergeTask(getProject(projectId), taskId),
-    ),
+  mergeTask: (_event, projectId, taskId) => mergeTask(getProject(projectId), taskId, 'user'),
 
   listModels: (_event, projectId) => listModels(getProject(projectId).id),
   setModel: handleLoggedSetModel,

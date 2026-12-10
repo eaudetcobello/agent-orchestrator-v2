@@ -134,12 +134,6 @@ export type TaskMerge = {
   mergedAt: string;
 };
 
-/** What happened to a task: the user's actions on it and the merges of its branch, each newest first. */
-export type TaskHistory = {
-  actions: WorkLogEntry[];
-  merges: TaskMerge[];
-};
-
 /** The changes of a task branch: the ones Merge would bring, or the ones a merge brought. */
 export type TaskChanges = {
   taskId: string;
@@ -228,7 +222,7 @@ export type ChatEvent =
   /** The chat chose another model, null for the default. */
   | { kind: 'model'; projectId: string; subject: ChatSubject; model: Model | null };
 
-/** The kinds of user action the work log records. */
+/** The kinds of task event the work log records. */
 export type WorkLogAction =
   | 'research'
   | 'start'
@@ -243,7 +237,10 @@ export type WorkLogAction =
   | 'startSequence'
   | 'stopSequence';
 
-/** One action of the user in a project, with how it ended. */
+/** Who caused a work log entry: the user through the UI, or a sequence. */
+export type WorkLogCause = 'user' | 'sequence';
+
+/** One event in a project, with how it ended. */
 export type WorkLogEntry = {
   id: number;
   projectId: string;
@@ -258,6 +255,9 @@ export type WorkLogEntry = {
   detail: string;
   /** The error text of a failed action, null when it succeeded. */
   error: string | null;
+  cause: WorkLogCause;
+  /** The merge commit of a successful merge, null for any other entry and for merges logged before the app stored it. */
+  commit: string | null;
 };
 
 /** The AI daily recap of a project's work log. */

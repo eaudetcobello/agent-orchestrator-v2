@@ -15,7 +15,6 @@ import type {
   Sequence,
   Task,
   TaskChanges,
-  TaskHistory,
   TaskModels,
   TasksChange,
   TaskStatus,
@@ -56,8 +55,8 @@ export type Invokes = {
     taskId: string,
     mergeCommit: string | null,
   ): Promise<TaskChanges>;
-  /** The user's actions on a task and the merges of its branch. */
-  getTaskHistory(projectId: string, taskId: string): Promise<TaskHistory>;
+  /** The work log entries of a task, newest first. */
+  getTaskHistory(projectId: string, taskId: string): Promise<WorkLogEntry[]>;
   /** Merges the branch of a done work run into the project's current branch. Resolves with the branch. */
   mergeTask(projectId: string, taskId: string): Promise<string>;
 

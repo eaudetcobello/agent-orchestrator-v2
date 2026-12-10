@@ -1,7 +1,9 @@
 import type { WorkLogAction, WorkLogEntry } from '../shared/types';
 import { findProject, saveWorkLogEntry } from './db';
+import { taskEventRecord } from './taskEvent';
+import type { TaskEvent, WorkLogRecord } from './taskEvent';
 
-/** What an action writes in the work log, apart from its time and result. */
+/** What an action of the user writes in the work log, apart from its time and result. */
 export type WorkLogFields = {
   action: WorkLogAction;
   taskId: string | null;
@@ -23,30 +25,55 @@ export async function logged<T>(
   fields: WorkLogFields,
   perform: () => T | Promise<T>,
 ): Promise<T> {
+  function userRecord(error: string | null): WorkLogRecord {
+    return {
+      action: fields.action,
+      taskId: fields.taskId,
+      milestoneId: fields.milestoneId ?? null,
+      detail: fields.detail,
+      error,
+      cause: 'user',
+      commit: null,
+    };
+  }
+
   try {
     const result = await perform();
-    record(projectId, fields, null);
+    record(projectId, userRecord(null));
     return result;
   } catch (error) {
-    record(projectId, fields, error instanceof Error ? error.message : String(error));
+    record(projectId, userRecord(errorText(error)));
     throw error;
   }
 }
 
-function record(projectId: string, fields: WorkLogFields, error: string | null): void {
+/** Runs a task event, then records it in the project's work log with its cause and its merge commit or error. The result or the error passes through. */
+export async function loggedTaskEvent<T>(
+  projectId: string,
+  event: TaskEvent,
+  perform: () => Promise<T>,
+  commitOf: (result: T) => string | null,
+): Promise<T> {
+  try {
+    const result = await perform();
+    record(projectId, taskEventRecord(event, { commit: commitOf(result) }));
+    return result;
+  } catch (error) {
+    record(projectId, taskEventRecord(event, { error: errorText(error) }));
+    throw error;
+  }
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function record(projectId: string, fields: WorkLogRecord): void {
   // An unknown project has no log to write to.
   if (findProject(projectId) === null) {
     return;
   }
 
-  const entry = saveWorkLogEntry({
-    projectId,
-    at: new Date().toISOString(),
-    action: fields.action,
-    taskId: fields.taskId,
-    milestoneId: fields.milestoneId ?? null,
-    detail: fields.detail,
-    error,
-  });
+  const entry = saveWorkLogEntry({ ...fields, projectId, at: new Date().toISOString() });
   notifyWorkLogEntry(entry);
 }

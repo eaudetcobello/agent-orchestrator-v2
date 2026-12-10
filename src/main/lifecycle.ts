@@ -1,5 +1,5 @@
 import { taskReadiness } from '../shared/readiness';
-import type { Project, Run, RunKind, TaskChanges, TaskMerge } from '../shared/types';
+import type { Project, Run, RunKind, TaskChanges, TaskMerge, WorkLogCause } from '../shared/types';
 import { isDone } from '../shared/types';
 import { getTask, listTasks } from './backlog';
 import { isAnswering } from './chat';
@@ -7,6 +7,7 @@ import { researchOptions, researchPrompt, workOptions, workPrompt } from './clau
 import { findMerge, lastMerge, saveMerge, saveResearch } from './db';
 import { taskModel } from './settings';
 import { getRun, markMerged, reserveTask, restoreRun, startRun } from './runs';
+import { loggedTaskEvent } from './worklog';
 import {
   branchChanges,
   ensureWorktree,
@@ -47,8 +48,13 @@ function refuseWhileAnswering(project: Project, taskId: string): void {
   }
 }
 
-/** Starts a research run on a task. A done research run leaves a new, non-empty plan in the task, and its session is saved for the chat. */
-export async function researchTask(project: Project, taskId: string): Promise<Run> {
+/** Starts a research run on a task and logs it with its cause. A done research run leaves a new, non-empty plan in the task, and its session is saved for the chat. */
+export function researchTask(project: Project, taskId: string, cause: WorkLogCause): Promise<Run> {
+  const event = { kind: 'research' as const, taskId, cause };
+  return loggedTaskEvent(project.id, event, () => startResearch(project, taskId), noCommit);
+}
+
+async function startResearch(project: Project, taskId: string): Promise<Run> {
   const task = await getTask(project, taskId);
   refuseUnless(taskReadiness(task, getRun(project.id, task.id)).research, 'research', task.id);
   refuseWhileAnswering(project, task.id);
@@ -81,8 +87,13 @@ export async function researchTask(project: Project, taskId: string): Promise<Ru
   });
 }
 
-/** Starts a work run on a task in its git worktree. A done work run leaves a clean worktree and the task Done. Throws RunRefusedError when the task's readiness refuses Start, and WorktreeError when git cannot prepare the worktree. Unfinished dependencies do not refuse it. */
-export async function workOnTask(project: Project, taskId: string): Promise<Run> {
+/** Starts a work run on a task in its git worktree and logs it with its cause. A done work run leaves a clean worktree and the task Done. Throws RunRefusedError when the task's readiness refuses Start, and WorktreeError when git cannot prepare the worktree. Unfinished dependencies do not refuse it. */
+export function workOnTask(project: Project, taskId: string, cause: WorkLogCause): Promise<Run> {
+  const event = { kind: 'start' as const, taskId, cause };
+  return loggedTaskEvent(project.id, event, () => startWork(project, taskId), noCommit);
+}
+
+async function startWork(project: Project, taskId: string): Promise<Run> {
   const task = await getTask(project, taskId);
   refuseUnless(taskReadiness(task, getRun(project.id, task.id)).start, 'start', task.id);
   refuseWhileAnswering(project, task.id);
@@ -123,11 +134,29 @@ export async function workOnTask(project: Project, taskId: string): Promise<Run>
   });
 }
 
-/** Merges the branch of the done work run of a task into the project's current branch, removes its worktree and branch, and resolves with the branch. Throws RunRefusedError when the task's readiness refuses Merge, and WorktreeError when git cannot merge. */
-export async function mergeTask(project: Project, taskId: string): Promise<string> {
-  const branch = await mergeableBranch(project, taskId);
-  await mergeBranch(project, taskId, branch);
-  return branch;
+/** Merges the branch of the done work run of a task into the project's current branch, removes its worktree and branch, logs the merge with its cause and commit, and resolves with the branch. Throws RunRefusedError when the task's readiness refuses Merge, and WorktreeError when git cannot merge. */
+export async function mergeTask(
+  project: Project,
+  taskId: string,
+  cause: WorkLogCause,
+): Promise<string> {
+  async function merge(): Promise<TaskMerge> {
+    const branch = await mergeableBranch(project, taskId);
+    return mergeBranch(project, taskId, branch);
+  }
+
+  const event = { kind: 'merge' as const, taskId, cause };
+  const merged = await loggedTaskEvent(project.id, event, merge, mergeCommit);
+  return merged.branch;
+}
+
+/** The commit a research or work run logs: none. */
+function noCommit(): null {
+  return null;
+}
+
+function mergeCommit(merge: TaskMerge): string {
+  return merge.commit;
 }
 
 /** The commits and diff of a task. With a merge commit, what that recorded merge brought. Without, what Merge would bring when it is allowed, otherwise what the task's last merge brought. Throws RunRefusedError when there is none, or the commit is not a merge of the task. */
@@ -215,43 +244,56 @@ export const sequenceSteps: Record<RunKind, SequenceStep> = {
 
 async function startResearchStep(project: Project, taskId: string): Promise<Run | null> {
   const task = await getTask(project, taskId);
-  return isDone(task.status) ? null : researchTask(project, task.id);
+  return isDone(task.status) ? null : researchTask(project, task.id, 'sequence');
 }
 
 async function startWorkStep(project: Project, taskId: string): Promise<Run | null> {
   const task = await getTask(project, taskId);
-  return isDone(task.status) ? null : workOnTask(project, task.id);
+  return isDone(task.status) ? null : workOnTask(project, task.id, 'sequence');
 }
 
 async function finishWorkStep(project: Project, run: Run): Promise<void> {
-  if (run.branch !== null) {
-    await mergeBranch(project, run.taskId, run.branch);
+  const branch = run.branch;
+  if (branch === null) {
+    return;
   }
+
+  const event = { kind: 'merge' as const, taskId: run.taskId, cause: 'sequence' as const };
+  await loggedTaskEvent(
+    project.id,
+    event,
+    () => mergeBranch(project, run.taskId, branch),
+    mergeCommit,
+  );
 }
 
 /** Project id to the last merge of that project, so two merges never run git in the same checkout at once. */
 const mergeQueues = new Map<string, Promise<void>>();
 
-/** Merges a task branch after the merges already queued in its project. */
-function mergeBranch(project: Project, taskId: string, branch: string): Promise<void> {
+/** Merges a task branch after the merges already queued in its project, and resolves with the recorded merge. */
+function mergeBranch(project: Project, taskId: string, branch: string): Promise<TaskMerge> {
   const previous = mergeQueues.get(project.id) ?? Promise.resolve();
   const merge = previous.then(() => mergeAndClean(project, taskId, branch));
   // A failed merge does not block the next one.
   mergeQueues.set(
     project.id,
-    merge.catch(() => {}),
+    merge.then(
+      () => {},
+      () => {},
+    ),
   );
   return merge;
 }
 
-/** Merges a task branch with a commit that names the task, records the merge, then removes its worktree and branch. A cleanup failure is logged: the merge is done. */
-async function mergeAndClean(project: Project, taskId: string, branch: string): Promise<void> {
+/** Merges a task branch with a commit that names the task, records the merge, then removes its worktree and branch, and resolves with the merge. A cleanup failure is logged: the merge is done. */
+async function mergeAndClean(project: Project, taskId: string, branch: string): Promise<TaskMerge> {
   const folder = worktreePath(project.path, taskId);
   const task = await getTask(project, taskId);
   const message = `Merge ${task.id}: ${task.title}`;
 
   const commit = await mergeWorktree(project.path, folder, branch, message);
-  saveMerge(project.id, { taskId: task.id, branch, commit, mergedAt: new Date().toISOString() });
+  const merge = { taskId: task.id, branch, commit, mergedAt: new Date().toISOString() };
+  saveMerge(project.id, merge);
   markMerged(project.id, taskId);
 
   try {
@@ -259,6 +301,7 @@ async function mergeAndClean(project: Project, taskId: string, branch: string): 
   } catch (error) {
     console.warn(`Merged ${branch}, but cannot remove its worktree:`, error);
   }
+  return merge;
 }
 
 async function taskStatuses(project: Project): Promise<Map<string, string>> {

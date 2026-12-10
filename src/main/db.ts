@@ -150,6 +150,7 @@ function createSchema(): void {
   migratePlanChats();
   migratePlanApprovals();
   migrateWorkLogMilestones();
+  migrateWorkLogEvents();
 }
 
 /** Adds the milestone column to the work log once, filled for the milestone chat messages logged before it. */
@@ -166,6 +167,16 @@ function migrateWorkLogMilestones(): void {
       SET milestone_id = substr(detail, ?, instr(detail, ':') - ?)
       WHERE action = 'chat' AND detail LIKE ? AND instr(detail, ':') > ?`,
   ).run(prefix.length + 1, prefix.length + 1, `${prefix}%`, prefix.length + 1);
+}
+
+/** Adds the cause and merge commit columns to the work log once. Older entries were all the user's, and keep no commit. */
+function migrateWorkLogEvents(): void {
+  if (!hasColumn('work_log', 'cause')) {
+    db.exec(`ALTER TABLE work_log ADD COLUMN cause TEXT NOT NULL DEFAULT 'user'`);
+  }
+  if (!hasColumn('work_log', 'commit_id')) {
+    db.exec('ALTER TABLE work_log ADD COLUMN commit_id TEXT');
+  }
 }
 
 /** Copies the rows of the approval-only table into plan_reviews as approvals, then drops it. Does nothing once it is gone. */
@@ -532,8 +543,9 @@ const WORK_LOG_LIMIT = 500;
 
 /** Saves an entry of the work log and returns it with its id. */
 export function saveWorkLogEntry(entry: Omit<WorkLogEntry, 'id'>): WorkLogEntry {
-  const query = `INSERT INTO work_log (project_id, at, action, task_id, milestone_id, detail, error)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`;
+  const query = `INSERT INTO work_log
+    (project_id, at, action, task_id, milestone_id, detail, error, cause, commit_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
   const result = db
     .prepare(query)
     .run(
@@ -544,6 +556,8 @@ export function saveWorkLogEntry(entry: Omit<WorkLogEntry, 'id'>): WorkLogEntry 
       entry.milestoneId,
       entry.detail,
       entry.error,
+      entry.cause,
+      entry.commit,
     );
   return { ...entry, id: Number(result.lastInsertRowid) };
 }
@@ -616,6 +630,8 @@ function toWorkLogEntry(row: Record<string, unknown>): WorkLogEntry {
     milestoneId: row.milestone_id === null ? null : String(row.milestone_id),
     detail: String(row.detail),
     error: row.error === null ? null : String(row.error),
+    cause: row.cause === 'sequence' ? 'sequence' : 'user',
+    commit: row.commit_id === null ? null : String(row.commit_id),
   };
 }
 
