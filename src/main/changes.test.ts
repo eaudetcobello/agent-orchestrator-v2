@@ -152,6 +152,16 @@ describe('changesContext', () => {
     expect(context).toContain('`.worktrees/task-7`');
   });
 
+  it('lets the agent edit an unmerged branch and only read a merge', () => {
+    const branch = changesContext(branchChanges(modifiedDiff), { kind: 'all' });
+    const merge = changesContext(mergedChanges(modifiedDiff), null);
+
+    expect(branch.editable).toBe(true);
+    expect(branch.context).toContain('commit each change there on branch task-7-add-things');
+    expect(merge.editable).toBe(false);
+    expect(merge.context).toContain('You cannot edit them');
+  });
+
   it('sends the agent to the project for a merge', () => {
     const { context } = changesContext(mergedChanges(modifiedDiff), null);
 

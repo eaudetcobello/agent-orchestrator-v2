@@ -119,8 +119,12 @@ export function isAnswering(projectId: string, subject: ChatSubject): boolean {
   return chatsByProject.get(projectId)?.get(subjectKey(subject))?.conversation.answering ?? false;
 }
 
-/** The SDK options of a chat message, with the chat's own model, otherwise its default. A plan chat resumes the session of the task's research run, so it remembers the research, until it is cleared. Every other chat resumes its own session. The plan, task, changes and milestone chats can read files and change tasks only. The project chat can also edit files and run commands in the project root. */
-function chatSetup(project: Project, subject: ChatSubject): Options {
+/** The SDK options of a chat message, with the chat's own model, otherwise its default. A plan chat resumes the session of the task's research run, so it remembers the research, until it is cleared. Every other chat resumes its own session. The plan, task and milestone chats can read files and change tasks only, like a changes chat about a merge. The project chat, and a changes chat about an unmerged branch, can also edit files and run commands; the changes prompt keeps its edits in the task worktree. */
+function chatSetup(
+  project: Project,
+  subject: ChatSubject,
+  changes: ChangesContext | null,
+): Options {
   const model = chatModel(project.id, subject);
   switch (subject.kind) {
     case 'plan': {
@@ -129,8 +133,13 @@ function chatSetup(project: Project, subject: ChatSubject): Options {
         : (getTaskSession(project.id, subject.id)?.sessionId ?? null);
       return chatOptions(project.path, sessionId, model);
     }
-    case 'task':
     case 'changes':
+      // The cwd stays the project root, as in a read-only answer, so the session resumes once the worktree is gone.
+      if (changes?.editable) {
+        return projectChatOptions(project.path, getChatSession(project.id, subject), model);
+      }
+      return chatOptions(project.path, getChatSession(project.id, subject), model);
+    case 'task':
     case 'milestone':
       return chatOptions(project.path, getChatSession(project.id, subject), model);
     case 'project':
@@ -166,14 +175,16 @@ function shownText(text: string, changes: ChangesContext | null): string {
   return changes?.label ? `${changes.label}\n\n${text}` : text;
 }
 
-/** Sends a message to the agent of a plan, a task, the changes of a task, a milestone or the project and returns the conversation at once. The context of its changes goes to the agent with the text. The answer streams as chat events. Throws RunConflictError while a run is running on the task of a plan chat, since both use its session, and ChatBusyError while the agent answers. */
+/** Sends a message to the agent of a plan, a task, the changes of a task, a milestone or the project and returns the conversation at once. The context of its changes goes to the agent with the text. The answer streams as chat events. Throws RunConflictError while a run is running on the task of a plan chat, since both use its session, or of a changes chat that may edit the worktree the run works in, and ChatBusyError while the agent answers. */
 export function sendChatMessage(
   project: Project,
   subject: ChatSubject,
   text: string,
   changes: ChangesContext | null,
 ): Conversation {
-  if (subject.kind === 'plan' && isBusy(project.id, subject.id)) {
+  const sharesTask =
+    subject.kind === 'plan' || (subject.kind === 'changes' && changes?.editable === true);
+  if (sharesTask && isBusy(project.id, subject.id)) {
     throw new RunConflictError(subject.id);
   }
 
@@ -206,7 +217,7 @@ export function sendChatMessage(
   emit({ kind: 'message', projectId: project.id, subject, message: { ...answer } });
 
   pinChatModel(project.id, subject);
-  const options = chatSetup(project, subject);
+  const options = chatSetup(project, subject, changes);
 
   let stream: AsyncIterable<SDKMessage> | undefined;
   try {

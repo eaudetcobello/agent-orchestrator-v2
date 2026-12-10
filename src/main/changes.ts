@@ -7,10 +7,11 @@ import { WORKTREES_DIR, worktreeNames } from './worktree';
 /** The longest diff, in characters, sent to the agent with a message about all the changes. */
 export const CHAT_DIFF_MAX = 200_000;
 
-/** What a changes chat message carries: the label the chat shows before its text (null when nothing was picked), and the context the agent gets. */
+/** What a changes chat message carries: the label the chat shows before its text (null when nothing was picked), the context the agent gets, and whether the agent may edit the changes (true for an unmerged branch, whose worktree it edits). */
 export type ChangesContext = {
   label: string | null;
   context: string;
+  editable: boolean;
 };
 
 /** Reads the changes a reference names with `readChanges` (given the merge commit, or null for the unmerged branch), then builds the label and agent context of its message. */
@@ -26,14 +27,16 @@ export async function referenceContext(
 /** The label and agent context of a changes chat message about these changes and what the user picked in them. Throws when the picked file or lines are not in the diff. */
 export function changesContext(changes: TaskChanges, pick: ChangesPick | null): ChangesContext {
   const source = sourceText(changes);
+  const editable = changes.merge === null;
 
   if (pick === null) {
-    return { label: null, context: source };
+    return { label: null, context: source, editable };
   }
   if (pick.kind === 'all') {
     return {
       label: changesLabel(pick, changes.branch),
       context: `${source}\n\n${allChangesText(changes)}`,
+      editable,
     };
   }
 
@@ -44,16 +47,17 @@ export function changesContext(changes: TaskChanges, pick: ChangesPick | null): 
   }
 
   const label = changesLabel(pick, changes.branch);
-  return { label, context: `${source}\n\n${selectionText(file, picked, label)}` };
+  return { label, context: `${source}\n\n${selectionText(file, picked, label)}`, editable };
 }
 
-/** Which changes the message is about and where their files are: the task worktree for an unmerged branch, the project for a merge. */
+/** Which changes the message is about, where their files are, and whether the agent may edit them: the task worktree of an unmerged branch, which it edits and commits to, or the project for a merge, which it only reads. */
 function sourceText(changes: TaskChanges): string {
   if (changes.merge === null) {
     const folder = `${WORKTREES_DIR}/${worktreeNames(changes.taskId, '').dir}`;
     return [
       `This message is about the changes of branch ${changes.branch}, not merged yet.`,
       `Their files are in the worktree \`${folder}\` of the project.`,
+      `You may edit them: change files in that worktree only, and commit each change there on branch ${changes.branch}.`,
     ].join(' ');
   }
 
@@ -61,6 +65,7 @@ function sourceText(changes: TaskChanges): string {
   return [
     `This message is about the changes that merge commit ${commit} brought from branch ${changes.branch}.`,
     'They are merged: their files are in the project, and the worktree of the task is gone.',
+    'You cannot edit them: describe a change instead.',
   ].join(' ');
 }
 

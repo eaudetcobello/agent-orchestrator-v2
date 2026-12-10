@@ -48,6 +48,13 @@ function refuseWhileAnswering(project: Project, taskId: string): void {
   }
 }
 
+/** Refuses a work run or a merge while the changes chat of the task answers, since it may edit and commit in the task worktree. */
+function refuseWhileEditing(project: Project, taskId: string): void {
+  if (isAnswering(project.id, { kind: 'changes', id: taskId })) {
+    throw new RunRefusedError(`The changes chat of ${taskId} is answering a message`);
+  }
+}
+
 /** Starts a research run on a task and logs it with its cause. A done research run leaves a new, non-empty plan in the task, and its session is saved for the chat. */
 export function researchTask(project: Project, taskId: string, cause: WorkLogCause): Promise<Run> {
   const event = { kind: 'research' as const, taskId, cause };
@@ -97,6 +104,7 @@ async function startWork(project: Project, taskId: string): Promise<Run> {
   const task = await getTask(project, taskId);
   refuseUnless(taskReadiness(task, getRun(project.id, task.id)).start, 'start', task.id);
   refuseWhileAnswering(project, task.id);
+  refuseWhileEditing(project, task.id);
   // Reserved before git, so a double click or a chat message cannot start while the worktree is prepared.
   const release = reserveTask(project.id, task.id);
   let worktree: Worktree;
@@ -213,6 +221,7 @@ async function mergeableBranch(project: Project, taskId: string): Promise<string
   const task = await getTask(project, taskId);
   const run = getRun(project.id, task.id);
   refuseUnless(taskReadiness(task, run).merge, 'merge', task.id);
+  refuseWhileEditing(project, task.id);
   const branch = run?.branch ?? null;
   if (branch === null) {
     throw new Error(`Readiness allowed merging ${task.id} without a branch`);
