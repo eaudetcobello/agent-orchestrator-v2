@@ -1,5 +1,12 @@
 import type { JSX } from 'react';
-import { FolderIcon, PlusIcon, SettingsIcon, XIcon } from 'lucide-react';
+import {
+  FolderIcon,
+  FolderInputIcon,
+  LoaderIcon,
+  PlusIcon,
+  SettingsIcon,
+  XIcon,
+} from 'lucide-react';
 import type { Project } from '../shared/types';
 import {
   Sidebar,
@@ -15,25 +22,37 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { SlackIcon } from './SlackIcon';
 
 type ProjectSidebarProps = {
   projects: Project[];
   selectedId: string | null;
   /** The error of the last import, shown under the list. */
   importError: string | null;
+  /** True while Claude turns a Slack thread into a project. */
+  slackImporting: boolean;
   onSelect(projectId: string): void;
   onImport(): void;
+  onImportFromSlack(): void;
   onRemove(project: Project): void;
   onOpenSettings(): void;
 };
 
-// The list of imported projects: select one to show its tasks, import a folder, or remove a project. The footer opens the settings.
+// The list of imported projects: select one to show its tasks, import a folder or a Slack thread, or remove a project. The footer opens the settings.
 export function ProjectSidebar({
   projects,
   selectedId,
   importError,
+  slackImporting,
   onSelect,
   onImport,
+  onImportFromSlack,
   onRemove,
   onOpenSettings,
 }: ProjectSidebarProps): JSX.Element {
@@ -44,10 +63,24 @@ export function ProjectSidebar({
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel>Projects</SidebarGroupLabel>
-          <SidebarGroupAction title="Import a project" onClick={onImport}>
-            <PlusIcon />
-            <span className="sr-only">Import a project</span>
-          </SidebarGroupAction>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <SidebarGroupAction title="New project">
+                <PlusIcon />
+                <span className="sr-only">New project</span>
+              </SidebarGroupAction>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-auto">
+              <DropdownMenuItem onSelect={onImport}>
+                <FolderInputIcon />
+                Import folder
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={slackImporting} onSelect={onImportFromSlack}>
+                <SlackIcon />
+                Import from Slack
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <SidebarGroupContent>
             <SidebarMenu>
               {projects.map((project) => (
@@ -74,6 +107,12 @@ export function ProjectSidebar({
             {projects.length === 0 && (
               <p className="px-2 py-1 text-xs text-muted-foreground">
                 Import a folder that holds a Backlog.md backlog.
+              </p>
+            )}
+            {slackImporting && (
+              <p className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted-foreground">
+                <LoaderIcon className="size-3 animate-spin" />
+                Creating a project from Slack...
               </p>
             )}
             {importError && <p className="px-2 py-1 text-xs text-destructive">{importError}</p>}

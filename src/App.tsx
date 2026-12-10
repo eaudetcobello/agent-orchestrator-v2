@@ -2,6 +2,7 @@ import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isDone,
   type BacklogTask,
+  type ImportResult,
   type Model,
   type ModelKind,
   type Project,
@@ -20,6 +21,7 @@ import { ChatDialog, type ChatTarget } from './components/ChatDialog';
 import { ProjectSidebar } from './components/ProjectSidebar';
 import { WorkLogDialog } from './components/WorkLogDialog';
 import { SettingsDialog } from './components/SettingsDialog';
+import { SlackImportDialog } from './components/SlackImportDialog';
 import { HistoryIcon, SparklesIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { type TaskActions, TaskActionsContext } from './TaskActionsContext';
@@ -55,6 +57,8 @@ export default function App(): JSX.Element {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [slackDialogOpen, setSlackDialogOpen] = useState(false);
+  const [slackImporting, setSlackImporting] = useState(false);
 
   // Null while the tasks of the selected project load.
   const [tasks, setTasks] = useState<BacklogTask[] | null>(null);
@@ -380,7 +384,23 @@ export default function App(): JSX.Element {
 
   async function importProject(): Promise<void> {
     setImportError(null);
-    const result = await window.electronAPI.importProject();
+    await showImported(await window.electronAPI.importProject());
+  }
+
+  /** Has Claude turn the Slack thread into a new project, which can take minutes. */
+  async function importFromSlack(threadUrl: string): Promise<void> {
+    setSlackDialogOpen(false);
+    setImportError(null);
+    setSlackImporting(true);
+    try {
+      await showImported(await window.electronAPI.importFromSlack(threadUrl));
+    } finally {
+      setSlackImporting(false);
+    }
+  }
+
+  /** Selects the imported project, or shows the import error. */
+  async function showImported(result: ImportResult): Promise<void> {
     if (result === null) {
       return;
     }
@@ -451,10 +471,12 @@ export default function App(): JSX.Element {
         projects={projects}
         selectedId={projectId}
         importError={importError}
+        slackImporting={slackImporting}
         onSelect={setProjectId}
         onImport={() => {
           importProject().catch((error: unknown) => setImportError(errorMessage(error)));
         }}
+        onImportFromSlack={() => setSlackDialogOpen(true)}
         onRemove={(removed) => {
           removeProject(removed).catch((error: unknown) =>
             showError('Cannot remove the project', error),
@@ -560,6 +582,16 @@ export default function App(): JSX.Element {
       )}
 
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {slackDialogOpen && (
+        <SlackImportDialog
+          onImport={(threadUrl) => {
+            importFromSlack(threadUrl).catch((error: unknown) =>
+              setImportError(errorMessage(error)),
+            );
+          }}
+          onClose={() => setSlackDialogOpen(false)}
+        />
+      )}
 
       {chat && project && (
         <ChatDialog
