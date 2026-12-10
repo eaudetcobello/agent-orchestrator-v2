@@ -76,6 +76,8 @@ type TaskGraphProps = {
   onStopSequence: () => void;
   /** Opens a chat about what the action bar is about. */
   onChat: (target: ChatTarget) => void;
+  /** Asks the milestone chat to open the milestone's pull request, and opens that chat. */
+  onOpenMilestonePr: (target: ChatTarget) => void;
   /** Opens the chat in the project's root folder, given the chat of the milestone shown, if any, so its menu can switch to it. */
   onProjectChat: (milestone: ChatTarget | undefined) => void;
   /** The answering chats whose dialog was closed. Their tasks show as in progress. */
@@ -92,7 +94,7 @@ type TaskGraphProps = {
   focus: CanvasFocus | null;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. A task with a running run, or with an answering chat whose dialog was closed, has a blue border with a light running around it. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right lists the sequences, runs and answering chats whose dialog was closed, newest first, with past lines fading; a running line has a Stop button. Clicking a run line shows the milestone of its task and centers the task, clicking a chat line opens the chat again. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. A task with a running run, or with an answering chat whose dialog was closed, has a blue border with a light running around it. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone, can research, review or work on its tasks in order, and can open the pull request of the milestone branch, and two buttons on its right focus the previous and next milestone. A card at the top right lists the sequences, runs and answering chats whose dialog was closed, newest first, with past lines fading; a running line has a Stop button. Clicking a run line shows the milestone of its task and centers the task, clicking a chat line opens the chat again. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
 export function TaskGraph({
   tasks,
   graphLayout,
@@ -103,6 +105,7 @@ export function TaskGraph({
   onReviewAll,
   onStopSequence,
   onChat,
+  onOpenMilestonePr,
   onProjectChat,
   chats,
   progress,
@@ -429,6 +432,10 @@ export function TaskGraph({
     onChat(milestoneChat(chosen));
   }
 
+  function openMilestonePr(chosen: Milestone): void {
+    onOpenMilestonePr(milestoneChat(chosen));
+  }
+
   function chatInProject(): void {
     onProjectChat(undefined);
   }
@@ -456,6 +463,7 @@ export function TaskGraph({
         onSequence,
         onReviewAll,
         onChat: chatAboutMilestone,
+        onOpenPr: openMilestonePr,
       })
     : [
         {

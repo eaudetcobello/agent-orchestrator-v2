@@ -461,6 +461,17 @@ export default function App(): JSX.Element {
     setChat(target);
   }
 
+  /** Asks the milestone chat to open the milestone's pull request, then opens that chat so the answer shows. */
+  function openMilestonePr(target: ChatTarget): void {
+    if (project === null) {
+      return;
+    }
+    window.electronAPI.openMilestonePr(project.id, target.subject.id).then(
+      () => openChat(target),
+      (error: unknown) => showError('Cannot open the pull request', error),
+    );
+  }
+
   /** Closes the chat dialog. Its chats that still answer go to the progress card. */
   function closeChat(): void {
     if (chat !== null && project !== null) {
@@ -659,6 +670,7 @@ export default function App(): JSX.Element {
         onReviewAll={reviewAll}
         onStopSequence={stopRunningSequence}
         onChat={openChat}
+        onOpenMilestonePr={openMilestonePr}
         onProjectChat={(milestone) =>
           openChat({ subject: { kind: 'project', id: project.id }, title: project.name, milestone })
         }

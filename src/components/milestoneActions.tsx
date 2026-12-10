@@ -1,4 +1,10 @@
-import { ClipboardCheckIcon, MessageSquareIcon, PlayIcon, SearchIcon } from 'lucide-react';
+import {
+  ClipboardCheckIcon,
+  GitMergeIcon,
+  MessageSquareIcon,
+  PlayIcon,
+  SearchIcon,
+} from 'lucide-react';
 import { isDone } from '../shared/types';
 import type { BacklogTask, Milestone, Run, RunKind, Sequence } from '../shared/types';
 import { taskReadiness } from '../shared/readiness';
@@ -15,6 +21,8 @@ export type BarHandlers = {
   onReviewAll: (taskIds: string[]) => void;
   /** Opens the chat about the milestone. */
   onChat: (milestone: Milestone) => void;
+  /** Asks the milestone chat to open the pull request of the milestone branch, and opens that chat. */
+  onOpenPr: (milestone: Milestone) => void;
 };
 
 const BUSY = 'Another sequence is running';
@@ -49,7 +57,7 @@ function refusals(
   return parts.join(' ');
 }
 
-/** The bar actions of a milestone: Chat about it, then Research, Review and Work on its tasks that are not Done, in dependency order. Research takes the tasks without a plan, Review the tasks with one, Work all of them. Research and Work are disabled while a task's readiness refuses them. */
+/** The bar actions of a milestone: Chat about it, then Research, Review and Work on its tasks that are not Done, in dependency order, then Open its PR. Research takes the tasks without a plan, Review the tasks with one, Work all of them. Research and Work are disabled while a task's readiness refuses them. Open PR is disabled until a task of the milestone is Done, so merged into the milestone branch. */
 export function milestoneActions(
   tasks: BacklogTask[],
   runs: Record<string, Run>,
@@ -63,6 +71,7 @@ export function milestoneActions(
   const unplanned = ids.filter((id) => !byId.get(id)?.hasPlan);
   const planned = ids.filter((id) => byId.get(id)?.hasPlan);
   const busy = sequence?.state === 'running';
+  const merged = tasks.some((task) => task.milestone?.id === milestone.id && isDone(task.status));
 
   const researchRefusal = refusals(unplanned, 'research', byId, runs);
   let researchTitle = `Plans ${list(unplanned)} one after another`;
@@ -118,6 +127,16 @@ export function milestoneActions(
       disabled: busy || ids.length === 0 || workRefusal !== null,
       title: workTitle,
       onClick: () => handlers.onSequence('work', ids),
+    },
+    {
+      id: 'pr',
+      label: 'Open milestone PR',
+      icon: <GitMergeIcon />,
+      disabled: !merged,
+      title: merged
+        ? 'Pushes the milestone branch and opens its pull request with a Why, What, How description'
+        : 'No task of the milestone is merged into its branch yet',
+      onClick: () => handlers.onOpenPr(milestone),
     },
   ];
 }
