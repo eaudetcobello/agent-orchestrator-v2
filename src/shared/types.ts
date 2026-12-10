@@ -5,6 +5,14 @@ export type Project = {
   path: string;
 };
 
+/** A folder outside its project that the user let the agents of the project use. */
+export type ApprovedFolder = {
+  /** The absolute path: the top folder of a git repository, or a folder that is not in one. */
+  path: string;
+  /** ISO 8601 time of the approval. */
+  addedAt: string;
+};
+
 /** What importing a folder gives: the project, an error to show, or null when the user cancelled the dialog. */
 export type ImportResult = { project: Project } | { error: string } | null;
 

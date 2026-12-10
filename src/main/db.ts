@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import type {
+  ApprovedFolder,
   ChatMessage,
   ChatSubject,
   Model,
@@ -160,6 +161,13 @@ function createSchema(): void {
       subject_id TEXT NOT NULL,
       model TEXT NOT NULL,
       PRIMARY KEY (project_id, kind, subject_id)
+    ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS project_folders(
+      project_id TEXT NOT NULL,
+      path TEXT NOT NULL,
+      added_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, path)
     ) STRICT;
   `);
 
@@ -329,6 +337,7 @@ export function deleteProject(projectId: string): void {
     'work_log_recaps',
     'progress',
     'runs',
+    'project_folders',
   ];
   for (const table of tables) {
     const column = table === 'projects' ? 'id' : 'project_id';
@@ -828,4 +837,27 @@ export function clearChat(projectId: string, subject: ChatSubject): void {
     db.exec('ROLLBACK');
     throw error;
   }
+}
+
+// Approved folders. Only FolderAccess reads and writes them.
+
+/** The folders the user approved for the agents of a project, oldest first. */
+export function listProjectFolders(projectId: string): ApprovedFolder[] {
+  const rows = db
+    .prepare(
+      'SELECT path, added_at FROM project_folders WHERE project_id = ? ORDER BY added_at, path',
+    )
+    .all(projectId);
+  return rows.map((row) => ({ path: String(row.path), addedAt: String(row.added_at) }));
+}
+
+/** Saves an approved folder of a project. A folder approved before keeps its first date. */
+export function addProjectFolder(projectId: string, path: string): void {
+  db.prepare(
+    'INSERT INTO project_folders (project_id, path, added_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
+  ).run(projectId, path, new Date().toISOString());
+}
+
+export function removeProjectFolder(projectId: string, path: string): void {
+  db.prepare('DELETE FROM project_folders WHERE project_id = ? AND path = ?').run(projectId, path);
 }
