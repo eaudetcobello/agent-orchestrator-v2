@@ -52,7 +52,7 @@ Main process modules (`src/main/`):
 - `projects.ts` and `db.ts`: the imported projects, the selected project, the task sessions, the model choices of tasks and chats, the plan reviews, the work log and the chat messages, in a SQLite database in the app's user data folder.
 - `settings.ts`: the app settings, shared by every project, and the model a task uses for each kind.
 - `backlog.ts`: task reads and edits through the `backlog` CLI, and the file watcher of the selected project.
-- `runs.ts`: the agent run of each task, with its state and last step. Runs live in memory and keep going when another project is selected.
+- `runs.ts`: the agent run of each task, with its state and last step. Runs keep going when another project is selected. The last run of each task is saved, and the work log records how each run ended. A run the app quit or crash cut short shows as failed, with its last step.
 - `lifecycle.ts`: when a research or work run may start, what a done run must leave behind, and the merge of a done work run.
 - `worktree.ts`: the git worktree and branch of each work run.
 - `sequence.ts`: research or work runs on a list of tasks, one after another.

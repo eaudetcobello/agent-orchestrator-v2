@@ -114,7 +114,7 @@ export type RunKind = 'research' | 'work';
 
 export type RunState = 'running' | 'done' | 'failed' | 'stopped';
 
-/** One agent run on a task. Runs live in the main process memory only. */
+/** One agent run on a task. The main process saves the last run of each task, so it survives an app restart. */
 export type Run = {
   projectId: string;
   taskId: string;
@@ -285,7 +285,8 @@ export type WorkLogAction =
   | 'setModel'
   | 'chat'
   | 'startSequence'
-  | 'stopSequence';
+  | 'stopSequence'
+  | 'runEnded';
 
 /** Who caused a work log entry: the user through the UI, or a sequence. */
 export type WorkLogCause = 'user' | 'sequence';

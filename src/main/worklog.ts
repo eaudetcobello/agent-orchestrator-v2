@@ -1,5 +1,5 @@
-import type { WorkLogAction, WorkLogEntry } from '../shared/types';
-import { findProject, saveWorkLogEntry } from './db';
+import type { Run, WorkLogAction, WorkLogCause, WorkLogEntry } from '../shared/types';
+import { findProject, runEndedDetail, saveWorkLogEntry } from './db';
 import { taskEventRecord } from './taskEvent';
 import type { TaskEvent, WorkLogRecord } from './taskEvent';
 
@@ -62,6 +62,19 @@ export async function loggedTaskEvent<T>(
     record(projectId, taskEventRecord(event, { error: errorText(error) }));
     throw error;
   }
+}
+
+/** Records the end of a run in its project's work log, with its error and the cause of its start. */
+export function logRunEnded(run: Run, cause: WorkLogCause): void {
+  record(run.projectId, {
+    action: 'runEnded',
+    taskId: run.taskId,
+    milestoneId: null,
+    detail: runEndedDetail(run),
+    error: run.error,
+    cause,
+    commit: null,
+  });
 }
 
 function errorText(error: unknown): string {

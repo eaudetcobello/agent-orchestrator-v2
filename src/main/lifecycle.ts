@@ -63,10 +63,10 @@ function refuseWhileEditing(project: Project, taskId: string): void {
 /** Starts a research run on a task and logs it with its cause. A done research run leaves a new, non-empty plan in the task, and its session is saved for the chat. */
 export function researchTask(project: Project, taskId: string, cause: WorkLogCause): Promise<Run> {
   const event = { kind: 'research' as const, taskId, cause };
-  return loggedTaskEvent(project.id, event, () => startResearch(project, taskId), noCommit);
+  return loggedTaskEvent(project.id, event, () => startResearch(project, taskId, cause), noCommit);
 }
 
-async function startResearch(project: Project, taskId: string): Promise<Run> {
+async function startResearch(project: Project, taskId: string, cause: WorkLogCause): Promise<Run> {
   const task = await getTask(project, taskId);
   refuseUnless(taskReadiness(task, getRun(project.id, task.id)).research, 'research', task.id);
   refuseWhileAnswering(project, task.id);
@@ -92,6 +92,7 @@ async function startResearch(project: Project, taskId: string): Promise<Run> {
     projectId: project.id,
     taskId: task.id,
     kind: 'research',
+    cause,
     prompt: researchPrompt(task.id),
     options: researchOptions(project.path, model),
     check: checkNewPlan,
@@ -102,10 +103,10 @@ async function startResearch(project: Project, taskId: string): Promise<Run> {
 /** Starts a work run on a task in its git worktree and logs it with its cause. A done work run leaves a clean worktree and the task Done. Throws RunRefusedError when the task's readiness refuses Start, and WorktreeError when git cannot prepare the worktree. Unfinished dependencies do not refuse it. */
 export function workOnTask(project: Project, taskId: string, cause: WorkLogCause): Promise<Run> {
   const event = { kind: 'start' as const, taskId, cause };
-  return loggedTaskEvent(project.id, event, () => startWork(project, taskId), noCommit);
+  return loggedTaskEvent(project.id, event, () => startWork(project, taskId, cause), noCommit);
 }
 
-async function startWork(project: Project, taskId: string): Promise<Run> {
+async function startWork(project: Project, taskId: string, cause: WorkLogCause): Promise<Run> {
   const task = await getTask(project, taskId);
   refuseUnless(taskReadiness(task, getRun(project.id, task.id)).start, 'start', task.id);
   refuseWhileAnswering(project, task.id);
@@ -145,6 +146,7 @@ async function startWork(project: Project, taskId: string): Promise<Run> {
     projectId: project.id,
     taskId: task.id,
     kind: 'work',
+    cause,
     prompt,
     options: workOptions(project.path, worktree.path, model),
     check: checkFinished,

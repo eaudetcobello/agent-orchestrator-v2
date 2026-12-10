@@ -6,6 +6,7 @@ import type {
   ModelKind,
   ProgressItem,
   Project,
+  Run,
   TaskMerge,
   TaskModels,
   WorkLogAction,
@@ -31,6 +32,7 @@ export function open(path: string): DatabaseSync {
   db.exec('BEGIN');
   try {
     createSchema();
+    failInterruptedRuns();
     stopProgress();
     db.exec('COMMIT');
   } catch (error) {
@@ -142,6 +144,14 @@ function createSchema(): void {
     CREATE TABLE IF NOT EXISTS progress(
       project_id TEXT PRIMARY KEY,
       items TEXT NOT NULL
+    ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS runs(
+      project_id TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      run TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, task_id)
     ) STRICT;
 
     CREATE TABLE IF NOT EXISTS chat_models(
@@ -318,6 +328,7 @@ export function deleteProject(projectId: string): void {
     'task_merges',
     'work_log_recaps',
     'progress',
+    'runs',
   ];
   for (const table of tables) {
     const column = table === 'projects' ? 'id' : 'project_id';
@@ -342,7 +353,7 @@ export function saveProgress(projectId: string, items: ProgressItem[]): void {
   ).run(projectId, JSON.stringify(items));
 }
 
-// Runs, sequences and chat answers live in memory only, so a line still running when the app quit shows as stopped.
+// Sequences and chat answers live in memory only, so a line still running when the app quit shows as stopped. A run shows as failed, with why.
 function stopProgress(): void {
   const rows = db.prepare('SELECT project_id, items FROM progress').all();
   for (const row of rows) {
@@ -353,7 +364,7 @@ function stopProgress(): void {
 
 function stopItem(item: ProgressItem): ProgressItem {
   if (item.kind === 'run' && item.run.state === 'running') {
-    return { ...item, run: { ...item.run, state: 'stopped' } };
+    return { ...item, run: appClosedRun(item.run) };
   }
   if (item.kind === 'sequence' && item.sequence.state === 'running') {
     return { ...item, sequence: { ...item.sequence, state: 'stopped' } };
@@ -362,6 +373,65 @@ function stopItem(item: ProgressItem): ProgressItem {
     return { ...item, answering: false, activity: null };
   }
   return item;
+}
+
+// Runs.
+
+/** The error of a run that the app ended, with the reason and the agent's last step. */
+export function endedByAppError(reason: string, step: string): string {
+  const lastStep = step.trim();
+  return lastStep === '' ? `${reason}.` : `${reason}. Last step: ${lastStep}`;
+}
+
+/** A running run failed because the app closed under it. */
+function appClosedRun(run: Run): Run {
+  const error = endedByAppError('The app closed while the agent was running', run.step);
+  return { ...run, state: 'failed', error };
+}
+
+/** Saves the last run of a task, replacing the one before. */
+export function saveRun(run: Run): void {
+  const query = `INSERT INTO runs (project_id, task_id, run, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT (project_id, task_id) DO UPDATE SET run = excluded.run, updated_at = excluded.updated_at`;
+  db.prepare(query).run(run.projectId, run.taskId, JSON.stringify(run), new Date().toISOString());
+}
+
+/** The saved last run of each task of a project. */
+export function listSavedRuns(projectId: string): Run[] {
+  const rows = db.prepare('SELECT run FROM runs WHERE project_id = ?').all(projectId);
+  return rows.map((row) => JSON.parse(String(row.run)) as Run);
+}
+
+// A run still running at open had its agent killed with the app, which never logged its end: fail it and log why.
+function failInterruptedRuns(): void {
+  const rows = db.prepare('SELECT run FROM runs').all();
+  for (const row of rows) {
+    const run = JSON.parse(String(row.run)) as Run;
+    if (run.state !== 'running') {
+      continue;
+    }
+
+    const failed = appClosedRun(run);
+    saveRun(failed);
+    saveWorkLogEntry({
+      projectId: failed.projectId,
+      at: new Date().toISOString(),
+      action: 'runEnded',
+      taskId: failed.taskId,
+      milestoneId: null,
+      detail: runEndedDetail(failed),
+      error: failed.error,
+      cause: 'user',
+      commit: null,
+    });
+  }
+}
+
+const RUN_NAMES: Record<Run['kind'], string> = { research: 'Research', work: 'Work' };
+
+/** What the work log says when a run ends, for example `Work failed`. */
+export function runEndedDetail(run: Run): string {
+  return `${RUN_NAMES[run.kind]} ${run.state}`;
 }
 
 // Settings.

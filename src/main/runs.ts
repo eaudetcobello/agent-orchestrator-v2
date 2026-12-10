@@ -1,7 +1,9 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Run, RunKind } from '../shared/types';
+import type { Run, RunKind, WorkLogCause } from '../shared/types';
 import { stepOf } from './claude';
+import { endedByAppError, listSavedRuns, saveRun } from './db';
+import { logRunEnded } from './worklog';
 
 /** Checks a run after its success result. Resolves to the error text that fails the run, or to null. */
 export type RunCheck = () => Promise<string | null>;
@@ -10,6 +12,8 @@ export type RunRequest = {
   projectId: string;
   taskId: string;
   kind: RunKind;
+  /** Who started the run. The work log entry of its end keeps it. */
+  cause: WorkLogCause;
   prompt: string;
   options: Options;
   /** Runs after the success result. Its error text fails the run. */
@@ -38,13 +42,16 @@ export class NoRunError extends Error {
 
 type RunEntry = {
   run: Run;
+  cause: WorkLogCause;
+  /** True once the end of the run is in the work log, or for a run that ended before the app started. */
+  endLogged: boolean;
   controller: AbortController;
   /** Resolves with a copy of the run when it leaves running. */
   ended: Promise<Run>;
   resolveEnded: (run: Run) => void;
 };
 
-/** Project id to task id to the last run of that task. */
+/** Project id to task id to the last run of that task, read from the saved runs on first use. */
 const runsByProject = new Map<string, Map<string, RunEntry>>();
 
 let notifyRunChanged: (run: Run) => void = () => {};
@@ -54,18 +61,37 @@ export function onRunChanged(listener: (run: Run) => void): void {
   notifyRunChanged = listener;
 }
 
-function newEntry(run: Run): RunEntry {
+function newEntry(run: Run, cause: WorkLogCause): RunEntry {
   let resolveEnded: (run: Run) => void = () => {};
   const ended = new Promise<Run>((resolve) => {
     resolveEnded = resolve;
   });
-  return { run, controller: new AbortController(), ended, resolveEnded };
+  return {
+    run,
+    cause,
+    endLogged: false,
+    controller: new AbortController(),
+    ended,
+    resolveEnded,
+  };
+}
+
+/** An entry for a run that ended before this start of the app. */
+function endedEntry(run: Run): RunEntry {
+  const entry = newEntry(run, 'user');
+  entry.endLogged = true;
+  entry.resolveEnded({ ...run });
+  return entry;
 }
 
 function projectRuns(projectId: string): Map<string, RunEntry> {
   let runs = runsByProject.get(projectId);
   if (!runs) {
     runs = new Map();
+    // The database failed the runs left running when the app last closed, so every saved run has ended.
+    for (const run of listSavedRuns(projectId)) {
+      runs.set(run.taskId, endedEntry(run));
+    }
     runsByProject.set(projectId, runs);
   }
   return runs;
@@ -73,7 +99,7 @@ function projectRuns(projectId: string): Map<string, RunEntry> {
 
 /** Starts an agent on a task and returns the run at once. Throws RunConflictError when the task has a running agent. */
 export function startRun(request: RunRequest): Run {
-  const { projectId, taskId, kind, prompt, options, check, onDone } = request;
+  const { projectId, taskId, kind, cause, prompt, options, check, onDone } = request;
   const runs = projectRuns(projectId);
   if (runs.get(taskId)?.run.state === 'running') {
     throw new RunConflictError(taskId);
@@ -89,7 +115,7 @@ export function startRun(request: RunRequest): Run {
     error: null,
     branch: request.branch ?? null,
   };
-  const entry = newEntry(run);
+  const entry = newEntry(run, cause);
   runs.set(taskId, entry);
 
   let messages: AsyncIterable<SDKMessage> | undefined;
@@ -107,15 +133,11 @@ export function startRun(request: RunRequest): Run {
 }
 
 export function listRuns(projectId: string): Run[] {
-  const runs = runsByProject.get(projectId);
-  if (!runs) {
-    return [];
-  }
-  return [...runs.values()].map((entry) => ({ ...entry.run }));
+  return [...projectRuns(projectId).values()].map((entry) => ({ ...entry.run }));
 }
 
 export function getRun(projectId: string, taskId: string): Run | null {
-  const entry = runsByProject.get(projectId)?.get(taskId);
+  const entry = projectRuns(projectId).get(taskId);
   return entry ? { ...entry.run } : null;
 }
 
@@ -157,12 +179,12 @@ export function stopRun(projectId: string, taskId: string): Run {
   return { ...entry.run };
 }
 
-/** Stops every running agent of every project. The app calls it when it quits. */
+/** Ends every running agent of every project. The app calls it when it quits: each run fails with that reason and its last step. */
 export function stopAllRuns(): void {
   for (const runs of runsByProject.values()) {
     for (const entry of runs.values()) {
       if (entry.run.state === 'running') {
-        stopEntry(entry);
+        quitEntry(entry);
       }
     }
   }
@@ -195,9 +217,7 @@ export function restoreRun(projectId: string, taskId: string, branch: string): v
     error: null,
     branch,
   };
-  const entry = newEntry(run);
-  entry.resolveEnded({ ...run });
-  runs.set(taskId, entry);
+  runs.set(taskId, endedEntry(run));
 }
 
 /** Clears the branch of the last run of a task after the branch is merged. */
@@ -321,6 +341,14 @@ function stopEntry(entry: RunEntry): void {
   entry.controller.abort();
 }
 
+/** Fails a run because the app quits, sends its event, then aborts its query. */
+function quitEntry(entry: RunEntry): void {
+  entry.run.state = 'failed';
+  entry.run.error = endedByAppError('The app quit while the agent was running', entry.run.step);
+  emit(entry);
+  entry.controller.abort();
+}
+
 /** Ends a run on a thrown error: stopped after an abort, failed otherwise. */
 function failRun(entry: RunEntry, error: unknown): void {
   if (entry.controller.signal.aborted) {
@@ -331,10 +359,20 @@ function failRun(entry: RunEntry, error: unknown): void {
   entry.run.error = error instanceof Error ? error.message : String(error);
 }
 
-/** Tells the listener about a run. A run that left running resolves its `ended` promise. */
+/** Saves a run and tells the listener about it. A run that left running resolves its `ended` promise and logs its end once. */
 function emit(entry: RunEntry): void {
+  saveRun(entry.run);
   notifyRunChanged({ ...entry.run });
-  if (entry.run.state !== 'running') {
-    entry.resolveEnded({ ...entry.run });
+  if (entry.run.state === 'running') {
+    return;
+  }
+
+  entry.resolveEnded({ ...entry.run });
+  if (!entry.endLogged) {
+    entry.endLogged = true;
+    // The stop of the user is logged by its own action.
+    if (entry.run.state !== 'stopped') {
+      logRunEnded(entry.run, entry.cause);
+    }
   }
 }
