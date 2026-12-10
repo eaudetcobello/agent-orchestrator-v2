@@ -342,7 +342,7 @@ function SelectionToast({ label, onChat, onDismiss }: SelectionToastProps): JSX.
   );
 }
 
-// Shows what merging a task branch brings: its commits and the diff of every file. Merge merges it and closes the view. A merged task shows what its last merge brought, without Merge. Lines dragged in the margin, or all the changes, can be sent to the changes chat in the sidebar.
+// Shows what merging a task branch brings: its commits and the diff of every file. Merge merges it and closes the view. A merged task shows what its last merge brought, without Merge. Lines dragged in the margin, or all the changes, can be sent to the changes chat in the sidebar. On an unmerged branch the diff is read again after each tool call of the changes chat and when its answer ends, so its edits show.
 export function ChangesViewDialog({
   projectId,
   taskId,
@@ -359,6 +359,42 @@ export function ChangesViewDialog({
   const [chatOpen, setChatOpen] = useState(false);
   const [attachment, setAttachment] = useState<ChangesAttachment | null>(null);
   const chatInput = useRef<HTMLTextAreaElement>(null);
+
+  // Bumped by the changes chat, so the diff is read again while its agent edits the branch.
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    return window.electronAPI.onChatEvent((event) => {
+      const fromThisChat =
+        event.projectId === projectId &&
+        event.subject.kind === 'changes' &&
+        event.subject.id === taskId;
+      // A tool call can commit an edit, and the end of the answer follows its last one.
+      if (fromThisChat && (event.kind === 'activity' || event.kind === 'end')) {
+        setRevision((count) => count + 1);
+      }
+    });
+  }, [projectId, taskId]);
+
+  // A reload swaps the diff in place, without the loading text, and keeps the last diff when it fails.
+  const unmerged = load.kind === 'changes' && load.changes.merge === null;
+  useEffect(() => {
+    if (revision === 0 || !unmerged) {
+      return;
+    }
+
+    let ignore = false;
+    function showChanges(changes: TaskChanges): void {
+      if (!ignore) {
+        setLoad({ kind: 'changes', changes });
+      }
+    }
+    window.electronAPI.getTaskChanges(projectId, taskId, mergeCommit).then(showChanges, () => {});
+
+    return () => {
+      ignore = true;
+    };
+  }, [projectId, taskId, mergeCommit, unmerged, revision]);
 
   useEffect(() => {
     let ignore = false;
@@ -410,6 +446,11 @@ export function ChangesViewDialog({
   const diffText = changes?.diff ?? '';
   const files = useMemo((): FileData[] => {
     return parseDiff(diffText, { nearbySequences: 'zip' });
+  }, [diffText]);
+
+  // A new diff moves the lines a selection points at, so it is dropped.
+  useEffect(() => {
+    setSelection(null);
   }, [diffText]);
 
   const startSelection = useCallback((file: FileData, index: number): void => {
