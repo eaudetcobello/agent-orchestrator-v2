@@ -84,6 +84,8 @@ export default function App(): JSX.Element {
   const graphViews = useRef(new Map<string, GraphView>());
 
   const project = projects.find((candidate) => candidate.id === projectId) ?? null;
+  // A change of folder reloads the project like a new selection.
+  const projectPath = project?.path ?? null;
   const doneCount = (tasks ?? []).filter((task) => isDone(task.status)).length;
 
   // Loads the projects and the selection of the last run of the app.
@@ -198,7 +200,7 @@ export default function App(): JSX.Element {
       stopRuns();
       stopSequence();
     };
-  }, [projectId]);
+  }, [projectId, projectPath]);
 
   const actions = useMemo((): TaskActions => {
     /** Shows the run as running at once, then applies the answer unless a run event of the task came first. */
@@ -413,6 +415,20 @@ export default function App(): JSX.Element {
     setProjectId(result.project.id);
   }
 
+  /** Points the project at a folder the user chooses. The project keeps its id, so its chats and work log stay. */
+  async function changeProjectFolder(changed: Project): Promise<void> {
+    setImportError(null);
+    const result = await window.electronAPI.changeProjectFolder(changed.id);
+    if (result === null) {
+      return;
+    }
+    if ('error' in result) {
+      setImportError(result.error);
+      return;
+    }
+    setProjects(await window.electronAPI.listProjects());
+  }
+
   async function removeProject(removed: Project): Promise<void> {
     const confirmed = window.confirm(
       `Remove ${removed.name} from the list? Its chats are forgotten and its running agents stop. The folder stays on disk.`,
@@ -477,6 +493,11 @@ export default function App(): JSX.Element {
           importProject().catch((error: unknown) => setImportError(errorMessage(error)));
         }}
         onImportFromSlack={() => setSlackDialogOpen(true)}
+        onChangeFolder={(changed) => {
+          changeProjectFolder(changed).catch((error: unknown) =>
+            setImportError(errorMessage(error)),
+          );
+        }}
         onRemove={(removed) => {
           removeProject(removed).catch((error: unknown) =>
             showError('Cannot remove the project', error),

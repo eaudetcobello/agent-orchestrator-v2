@@ -2,7 +2,9 @@ import type { JSX } from 'react';
 import {
   FolderIcon,
   FolderInputIcon,
+  FolderPenIcon,
   LoaderIcon,
+  MoreHorizontalIcon,
   PlusIcon,
   SettingsIcon,
   XIcon,
@@ -40,11 +42,12 @@ type ProjectSidebarProps = {
   onSelect(projectId: string): void;
   onImport(): void;
   onImportFromSlack(): void;
+  onChangeFolder(project: Project): void;
   onRemove(project: Project): void;
   onOpenSettings(): void;
 };
 
-// The list of imported projects: select one to show its tasks, import a folder or a Slack thread, or remove a project. The footer opens the settings.
+// The list of imported projects: select one to show its tasks, import a folder or a Slack thread, or change the folder of a project or remove it. The footer opens the settings.
 export function ProjectSidebar({
   projects,
   selectedId,
@@ -53,6 +56,7 @@ export function ProjectSidebar({
   onSelect,
   onImport,
   onImportFromSlack,
+  onChangeFolder,
   onRemove,
   onOpenSettings,
 }: ProjectSidebarProps): JSX.Element {
@@ -93,14 +97,24 @@ export function ProjectSidebar({
                     <FolderIcon />
                     <span>{project.name}</span>
                   </SidebarMenuButton>
-                  <SidebarMenuAction
-                    showOnHover
-                    title={`Remove ${project.name} from the list`}
-                    onClick={() => onRemove(project)}
-                  >
-                    <XIcon />
-                    <span className="sr-only">Remove {project.name}</span>
-                  </SidebarMenuAction>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <SidebarMenuAction showOnHover title={`Actions of ${project.name}`}>
+                        <MoreHorizontalIcon />
+                        <span className="sr-only">Actions of {project.name}</span>
+                      </SidebarMenuAction>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent side="right" align="start" className="w-auto">
+                      <DropdownMenuItem onSelect={() => onChangeFolder(project)}>
+                        <FolderPenIcon />
+                        Change folder
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => onRemove(project)}>
+                        <XIcon />
+                        Remove from the list
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
