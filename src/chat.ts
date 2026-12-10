@@ -27,6 +27,10 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     return state;
   }
 
+  if (event.kind === 'model') {
+    return { ...state, conversation: { ...conversation, model: event.model } };
+  }
+
   const { messages } = conversation;
 
   if (event.kind === 'message') {

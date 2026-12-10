@@ -68,6 +68,13 @@ export const MODELS = ['opus', 'sonnet', 'haiku'] as const;
 
 export type Model = (typeof MODELS)[number];
 
+/** The name the app shows for each model. */
+export const MODEL_NAMES: Record<Model, string> = {
+  opus: 'Opus',
+  sonnet: 'Sonnet',
+  haiku: 'Haiku',
+};
+
 /** Research covers the research run and the chat, work covers the work run. */
 export type ModelKind = 'research' | 'work';
 
@@ -193,6 +200,10 @@ export type Conversation = {
   /** True while the agent answers the last message. */
   answering: boolean;
   messages: ChatMessage[];
+  /** The model the chat chose for itself, null when it uses the default. */
+  model: Model | null;
+  /** The model the default resolves to: the task's research model or the settings, null for the Claude Code default. */
+  defaultModel: Model | null;
 };
 
 /** A change of a conversation, streamed to the renderer while the agent answers. */
@@ -213,7 +224,9 @@ export type ChatEvent =
       subject: ChatSubject;
       messageId: number;
       error: string | null;
-    };
+    }
+  /** The chat chose another model, null for the default. */
+  | { kind: 'model'; projectId: string; subject: ChatSubject; model: Model | null };
 
 /** The kinds of user action the work log records. */
 export type WorkLogAction =

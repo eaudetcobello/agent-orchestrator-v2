@@ -136,6 +136,14 @@ function createSchema(): void {
       updated_at TEXT NOT NULL,
       PRIMARY KEY (project_id, kind, subject_id)
     ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS chat_models(
+      project_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      subject_id TEXT NOT NULL,
+      model TEXT NOT NULL,
+      PRIMARY KEY (project_id, kind, subject_id)
+    ) STRICT;
   `);
 
   migrateChats();
@@ -272,6 +280,7 @@ export function deleteProject(projectId: string): void {
     'work_log',
     'chat_messages',
     'chat_sessions',
+    'chat_models',
     'task_merges',
     'work_log_recaps',
   ];
@@ -414,6 +423,34 @@ export function setModel(
       DO UPDATE SET research_model = excluded.research_model, work_model = excluded.work_model`;
   db.prepare(query).run(projectId, taskId, models.research, models.work);
   return models;
+}
+
+// Chat models.
+
+/** The model a chat chose for itself, null when it uses the default. */
+export function getChatModel(projectId: string, subject: ChatSubject): Model | null {
+  const row = db
+    .prepare('SELECT model FROM chat_models WHERE project_id = ? AND kind = ? AND subject_id = ?')
+    .get(projectId, subject.kind, subject.id);
+  const model = row === undefined ? null : String(row.model);
+  return (MODELS as readonly string[]).includes(model ?? '') ? (model as Model) : null;
+}
+
+/** Sets the model of a chat. Null goes back to the default and deletes the row. */
+export function setChatModel(projectId: string, subject: ChatSubject, model: Model | null): void {
+  if (model === null) {
+    db.prepare('DELETE FROM chat_models WHERE project_id = ? AND kind = ? AND subject_id = ?').run(
+      projectId,
+      subject.kind,
+      subject.id,
+    );
+    return;
+  }
+
+  const query = `INSERT INTO chat_models (project_id, kind, subject_id, model)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT (project_id, kind, subject_id) DO UPDATE SET model = excluded.model`;
+  db.prepare(query).run(projectId, subject.kind, subject.id, model);
 }
 
 // Plan reviews.

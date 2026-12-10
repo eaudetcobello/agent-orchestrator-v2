@@ -6,18 +6,21 @@ import type {
   ChatMessage,
   ChatSubject,
   Conversation,
+  Model,
   Project,
 } from '../shared/types';
 import { chatOptions, chatPrompt, projectChatOptions } from './claude';
 import {
+  getChatModel,
   getChatSession,
   getTaskSession,
   listChatMessages,
   saveChatMessage,
   saveTaskChatSession,
   saveChatSession,
+  setChatModel as saveChatModel,
 } from './db';
-import { getDefaultModel, taskChatModel } from './settings';
+import { chatDefaultModel, chatModel } from './settings';
 import { isBusy, RunConflictError } from './runs';
 
 /** Thrown when a message is sent to a chat whose agent is still answering. */
@@ -28,8 +31,11 @@ export class ChatBusyError extends Error {
   }
 }
 
+/** A conversation as kept in memory. Its models are read from the database each time it is sent. */
+type StoredConversation = Omit<Conversation, 'model' | 'defaultModel'>;
+
 type ChatEntry = {
-  conversation: Conversation;
+  conversation: StoredConversation;
   /** Aborts the answer being written, null when the agent is idle. */
   controller: AbortController | null;
   /** The session id the agent reported for the answer being written. */
@@ -63,11 +69,15 @@ function subjectKey(subject: ChatSubject): string {
   return `${subject.kind}:${subject.id}`;
 }
 
-function copyConversation(conversation: Conversation): Conversation {
+/** A copy of the conversation to send, with the chat's model and the model its default resolves to. */
+function copyConversation(conversation: StoredConversation): Conversation {
+  const { projectId, subject } = conversation;
   return {
     ...conversation,
-    subject: { ...conversation.subject },
+    subject: { ...subject },
     messages: conversation.messages.map((message) => ({ ...message })),
+    model: getChatModel(projectId, subject),
+    defaultModel: chatDefaultModel(projectId, subject),
   };
 }
 
@@ -100,27 +110,32 @@ export function isAnswering(projectId: string, subject: ChatSubject): boolean {
   return chatsByProject.get(projectId)?.get(subjectKey(subject))?.conversation.answering ?? false;
 }
 
-/** The SDK options of a chat message. A plan chat resumes the session of the task's research run, so it remembers the research. A task chat and a changes chat resume their own session. These three use the task's research model, otherwise the default task chat model. A milestone chat resumes its own session with the default milestone chat model. These can read files and change tasks only. The project chat resumes its own session with the default project chat model, and can also edit files and run commands in the project root. */
+/** The SDK options of a chat message, with the chat's own model, otherwise its default. A plan chat resumes the session of the task's research run, so it remembers the research. Every other chat resumes its own session. The plan, task, changes and milestone chats can read files and change tasks only. The project chat can also edit files and run commands in the project root. */
 function chatSetup(project: Project, subject: ChatSubject): Options {
+  const model = chatModel(project.id, subject);
   switch (subject.kind) {
     case 'plan': {
       const sessionId = getTaskSession(project.id, subject.id)?.sessionId ?? null;
-      return chatOptions(project.path, sessionId, taskChatModel(project.id, subject.id));
+      return chatOptions(project.path, sessionId, model);
     }
     case 'task':
-    case 'changes': {
-      const model = taskChatModel(project.id, subject.id);
+    case 'changes':
+    case 'milestone':
       return chatOptions(project.path, getChatSession(project.id, subject), model);
-    }
-    case 'milestone': {
-      const model = getDefaultModel('milestoneChat');
-      return chatOptions(project.path, getChatSession(project.id, subject), model);
-    }
-    case 'project': {
-      const model = getDefaultModel('projectChat');
+    case 'project':
       return projectChatOptions(project.path, getChatSession(project.id, subject), model);
-    }
   }
+}
+
+/** Sets the model of a chat's next messages, null for its default, and returns the conversation. An answer being written keeps its model. */
+export function setChatModel(
+  projectId: string,
+  subject: ChatSubject,
+  model: Model | null,
+): Conversation {
+  saveChatModel(projectId, subject, model);
+  emit({ kind: 'model', projectId, subject, model });
+  return copyConversation(chatEntry(projectId, subject).conversation);
 }
 
 /** The text a chat shows for a user message: the attachment's label, then the text. */

@@ -29,7 +29,7 @@ import {
   setTaskStatus,
   watchTasks,
 } from './backlog';
-import { forgetChats, getConversation, onChatEvent, sendChatMessage } from './chat';
+import { forgetChats, getConversation, onChatEvent, sendChatMessage, setChatModel } from './chat';
 import {
   getTaskSession,
   listMerges,
@@ -272,6 +272,18 @@ function handleSendChat(
   return logged(projectId, chatLogFields(subject, text), send);
 }
 
+function handleSetChatModel(
+  _event: IpcMainInvokeEvent,
+  projectId: string,
+  subject: ChatSubject,
+  model: Model | null,
+): Conversation {
+  if (model !== null && !(MODELS as readonly string[]).includes(model)) {
+    throw new Error(`Unknown model: ${model}`);
+  }
+  return setChatModel(getProject(projectId).id, checkSubject(projectId, subject), model);
+}
+
 function handleStartSequence(
   _event: IpcMainInvokeEvent,
   projectId: string,
@@ -342,6 +354,7 @@ const handlers: Handlers = {
   getChat: (_event, projectId, subject) =>
     getConversation(getProject(projectId).id, checkSubject(projectId, subject)),
   sendChatMessage: handleSendChat,
+  setChatModel: handleSetChatModel,
 
   getSequence: (_event, projectId) => getSequence(getProject(projectId).id),
   startSequence: handleStartSequence,

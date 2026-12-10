@@ -77,6 +77,8 @@ export type Invokes = {
     text: string,
     attachment: ChatAttachment | null,
   ): Promise<Conversation>;
+  /** Sets the model of a chat's next messages, null for its default, and resolves with the conversation. */
+  setChatModel(projectId: string, subject: ChatSubject, model: Model | null): Promise<Conversation>;
 
   getSequence(projectId: string): Promise<Sequence | null>;
   startSequence(projectId: string, kind: RunKind, taskIds: string[]): Promise<Sequence>;
@@ -143,6 +145,7 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   setModel: true,
   getChat: true,
   sendChatMessage: true,
+  setChatModel: true,
   getSequence: true,
   startSequence: true,
   stopSequence: true,
