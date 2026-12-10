@@ -4,6 +4,7 @@ import type {
   ChatSubject,
   Model,
   ModelKind,
+  ProgressItem,
   Project,
   TaskMerge,
   TaskModels,
@@ -30,6 +31,7 @@ export function open(path: string): DatabaseSync {
   db.exec('BEGIN');
   try {
     createSchema();
+    stopProgress();
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -135,6 +137,11 @@ function createSchema(): void {
       session_id TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       PRIMARY KEY (project_id, kind, subject_id)
+    ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS progress(
+      project_id TEXT PRIMARY KEY,
+      items TEXT NOT NULL
     ) STRICT;
 
     CREATE TABLE IF NOT EXISTS chat_models(
@@ -310,11 +317,51 @@ export function deleteProject(projectId: string): void {
     'chat_models',
     'task_merges',
     'work_log_recaps',
+    'progress',
   ];
   for (const table of tables) {
     const column = table === 'projects' ? 'id' : 'project_id';
     db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).run(projectId);
   }
+}
+
+// Progress card.
+
+/** The progress card lines of a project, in no particular order. */
+export function getProgress(projectId: string): ProgressItem[] {
+  const row = db.prepare('SELECT items FROM progress WHERE project_id = ?').get(projectId);
+  if (row === undefined) {
+    return [];
+  }
+  return JSON.parse(String(row.items)) as ProgressItem[];
+}
+
+export function saveProgress(projectId: string, items: ProgressItem[]): void {
+  db.prepare(
+    'INSERT INTO progress (project_id, items) VALUES (?, ?) ON CONFLICT (project_id) DO UPDATE SET items = excluded.items',
+  ).run(projectId, JSON.stringify(items));
+}
+
+// Runs, sequences and chat answers live in memory only, so a line still running when the app quit shows as stopped.
+function stopProgress(): void {
+  const rows = db.prepare('SELECT project_id, items FROM progress').all();
+  for (const row of rows) {
+    const items = JSON.parse(String(row.items)) as ProgressItem[];
+    saveProgress(String(row.project_id), items.map(stopItem));
+  }
+}
+
+function stopItem(item: ProgressItem): ProgressItem {
+  if (item.kind === 'run' && item.run.state === 'running') {
+    return { ...item, run: { ...item.run, state: 'stopped' } };
+  }
+  if (item.kind === 'sequence' && item.sequence.state === 'running') {
+    return { ...item, sequence: { ...item.sequence, state: 'stopped' } };
+  }
+  if (item.kind === 'chat' && item.answering) {
+    return { ...item, answering: false, activity: null };
+  }
+  return item;
 }
 
 // Settings.

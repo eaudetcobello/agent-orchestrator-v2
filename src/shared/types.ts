@@ -167,6 +167,31 @@ export type ChatSubject =
   | { kind: 'milestone'; id: string }
   | { kind: 'project'; id: string };
 
+/** What a chat dialog is about. */
+export type ChatTarget = {
+  subject: ChatSubject;
+  title: string;
+  /** For a project chat, the milestone chat its badge menu switches to: the milestone shown on the canvas, if any. */
+  milestone?: ChatTarget;
+};
+
+/** One line of a project's progress card. `order` grows with each new line, so the highest is the newest. */
+export type ProgressItem =
+  | { kind: 'sequence'; key: string; order: number; sequence: Sequence }
+  | { kind: 'run'; key: string; order: number; run: Run }
+  | {
+      kind: 'chat';
+      key: string;
+      order: number;
+      /** The chat kind and title, such as "Task · Fix login". */
+      label: string;
+      /** What the agent is doing, null when it is thinking or writing. */
+      activity: string | null;
+      target: ChatTarget;
+      /** False once the answer ended or the chat dialog opened again. */
+      answering: boolean;
+    };
+
 /** True when both subjects name the same task or the same milestone. */
 export function sameSubject(a: ChatSubject, b: ChatSubject): boolean {
   return a.kind === b.kind && a.id === b.id;

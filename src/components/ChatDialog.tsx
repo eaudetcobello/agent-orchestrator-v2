@@ -7,7 +7,7 @@ import {
   FolderIcon,
   SquareCheckIcon,
 } from 'lucide-react';
-import type { ChatSubject } from '../shared/types';
+import type { ChatSubject, ChatTarget } from '../shared/types';
 import { ChatPanel } from './ChatPanel';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import {
@@ -18,13 +18,7 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 
-/** What a chat dialog is about. */
-export type ChatTarget = {
-  subject: ChatSubject;
-  title: string;
-  /** For a project chat, the milestone chat its badge menu switches to: the milestone shown on the canvas, if any. */
-  milestone?: ChatTarget;
-};
+export type { ChatTarget };
 
 type ChatDialogProps = {
   projectId: string;

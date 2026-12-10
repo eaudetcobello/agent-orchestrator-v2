@@ -9,6 +9,7 @@ import type {
   ImportResult,
   Model,
   ModelKind,
+  ProgressItem,
   Project,
   Run,
   RunKind,
@@ -87,6 +88,11 @@ export type Invokes = {
   startSequence(projectId: string, kind: RunKind, taskIds: string[]): Promise<Sequence>;
   stopSequence(projectId: string): Promise<Sequence>;
 
+  /** The lines of a project's progress card, kept across restarts. */
+  getProgress(projectId: string): Promise<ProgressItem[]>;
+  /** Replaces the lines of a project's progress card. */
+  saveProgress(projectId: string, items: ProgressItem[]): Promise<void>;
+
   /** The work log of a project, newest first. */
   listWorkLog(projectId: string): Promise<WorkLogEntry[]>;
   /** The daily recap of the work log over today and the last earlier day with actions: the one stored today, or a new one from Claude when there is none or `regenerate` is true. */
@@ -154,6 +160,8 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   getSequence: true,
   startSequence: true,
   stopSequence: true,
+  getProgress: true,
+  saveProgress: true,
   listWorkLog: true,
   summarizeWorkLog: true,
   getSettings: true,

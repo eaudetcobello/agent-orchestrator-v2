@@ -35,11 +35,13 @@ import {
 import { referenceContext } from './changes';
 import { forgetChats, getConversation, onChatEvent, sendChatMessage, setChatModel } from './chat';
 import {
+  getProgress,
   getTaskSession,
   listModels,
   listProjects,
   listTaskWorkLog,
   listWorkLog,
+  saveProgress,
   setModel,
 } from './db';
 import { logged, onWorkLogEntry } from './worklog';
@@ -398,6 +400,13 @@ function handleStartSequence(
   return logged(projectId, { action: 'startSequence', taskId: null, detail }, start);
 }
 
+const handleSaveProgress: Handlers['saveProgress'] = (_event, projectId, items) => {
+  if (!Array.isArray(items)) {
+    throw new Error('The progress lines must be a list');
+  }
+  saveProgress(getProject(projectId).id, items);
+};
+
 const handlers: Handlers = {
   listProjects: () => listProjects(),
   importProject: handleImportProject,
@@ -454,6 +463,9 @@ const handlers: Handlers = {
       { action: 'stopSequence', taskId: null, detail: 'Stopped the sequence' },
       () => stopSequence(getProject(projectId).id),
     ),
+
+  getProgress: (_event, projectId) => getProgress(getProject(projectId).id),
+  saveProgress: handleSaveProgress,
 
   listWorkLog: (_event, projectId) => listWorkLog(getProject(projectId).id),
   summarizeWorkLog: (_event, projectId, regenerate) =>
