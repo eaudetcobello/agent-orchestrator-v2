@@ -50,6 +50,8 @@ type ChatEntry = {
   conversation: StoredConversation;
   /** Aborts the answer being written, null when the agent is idle. */
   controller: AbortController | null;
+  /** Ends the folder requests of the answer being written: when it ends or is aborted. */
+  folderRequests: AbortController | null;
   /** The session id the agent reported for the answer being written. */
   sessionId: string | null;
 };
@@ -114,6 +116,7 @@ function chatEntry(projectId: string, subject: ChatSubject): ChatEntry {
         askedFolder: null,
       },
       controller: null,
+      folderRequests: null,
       sessionId: null,
     };
     chats.set(key, entry);
@@ -270,8 +273,14 @@ function startAnswer(
   emit({ kind: 'message', projectId: project.id, subject, message: { ...answer } });
 
   pinChatModel(project.id, subject);
-  // The end of the answer also cancels a folder request waiting for the user.
-  const folders = folderServer(project.id, { kind: 'chat', subject }, controller.signal);
+  // The end or the abort of the answer also cancels a folder request waiting for the user.
+  const folderRequests = new AbortController();
+  entry.folderRequests = folderRequests;
+  function endFolderRequests(): void {
+    folderRequests.abort();
+  }
+  controller.signal.addEventListener('abort', endFolderRequests, { once: true });
+  const folders = folderServer(project.id, { kind: 'chat', subject }, folderRequests.signal);
   const options = setup(folders);
 
   let stream: AsyncIterable<SDKMessage> | undefined;
@@ -474,7 +483,8 @@ function endAnswer(entry: ChatEntry, answer: ChatMessage, error: string | null):
   conversation.activity = null;
   conversation.askedFolder = null;
   // A folder request the agent left waiting ends with the answer.
-  entry.controller?.abort();
+  entry.folderRequests?.abort();
+  entry.folderRequests = null;
   entry.controller = null;
 
   // The project may have been removed while the agent answered: then nothing is saved.
