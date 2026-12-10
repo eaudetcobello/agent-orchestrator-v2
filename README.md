@@ -46,6 +46,7 @@ Each IPC operation and event is declared once, in the `Invokes` and `Events` typ
 
 Main process modules (`src/main/`):
 
+- `slackImport.ts`: Import from Slack, with its prompt in `prompts/slack-import.md`.
 - `projects.ts` and `db.ts`: the imported projects, the selected project, the task sessions, the model choices of tasks and chats, the plan reviews, the work log and the chat messages, in a SQLite database in the app's user data folder.
 - `settings.ts`: the app settings, shared by every project, and the model a task uses for each kind.
 - `backlog.ts`: task reads and edits through the `backlog` CLI, and the file watcher of the selected project.
@@ -105,6 +106,7 @@ Run the unit tests with `npm test`.
 ### Projects
 
 - The sidebar lists the imported projects. A project is a folder that holds `backlog/` or `.backlog/` with a `config.yml`. Importing another folder shows an error under the list.
+- The + button of the sidebar opens a menu: Import folder imports a folder as above. Import from Slack asks for a Slack thread link, then for a parent folder. Claude reads the thread through the claude.ai Slack connector (read tools only), names the project with a short slug and splits the work into small tasks with acceptance criteria and dependencies. The app then creates the folder `<parent>/<slug>` as a git repository with a backlog, creates the tasks, commits them and imports the project. The agent uses the default research model.
 - Selecting a project shows its tasks and watches its backlog files, so the canvas follows every change. The app selects it again at the next start.
 - Removing a project forgets its chats and model choices and stops its agents. The folder stays on disk.
 
