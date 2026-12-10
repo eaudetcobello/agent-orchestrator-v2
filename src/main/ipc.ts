@@ -47,6 +47,7 @@ import { dailyRecap } from './recap';
 import type { WorkLogFields } from './worklog';
 import { mergeTask, researchTask, restoreRuns, taskChanges, workOnTask } from './lifecycle';
 import {
+  changeProjectFolder,
   getProject,
   getSelectedProjectId,
   importProject,
@@ -135,6 +136,30 @@ async function handleImportFromSlack(
     return null;
   }
   return importResult(() => importFromSlack(threadUrl, parent));
+}
+
+async function handleChangeProjectFolder(
+  event: IpcMainInvokeEvent,
+  projectId: string,
+): Promise<ImportResult> {
+  const project = getProject(projectId);
+  const running =
+    listRuns(project.id).some((run) => run.state === 'running') ||
+    getSequence(project.id)?.state === 'running';
+  if (running) {
+    return { error: `Stop the agents of ${project.name} before changing its folder` };
+  }
+
+  const folder = await chooseFolder(event, `Choose the folder of ${project.name}`);
+  if (folder === null) {
+    return null;
+  }
+
+  const result = await importResult(() => changeProjectFolder(project.id, folder));
+  if (result !== null && 'project' in result && getSelectedProjectId() === project.id) {
+    watchProject(result.project);
+  }
+  return result;
 }
 
 function handleRemoveProject(_event: IpcMainInvokeEvent, projectId: string): void {
@@ -377,6 +402,7 @@ const handlers: Handlers = {
   listProjects: () => listProjects(),
   importProject: handleImportProject,
   importFromSlack: handleImportFromSlack,
+  changeProjectFolder: handleChangeProjectFolder,
   removeProject: handleRemoveProject,
   selectProject: handleSelectProject,
   getSelectedProject: () => getSelectedProjectId(),

@@ -281,6 +281,22 @@ export function insertProject(project: Project): void {
   );
 }
 
+/** Points a project at another folder and renames it after that folder. */
+export function updateProjectPath(projectId: string, path: string, name: string): void {
+  db.prepare('UPDATE projects SET path = ?, name = ? WHERE id = ?').run(path, name, projectId);
+}
+
+/** The ids of every agent session a chat of the project can resume: research sessions and chat sessions. */
+export function listSessionIds(projectId: string): string[] {
+  const rows = db
+    .prepare(
+      `SELECT session_id FROM task_sessions WHERE project_id = ?
+        UNION SELECT session_id FROM chat_sessions WHERE project_id = ?`,
+    )
+    .all(projectId, projectId);
+  return rows.map((row) => String(row.session_id));
+}
+
 /** Deletes a project and everything the app stored about its tasks. */
 export function deleteProject(projectId: string): void {
   const tables = [
