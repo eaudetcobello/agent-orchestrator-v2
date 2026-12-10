@@ -1,6 +1,6 @@
 import { type JSX, useEffect, useState } from 'react';
-import { CheckIcon, GitCompareIcon, GitMergeIcon, TriangleAlertIcon } from 'lucide-react';
-import type { TaskHistory, TaskMerge, WorkLogEntry } from '../shared/types';
+import { CheckIcon, GitCompareIcon, TriangleAlertIcon } from 'lucide-react';
+import type { WorkLogEntry } from '../shared/types';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -15,15 +15,10 @@ type TaskHistoryDialogProps = {
   onClose(): void;
 };
 
-/** One line of the history: an action of the work log or a merge of the task branch. */
-type HistoryItem =
-  | { kind: 'action'; at: string; entry: WorkLogEntry }
-  | { kind: 'merge'; at: string; merge: TaskMerge };
-
 type Load =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
-  | { kind: 'history'; items: HistoryItem[] };
+  | { kind: 'history'; entries: WorkLogEntry[] };
 
 /** The time of a line in the user's locale, for example `Dec 9, 14:05:31`. */
 function formatTime(at: string): string {
@@ -36,32 +31,16 @@ function formatTime(at: string): string {
   });
 }
 
-/**
- * The actions and merges of a task in one list, newest first. A merge that succeeded shows as its merge line only:
- * the merge records also hold the merges of sequences, which the work log does not name per task.
- */
-function historyItems(history: TaskHistory): HistoryItem[] {
-  const items: HistoryItem[] = [];
-
-  for (const entry of history.actions) {
-    if (entry.action !== 'merge' || entry.error !== null) {
-      items.push({ kind: 'action', at: entry.at, entry });
-    }
-  }
-  for (const merge of history.merges) {
-    items.push({ kind: 'merge', at: merge.mergedAt, merge });
-  }
-
-  return items.sort((a, b) => b.at.localeCompare(a.at));
-}
-
-type ActionRowProps = {
+type EntryRowProps = {
   entry: WorkLogEntry;
+  onShowChanges(mergeCommit: string): void;
 };
 
-// An action of the user: a check or a warning sign, the time and what was done, with the error below when it failed.
-function ActionRow({ entry }: ActionRowProps): JSX.Element {
+// An entry of the work log: a check or a warning sign, the time and what was done, with the error below when it failed.
+// A merge with a recorded commit has a button to read the changes it brought.
+function EntryRow({ entry, onShowChanges }: EntryRowProps): JSX.Element {
   const failed = entry.error !== null;
+  const commit = entry.action === 'merge' ? entry.commit : null;
 
   return (
     <li className="flex items-start gap-3 border-b py-2 last:border-b-0">
@@ -77,41 +56,23 @@ function ActionRow({ entry }: ActionRowProps): JSX.Element {
         <p className="break-words">{entry.detail}</p>
         {failed && <p className="break-words text-destructive">{entry.error}</p>}
       </div>
+      {commit !== null && (
+        <Button
+          variant="outline"
+          size="xs"
+          className="shrink-0 gap-1"
+          onClick={() => onShowChanges(commit)}
+        >
+          <GitCompareIcon />
+          View changes
+        </Button>
+      )}
     </li>
   );
 }
 
-type MergeRowProps = {
-  merge: TaskMerge;
-  onShowChanges(mergeCommit: string): void;
-};
-
-// A merge of the task branch, with a button to read the changes it brought.
-function MergeRow({ merge, onShowChanges }: MergeRowProps): JSX.Element {
-  return (
-    <li className="flex items-center gap-3 border-b py-2 last:border-b-0">
-      <GitMergeIcon className="size-4 shrink-0 text-primary" />
-      <span className="w-32 shrink-0 text-muted-foreground tabular-nums">
-        {formatTime(merge.mergedAt)}
-      </span>
-      <p className="min-w-0 flex-1 break-words">
-        Merged {merge.branch} in <span className="font-mono">{merge.commit.slice(0, 10)}</span>
-      </p>
-      <Button
-        variant="outline"
-        size="xs"
-        className="shrink-0 gap-1"
-        onClick={() => onShowChanges(merge.commit)}
-      >
-        <GitCompareIcon />
-        View changes
-      </Button>
-    </li>
-  );
-}
-
-// Lists what happened to a task, newest first: the user's actions on it and each merge, whose changes open from its line.
-// Reloads when an action on the task ends or its run changes, so a merge shows while the history is open.
+// Lists what happened to a task, newest first: its work log entries, whoever caused them. The changes of a merge open from its line.
+// Reloads when a new entry of the task is logged, so a merge shows while the history is open.
 export function TaskHistoryDialog({
   projectId,
   taskId,
@@ -127,9 +88,9 @@ export function TaskHistoryDialog({
 
     function loadHistory(): void {
       window.electronAPI.getTaskHistory(projectId, taskId).then(
-        (history) => {
+        (entries) => {
           if (!ignore) {
-            setLoad({ kind: 'history', items: historyItems(history) });
+            setLoad({ kind: 'history', entries });
           }
         },
         (error: unknown) => {
@@ -146,17 +107,11 @@ export function TaskHistoryDialog({
         loadHistory();
       }
     });
-    const stopRuns = window.electronAPI.onRunChanged((run) => {
-      if (run.projectId === projectId && run.taskId === taskId) {
-        loadHistory();
-      }
-    });
     loadHistory();
 
     return () => {
       ignore = true;
       stopActions();
-      stopRuns();
     };
   }, [projectId, taskId]);
 
@@ -174,7 +129,7 @@ export function TaskHistoryDialog({
             History of {taskId} {title}
           </DialogTitle>
           <DialogDescription>
-            Your actions on the task and the merges of its branch, newest first.
+            What happened to the task, newest first, from your actions or a sequence.
           </DialogDescription>
         </DialogHeader>
 
@@ -183,22 +138,14 @@ export function TaskHistoryDialog({
           {load.kind === 'error' && (
             <p className="text-destructive">Cannot load the history: {load.message}</p>
           )}
-          {load.kind === 'history' && load.items.length === 0 && (
+          {load.kind === 'history' && load.entries.length === 0 && (
             <p className="text-muted-foreground">Nothing happened to this task yet.</p>
           )}
-          {load.kind === 'history' && load.items.length > 0 && (
+          {load.kind === 'history' && load.entries.length > 0 && (
             <ul>
-              {load.items.map((item) =>
-                item.kind === 'action' ? (
-                  <ActionRow key={`action-${item.entry.id}`} entry={item.entry} />
-                ) : (
-                  <MergeRow
-                    key={`merge-${item.merge.commit}`}
-                    merge={item.merge}
-                    onShowChanges={onShowChanges}
-                  />
-                ),
-              )}
+              {load.entries.map((entry) => (
+                <EntryRow key={entry.id} entry={entry} onShowChanges={onShowChanges} />
+              ))}
             </ul>
           )}
         </div>

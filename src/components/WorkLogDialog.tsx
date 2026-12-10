@@ -72,14 +72,6 @@ function SubjectCell({ entry, canFocus, onFocus }: SubjectCellProps): JSX.Elemen
   );
 }
 
-/** The merge commit a merge entry of the work log names: the newest recorded merge of its task made before the entry. Null when the app recorded none, for a merge older than its merge records. */
-async function entryMergeCommit(entry: WorkLogEntry, taskId: string): Promise<string | null> {
-  const history = await window.electronAPI.getTaskHistory(entry.projectId, taskId);
-  // Merges come newest first, and ISO times compare as text.
-  const merge = history.merges.find((candidate) => candidate.mergedAt <= entry.at);
-  return merge?.commit ?? null;
-}
-
 /** The time of an entry in the user's locale, for example `Dec 9, 14:05:31`. */
 function formatTime(at: string): string {
   return new Date(at).toLocaleString(undefined, {
@@ -101,27 +93,8 @@ function addEntries(current: WorkLogEntry[], added: WorkLogEntry[]): WorkLogEntr
 // One action: a check or a warning sign, the time, the task and what was done, with the error below when it failed.
 function WorkLogRow({ entry, onShowChanges, canFocus, onFocus }: WorkLogRowProps): JSX.Element {
   const failed = entry.error !== null;
-  const [finding, setFinding] = useState(false);
-  const [changesError, setChangesError] = useState<string | null>(null);
   const taskId = entry.taskId;
-  const showsChanges = entry.action === 'merge' && !failed && taskId !== null;
-
-  async function showChanges(id: string): Promise<void> {
-    setFinding(true);
-    setChangesError(null);
-    try {
-      const commit = await entryMergeCommit(entry, id);
-      if (commit === null) {
-        setChangesError('The app did not record this merge, so its changes cannot be shown.');
-        return;
-      }
-      onShowChanges(id, commit);
-    } catch (error) {
-      setChangesError(errorMessage(error));
-    } finally {
-      setFinding(false);
-    }
-  }
+  const commit = entry.action === 'merge' ? entry.commit : null;
 
   return (
     <li className="flex items-start gap-3 border-b py-2 last:border-b-0">
@@ -137,15 +110,13 @@ function WorkLogRow({ entry, onShowChanges, canFocus, onFocus }: WorkLogRowProps
       <div className="min-w-0 flex-1">
         <p className="break-words">{entry.detail}</p>
         {failed && <p className="break-words text-destructive">{entry.error}</p>}
-        {changesError && <p className="break-words text-destructive">{changesError}</p>}
       </div>
-      {showsChanges && (
+      {taskId !== null && commit !== null && (
         <Button
           variant="outline"
           size="xs"
           className="shrink-0 gap-1"
-          disabled={finding}
-          onClick={() => void showChanges(taskId)}
+          onClick={() => onShowChanges(taskId, commit)}
         >
           <GitCompareIcon />
           View changes
@@ -350,7 +321,9 @@ export function WorkLogDialog({
               <SparklesIcon className="text-primary" />
             </Button>
           </DialogTitle>
-          <DialogDescription>Your actions in {projectName}, newest first.</DialogDescription>
+          <DialogDescription>
+            What happened in {projectName}, newest first, from your actions or a sequence.
+          </DialogDescription>
         </DialogHeader>
 
         <RecapPanel state={recap} onRegenerate={() => void summarize(true)} onClose={closeRecap} />
