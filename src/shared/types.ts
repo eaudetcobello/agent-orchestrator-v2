@@ -74,10 +74,26 @@ export type ModelKind = 'research' | 'work';
 /** The models of one task. Null leaves the default model of the settings. */
 export type TaskModels = Record<ModelKind, Model | null>;
 
+/** What a default model of the settings applies to: research and work runs of tasks left on Default, the chats of a task left on Default (plan, task and changes chats), milestone chats, the project chat, and the daily recap of the work log. */
+export type DefaultModelKind = ModelKind | 'taskChat' | 'milestoneChat' | 'projectChat' | 'recap';
+
+/** Every default model kind, in the order the settings show them. */
+export const DEFAULT_MODEL_KINDS: DefaultModelKind[] = [
+  'research',
+  'work',
+  'taskChat',
+  'milestoneChat',
+  'projectChat',
+  'recap',
+];
+
+/** The model of a kind that always has one, used while the settings hold none. The other kinds leave the Claude Code default. */
+export const FALLBACK_MODELS: Partial<Record<DefaultModelKind, Model>> = { recap: 'sonnet' };
+
 /** The settings of the app, shared by every project. */
 export type AppSettings = {
-  /** The model of each kind for a task left on Default. Null leaves the Claude Code default. */
-  defaultModels: TaskModels;
+  /** The default model of each kind. Null leaves the Claude Code default. */
+  defaultModels: Record<DefaultModelKind, Model | null>;
 };
 
 /** What a run does on its task: write the plan or implement it. */

@@ -1,8 +1,9 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import type { Project, WorkLogEntry, WorkLogRecap } from '../shared/types';
+import type { Model, Project, WorkLogEntry, WorkLogRecap } from '../shared/types';
 import { getTask } from './backlog';
 import type { BacklogTaskDetail } from './backlog';
 import { dailyRecapPrompt, recapOptions } from './claude';
+import { getDefaultModel } from './settings';
 import { getWorkLogRecap, lastWorkLogTimeBefore, listWorkLogSince, saveWorkLogRecap } from './db';
 
 /** Longest task description given to the recap, so a long task does not crowd out the others. */
@@ -80,9 +81,14 @@ function describeEntry(entry: WorkLogEntry): string {
   return `- ${day} ${subject}: ${entry.detail}${error}`;
 }
 
+/** The model of the recap: the default recap model of the settings, which falls back to Sonnet. Sonnet infers the goals behind tasks better than Haiku and answers fast enough. */
+function recapModel(): Model {
+  return getDefaultModel('recap') ?? 'sonnet';
+}
+
 /** Asks Claude for the recap text and resolves with it. Rejects with the agent's error. */
 async function askRecap(project: Project, prompt: string): Promise<string> {
-  const messages = query({ prompt, options: recapOptions(project.path) });
+  const messages = query({ prompt, options: recapOptions(project.path, recapModel()) });
 
   for await (const message of messages) {
     if (message.type !== 'result') {

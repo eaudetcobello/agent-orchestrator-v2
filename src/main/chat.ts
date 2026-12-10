@@ -17,7 +17,7 @@ import {
   saveTaskChatSession,
   saveChatSession,
 } from './db';
-import { getDefaultModel, taskModel } from './settings';
+import { getDefaultModel, taskChatModel } from './settings';
 import { isBusy, RunConflictError } from './runs';
 
 /** Thrown when a message is sent to a chat whose agent is still answering. */
@@ -100,26 +100,26 @@ export function isAnswering(projectId: string, subject: ChatSubject): boolean {
   return chatsByProject.get(projectId)?.get(subjectKey(subject))?.conversation.answering ?? false;
 }
 
-/** The SDK options of a chat message. A plan chat resumes the session of the task's research run, so it remembers the research, and uses the task's research model. A task chat and a changes chat resume their own session with the task's research model. A milestone chat resumes its own session with the default research model of the settings. These can read files and change tasks only. The project chat resumes its own session and can also edit files and run commands in the project root. */
+/** The SDK options of a chat message. A plan chat resumes the session of the task's research run, so it remembers the research. A task chat and a changes chat resume their own session. These three use the task's research model, otherwise the default task chat model. A milestone chat resumes its own session with the default milestone chat model. These can read files and change tasks only. The project chat resumes its own session with the default project chat model, and can also edit files and run commands in the project root. */
 function chatSetup(project: Project, subject: ChatSubject): Options {
   switch (subject.kind) {
     case 'plan': {
       const sessionId = getTaskSession(project.id, subject.id)?.sessionId ?? null;
-      return chatOptions(project.path, sessionId, taskModel(project.id, subject.id, 'research'));
+      return chatOptions(project.path, sessionId, taskChatModel(project.id, subject.id));
     }
     case 'task':
     case 'changes': {
-      const model = taskModel(project.id, subject.id, 'research');
+      const model = taskChatModel(project.id, subject.id);
       return chatOptions(project.path, getChatSession(project.id, subject), model);
     }
-    case 'milestone':
-      return chatOptions(
-        project.path,
-        getChatSession(project.id, subject),
-        getDefaultModel('research'),
-      );
-    case 'project':
-      return projectChatOptions(project.path, getChatSession(project.id, subject));
+    case 'milestone': {
+      const model = getDefaultModel('milestoneChat');
+      return chatOptions(project.path, getChatSession(project.id, subject), model);
+    }
+    case 'project': {
+      const model = getDefaultModel('projectChat');
+      return projectChatOptions(project.path, getChatSession(project.id, subject), model);
+    }
   }
 }
 

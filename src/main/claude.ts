@@ -171,8 +171,12 @@ export function chatOptions(root: string, sessionId: string | null, model: Model
   };
 }
 
-/** The SDK options of one message of the project chat: every tool, shell commands included, with no permission prompts in the project root, streamed text, and the session to resume. */
-export function projectChatOptions(root: string, sessionId: string | null): Options {
+/** The SDK options of one message of the project chat: every tool, shell commands included, with no permission prompts in the project root, streamed text, and the session to resume. A null model leaves the Claude Code default. */
+export function projectChatOptions(
+  root: string,
+  sessionId: string | null,
+  model: Model | null,
+): Options {
   return {
     cwd: root,
     tools: { type: 'preset', preset: 'claude_code' },
@@ -189,11 +193,12 @@ export function projectChatOptions(root: string, sessionId: string | null): Opti
     ...claudeExecutable(),
     includePartialMessages: true,
     ...(sessionId ? { resume: sessionId } : {}),
+    ...(model ? { model } : {}),
   };
 }
 
-/** The SDK options of a daily recap: one answer from the prompt alone, with no tool, no MCP server and no instruction file. Sonnet infers the goals behind tasks better than haiku and answers fast enough. */
-export function recapOptions(root: string): Options {
+/** The SDK options of a daily recap with the model: one answer from the prompt alone, with no tool, no MCP server and no instruction file. */
+export function recapOptions(root: string, model: Model): Options {
   return {
     cwd: root,
     tools: [],
@@ -201,7 +206,7 @@ export function recapOptions(root: string): Options {
     strictMcpConfig: true,
     settingSources: [],
     maxTurns: 1,
-    model: 'sonnet',
+    model,
     env: { ...process.env, PATH: agentPath(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
     ...claudeExecutable(),
   };

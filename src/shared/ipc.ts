@@ -5,6 +5,7 @@ import type {
   ChatEvent,
   ChatSubject,
   Conversation,
+  DefaultModelKind,
   ImportResult,
   Model,
   ModelKind,
@@ -87,8 +88,8 @@ export type Invokes = {
   summarizeWorkLog(projectId: string, regenerate: boolean): Promise<WorkLogRecap>;
 
   getSettings(): Promise<AppSettings>;
-  /** Sets the model of a kind for every task left on Default. Null goes back to the Claude Code default. */
-  setDefaultModel(kind: ModelKind, model: Model | null): Promise<AppSettings>;
+  /** Sets the default model of a kind. Null goes back to the Claude Code default, and is refused for a kind with a fallback model. */
+  setDefaultModel(kind: DefaultModelKind, model: Model | null): Promise<AppSettings>;
 };
 
 /** The events the main process sends to every window, each with its payload. The event name is its IPC channel. */

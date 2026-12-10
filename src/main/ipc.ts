@@ -1,13 +1,14 @@
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron/main';
 import { INVOKE_NAMES } from '../shared/ipc';
 import type { EventName, Events, Invokes, InvokeName } from '../shared/ipc';
-import { MODELS } from '../shared/types';
+import { DEFAULT_MODEL_KINDS, MODELS } from '../shared/types';
 import type {
   AppSettings,
   BacklogTask,
   ChatAttachment,
   ChatSubject,
   Conversation,
+  DefaultModelKind,
   ImportResult,
   Model,
   ModelKind,
@@ -154,9 +155,12 @@ async function handleListRuns(_event: IpcMainInvokeEvent, projectId: string): Pr
   return listRuns(project.id);
 }
 
-/** Throws unless the renderer sent a known model kind and a known model or null. */
-function checkModelChoice(kind: ModelKind, model: Model | null): void {
-  const validKind = kind === 'research' || kind === 'work';
+/** The model kinds a task chooses. */
+const MODEL_KINDS: ModelKind[] = ['research', 'work'];
+
+/** Throws unless the renderer sent one of the known model kinds and a known model or null. */
+function checkModelChoice(kind: string, model: Model | null, kinds: readonly string[]): void {
+  const validKind = kinds.includes(kind);
   const validModel = model === null || (MODELS as readonly string[]).includes(model);
   if (!validKind || !validModel) {
     throw new Error(`Unknown model choice: ${kind} ${model}`);
@@ -165,10 +169,10 @@ function checkModelChoice(kind: ModelKind, model: Model | null): void {
 
 function handleSetDefaultModel(
   _event: IpcMainInvokeEvent,
-  kind: ModelKind,
+  kind: DefaultModelKind,
   model: Model | null,
 ): AppSettings {
-  checkModelChoice(kind, model);
+  checkModelChoice(kind, model, DEFAULT_MODEL_KINDS);
   return setDefaultModel(kind, model);
 }
 
@@ -179,7 +183,7 @@ function handleSetModel(
   kind: ModelKind,
   model: Model | null,
 ): TaskModels {
-  checkModelChoice(kind, model);
+  checkModelChoice(kind, model, MODEL_KINDS);
   return setModel(getProject(projectId).id, taskId, kind, model);
 }
 
