@@ -19,7 +19,7 @@ import { PlanViewDialog } from './components/PlanView';
 import { ChatDialog, type ChatTarget } from './components/ChatDialog';
 import { ProjectSidebar } from './components/ProjectSidebar';
 import { WorkLogDialog } from './components/WorkLogDialog';
-import { HistoryIcon } from 'lucide-react';
+import { HistoryIcon, SparklesIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { type TaskActions, TaskActionsContext } from './TaskActionsContext';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
@@ -68,6 +68,8 @@ export default function App(): JSX.Element {
   const [historyTaskId, setHistoryTaskId] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatTarget | null>(null);
   const [workLogOpen, setWorkLogOpen] = useState(false);
+  // True when the work log was opened by the sparkle button, so it asks for the daily recap at once.
+  const [workLogRecap, setWorkLogRecap] = useState(false);
   // The task or milestone the canvas was last asked to show.
   const [canvasFocus, setCanvasFocus] = useState<CanvasFocus | null>(null);
 
@@ -350,6 +352,12 @@ export default function App(): JSX.Element {
   }
 
   /** True when the canvas has the task or a task of the milestone, so it can show it. */
+  /** Opens the work log, asking for the daily recap at once when `withRecap` is true. */
+  function openWorkLog(withRecap: boolean): void {
+    setWorkLogRecap(withRecap);
+    setWorkLogOpen(true);
+  }
+
   function canFocus(kind: CanvasFocus['kind'], id: string): boolean {
     const shown = tasks ?? [];
     if (kind === 'task') {
@@ -465,10 +473,21 @@ export default function App(): JSX.Element {
               size="xs"
               className="ml-auto gap-1 [-webkit-app-region:no-drag]"
               title="Your actions in this project"
-              onClick={() => setWorkLogOpen(true)}
+              onClick={() => openWorkLog(false)}
             >
               <HistoryIcon />
               Work log
+            </Button>
+          )}
+          {project && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="[-webkit-app-region:no-drag]"
+              title="Summarize your work for the daily"
+              onClick={() => openWorkLog(true)}
+            >
+              <SparklesIcon className="text-primary" />
             </Button>
           )}
         </header>
@@ -521,6 +540,7 @@ export default function App(): JSX.Element {
           onShowChanges={(taskId, mergeCommit) => setChanges({ taskId, mergeCommit })}
           canFocus={canFocus}
           onFocus={focusOnCanvas}
+          recapOnOpen={workLogRecap}
           onClose={() => setWorkLogOpen(false)}
         />
       )}

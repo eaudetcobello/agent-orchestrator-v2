@@ -23,6 +23,8 @@ type WorkLogDialogProps = {
   canFocus(kind: FocusKind, id: string): boolean;
   /** Shows the task or milestone on the canvas. */
   onFocus(kind: FocusKind, id: string): void;
+  /** True to ask for the daily recap as soon as the modal opens. */
+  recapOnOpen?: boolean;
   onClose(): void;
 };
 
@@ -240,6 +242,7 @@ export function WorkLogDialog({
   onShowChanges,
   canFocus,
   onFocus,
+  recapOnOpen = false,
   onClose,
 }: WorkLogDialogProps): JSX.Element {
   const [entries, setEntries] = useState<WorkLogEntry[] | null>(null);
@@ -247,6 +250,8 @@ export function WorkLogDialog({
   const [recap, setRecap] = useState<RecapState>({ kind: 'hidden' });
   // Counts recap requests, so a recap closed while Claude writes it does not come back.
   const recapRequest = useRef(0);
+  // True once the recap asked on open has started, so a remount in development does not ask twice.
+  const recapAskedOnOpen = useRef(false);
 
   // Listens before loading, so an action that ends during the load is not missed.
   useEffect(() => {
@@ -292,6 +297,14 @@ export function WorkLogDialog({
       }
     }
   }
+
+  useEffect(() => {
+    if (recapOnOpen && !recapAskedOnOpen.current) {
+      recapAskedOnOpen.current = true;
+      void summarize();
+    }
+    // Runs once on open: summarize reads the project of this modal, which never changes while it is open.
+  }, []);
 
   function closeRecap(): void {
     recapRequest.current += 1;
