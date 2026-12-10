@@ -31,6 +31,13 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     return { ...state, conversation: { ...conversation, model: event.model } };
   }
 
+  if (event.kind === 'cleared') {
+    return {
+      ...state,
+      conversation: { ...conversation, answering: false, activity: null, messages: [] },
+    };
+  }
+
   if (event.kind === 'activity') {
     return { ...state, conversation: { ...conversation, activity: event.activity } };
   }

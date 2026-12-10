@@ -33,7 +33,14 @@ import {
   watchTasks,
 } from './backlog';
 import { referenceContext } from './changes';
-import { forgetChats, getConversation, onChatEvent, sendChatMessage, setChatModel } from './chat';
+import {
+  clearChat,
+  forgetChats,
+  getConversation,
+  onChatEvent,
+  sendChatMessage,
+  setChatModel,
+} from './chat';
 import {
   getProgress,
   getTaskSession,
@@ -453,6 +460,8 @@ const handlers: Handlers = {
   getChat: (_event, projectId, subject) =>
     getConversation(getProject(projectId).id, checkSubject(projectId, subject)),
   sendChatMessage: handleSendChat,
+  clearChat: (_event, projectId, subject) =>
+    clearChat(getProject(projectId).id, checkSubject(projectId, subject)),
   setChatModel: handleSetChatModel,
 
   getSequence: (_event, projectId) => getSequence(getProject(projectId).id),

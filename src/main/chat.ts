@@ -12,9 +12,11 @@ import type {
 import type { ChangesContext } from './changes';
 import { chatOptions, chatPrompt, projectChatOptions } from './claude';
 import {
+  clearChat as deleteChat,
   getChatModel,
   getChatSession,
   getTaskSession,
+  hasOwnPlanSession,
   listChatMessages,
   saveChatMessage,
   saveTaskChatSession,
@@ -117,12 +119,14 @@ export function isAnswering(projectId: string, subject: ChatSubject): boolean {
   return chatsByProject.get(projectId)?.get(subjectKey(subject))?.conversation.answering ?? false;
 }
 
-/** The SDK options of a chat message, with the chat's own model, otherwise its default. A plan chat resumes the session of the task's research run, so it remembers the research. Every other chat resumes its own session. The plan, task, changes and milestone chats can read files and change tasks only. The project chat can also edit files and run commands in the project root. */
+/** The SDK options of a chat message, with the chat's own model, otherwise its default. A plan chat resumes the session of the task's research run, so it remembers the research, until it is cleared. Every other chat resumes its own session. The plan, task, changes and milestone chats can read files and change tasks only. The project chat can also edit files and run commands in the project root. */
 function chatSetup(project: Project, subject: ChatSubject): Options {
   const model = chatModel(project.id, subject);
   switch (subject.kind) {
     case 'plan': {
-      const sessionId = getTaskSession(project.id, subject.id)?.sessionId ?? null;
+      const sessionId = hasOwnPlanSession(project.id, subject.id)
+        ? getChatSession(project.id, subject)
+        : (getTaskSession(project.id, subject.id)?.sessionId ?? null);
       return chatOptions(project.path, sessionId, model);
     }
     case 'task':
@@ -219,6 +223,22 @@ export function sendChatMessage(
     void consumeAnswer(entry, answer, stream);
   }
   return result;
+}
+
+/** Empties a conversation and forgets its agent session, so its next message starts a fresh one. Its model stays. Throws ChatBusyError while the agent answers. */
+export function clearChat(projectId: string, subject: ChatSubject): Conversation {
+  const entry = chatEntry(projectId, subject);
+  const { conversation } = entry;
+  if (conversation.answering) {
+    throw new ChatBusyError(subject);
+  }
+
+  deleteChat(projectId, subject);
+  conversation.messages = [];
+  entry.sessionId = null;
+
+  emit({ kind: 'cleared', projectId, subject });
+  return copyConversation(conversation);
 }
 
 /** Stops every answering agent of every project. The app calls it when it quits. */
@@ -383,7 +403,7 @@ function saveSession(projectId: string, subject: ChatSubject, sessionId: string 
   if (sessionId === null) {
     return;
   }
-  if (subject.kind === 'plan') {
+  if (subject.kind === 'plan' && !hasOwnPlanSession(projectId, subject.id)) {
     saveTaskChatSession(projectId, subject.id, sessionId);
     return;
   }

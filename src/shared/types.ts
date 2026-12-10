@@ -259,6 +259,8 @@ export type ChatEvent =
     }
   /** The agent started a tool, or went back to thinking or writing (null), while it answers. */
   | { kind: 'activity'; projectId: string; subject: ChatSubject; activity: string | null }
+  /** The chat was cleared: it has no messages, and its next message starts a new agent session. */
+  | { kind: 'cleared'; projectId: string; subject: ChatSubject }
   /** The chat chose another model, null for the default. */
   | { kind: 'model'; projectId: string; subject: ChatSubject; model: Model | null };
 

@@ -298,7 +298,7 @@ export function listSessionIds(projectId: string): string[] {
   const rows = db
     .prepare(
       `SELECT session_id FROM task_sessions WHERE project_id = ?
-        UNION SELECT session_id FROM chat_sessions WHERE project_id = ?`,
+        UNION SELECT session_id FROM chat_sessions WHERE project_id = ? AND session_id != ''`,
     )
     .all(projectId, projectId);
   return rows.map((row) => String(row.session_id));
@@ -397,6 +397,11 @@ export function saveResearch(
         research_model = excluded.research_model, updated_at = excluded.updated_at`;
 
   db.prepare(query).run(projectId, taskId, sessionId, model);
+
+  // A plan chat cleared before this research resumes the new research session again.
+  db.prepare(
+    "DELETE FROM chat_sessions WHERE project_id = ? AND kind = 'plan' AND subject_id = ?",
+  ).run(projectId, taskId);
 }
 
 /** Saves the session a chat started on a task that had none. The research model stays as it is. */
@@ -409,24 +414,31 @@ export function saveTaskChatSession(projectId: string, taskId: string, sessionId
   db.prepare(query).run(projectId, taskId, sessionId);
 }
 
-/** A chat with a session of its own. A plan chat resumes the session of its task, in task_sessions. */
-export type OwnSessionSubject = Exclude<ChatSubject, { kind: 'plan' }>;
+// The session of a chat cleared before its next answer. Its row marks a plan chat that no longer resumes the research session.
+const CLEARED_SESSION = '';
 
-/** The agent session of a task, milestone or project chat, null before its first answer. */
-export function getChatSession(projectId: string, subject: OwnSessionSubject): string | null {
+/** The row of a chat in chat_sessions, undefined when it has none. */
+function chatSessionRow(projectId: string, subject: ChatSubject): string | undefined {
   const row = db
     .prepare(
       'SELECT session_id FROM chat_sessions WHERE project_id = ? AND kind = ? AND subject_id = ?',
     )
     .get(projectId, subject.kind, subject.id);
-  return row === undefined ? null : String(row.session_id);
+  return row === undefined ? undefined : String(row.session_id);
 }
 
-export function saveChatSession(
-  projectId: string,
-  subject: OwnSessionSubject,
-  sessionId: string,
-): void {
+/** The agent session of a chat, null before its first answer or after it was cleared. A plan chat has one only once cleared: before that it resumes the session of its task, in task_sessions. */
+export function getChatSession(projectId: string, subject: ChatSubject): string | null {
+  const sessionId = chatSessionRow(projectId, subject);
+  return sessionId === undefined || sessionId === CLEARED_SESSION ? null : sessionId;
+}
+
+/** True when a plan chat was cleared since the last research run of its task, so it keeps a session of its own. */
+export function hasOwnPlanSession(projectId: string, taskId: string): boolean {
+  return chatSessionRow(projectId, { kind: 'plan', id: taskId }) !== undefined;
+}
+
+export function saveChatSession(projectId: string, subject: ChatSubject, sessionId: string): void {
   const query = `INSERT INTO chat_sessions (project_id, kind, subject_id, session_id, updated_at)
     VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
     ON CONFLICT (project_id, kind, subject_id)
@@ -731,4 +743,19 @@ export function saveChatMessage(
     message.text,
     message.error,
   );
+}
+
+/** Deletes the messages and the session of a chat, so its next message starts a new session. A plan chat stops resuming the research session. Its model stays. */
+export function clearChat(projectId: string, subject: ChatSubject): void {
+  db.exec('BEGIN');
+  try {
+    db.prepare(
+      'DELETE FROM chat_messages WHERE project_id = ? AND kind = ? AND subject_id = ?',
+    ).run(projectId, subject.kind, subject.id);
+    saveChatSession(projectId, subject, CLEARED_SESSION);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
