@@ -175,8 +175,10 @@ Run the unit tests with `npm test`.
   - Review this milestone opens the plan view of each task with a plan, with Previous and Next.
   - Work on this milestone works on every task one after another, and merges each done run before the next one starts. It is disabled while a task refuses Start, for example with no plan or an unapproved plan, and its tooltip names the tasks and why.
 - A card at the top right shows the progress of the sequence (`Researching task 2/5 · TASK-3`) with a Stop button, then how the sequence ended. A failed or stopped run ends the sequence.
-- The card also lists every running run, started by a sequence or by a task card, each with its own Stop button.
-- Closing a chat dialog while its agent answers puts the chat in the card, with what the agent is doing. Clicking the line opens the chat again. The line goes away when the answer ends. Several closed chats show at once.
+- The card also lists every run, started by a sequence or by a task card, with a Stop button while it runs and how it ended after.
+- Closing a chat dialog while its agent answers puts the chat in the card, with what the agent is doing. Clicking the line opens the chat again. The line stays, without the spinner, when the answer ends or the dialog opens again. Several closed chats show at once.
+- The card lists its lines newest first. The newest line is fully opaque and each older line fades more, by its place in the list. The Clear button at the top removes the lines that no longer run.
+- The card's lines are stored per project in the app database, so they stay across project switches and restarts. A line still running when the app quits shows as stopped at the next start.
 - Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue.
 - A task an agent works on (a running research or work, or an answering chat about the task, its plan or its changes whose dialog is closed) has a blue border with a soft light running around it.
 

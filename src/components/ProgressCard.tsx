@@ -1,6 +1,14 @@
 import type { JSX } from 'react';
-import { LoaderCircleIcon } from 'lucide-react';
-import type { Run, RunKind } from '../shared/types';
+import {
+  CheckIcon,
+  CircleSlashIcon,
+  LoaderCircleIcon,
+  MessageSquareIcon,
+  XIcon,
+} from 'lucide-react';
+import type { ChatTarget, ProgressItem, Run, RunKind, RunState } from '../shared/types';
+import { isBusy, newestFirst } from '../progress';
+import { sequenceStatus } from './milestoneActions';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -14,7 +22,7 @@ export type ProgressStatus = {
   onStop?: () => void;
 };
 
-/** A chat whose dialog was closed while its agent answers. `onOpen` shows its dialog again. */
+/** A chat whose dialog was closed while its agent answers. */
 export type ChatProgress = {
   key: string;
   label: string;
@@ -22,125 +30,228 @@ export type ChatProgress = {
   activity: string | null;
   /** The task the chat is about, for a task, plan or changes chat. Its node shows as in progress. */
   taskId?: string;
-  onOpen: () => void;
 };
 
 const DOING: Record<RunKind, string> = { research: 'Researching', work: 'Working on' };
-
-type ProgressCardProps = {
-  /** The line of the last sequence, null without one. */
-  sequence: ProgressStatus | null;
-  /** The running runs. */
-  runs: Run[];
-  /** The answering chats whose dialog was closed. */
-  chats: ChatProgress[];
-  onStop: (taskId: string) => void;
-  /** Shows the task and its milestone on the canvas. */
-  onGoToTask: (taskId: string) => void;
+const DID: Record<RunKind, string> = { research: 'Researched', work: 'Worked on' };
+const ENDED: Record<Exclude<RunState, 'running'>, string> = {
+  done: 'Done',
+  failed: 'Failed',
+  stopped: 'Stopped',
 };
 
-/** A floating card with everything in progress: the line of the last sequence, one row per running run, whether a sequence or a task node started it, then one row per answering chat whose dialog was closed. Clicking a run line goes to its task on the canvas; clicking a chat row opens its chat again. Nothing renders when there is none. */
+// The oldest line keeps this much opacity.
+const MIN_OPACITY = 0.25;
+
+type ProgressCardProps = {
+  /** The lines, in any order. */
+  items: ProgressItem[];
+  onStopRun: (taskId: string) => void;
+  onStopSequence: () => void;
+  /** Shows the task and its milestone on the canvas. */
+  onGoToTask: (taskId: string) => void;
+  onOpenChat: (target: ChatTarget) => void;
+  /** Drops the lines that no longer run. */
+  onClear: () => void;
+};
+
+/** A floating card with the sequences, runs and answering chats whose dialog was closed, newest first. The newest line is fully opaque and each older line fades more, by its place in the list. A Clear button at the top drops the lines that no longer run. Clicking a run or sequence line goes to its task on the canvas; clicking a chat line opens its chat again. Nothing renders without lines. */
 export function ProgressCard({
-  sequence,
-  runs,
-  chats,
-  onStop,
+  items,
+  onStopRun,
+  onStopSequence,
   onGoToTask,
+  onOpenChat,
+  onClear,
 }: ProgressCardProps): JSX.Element | null {
-  if (!sequence && runs.length === 0 && chats.length === 0) {
+  if (items.length === 0) {
     return null;
   }
 
-  const sequenceTaskId = sequence?.taskId;
+  const lines = newestFirst(items);
+  const finished = lines.some((item) => !isBusy(item));
 
-  function goToSequenceTask(): void {
-    if (sequenceTaskId !== undefined) {
-      onGoToTask(sequenceTaskId);
+  function opacity(index: number): number {
+    return 1 - (index / lines.length) * (1 - MIN_OPACITY);
+  }
+
+  function renderLine(item: ProgressItem): JSX.Element {
+    if (item.kind === 'sequence') {
+      return renderSequence(
+        sequenceStatus(item.sequence, onStopSequence),
+        item.sequence.state === 'stopped',
+      );
     }
+    if (item.kind === 'run') {
+      return renderRun(item.run);
+    }
+    return renderChat(item.label, item.activity, item.answering, item.target);
+  }
+
+  function renderSequence(status: ProgressStatus, stopped: boolean): JSX.Element {
+    const taskId = status.taskId;
+
+    function goToTask(): void {
+      if (taskId !== undefined) {
+        onGoToTask(taskId);
+      }
+    }
+
+    return (
+      <>
+        {status.busy ? (
+          <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
+        ) : (
+          <StateIcon failed={status.failed === true} stopped={stopped} />
+        )}
+        <button
+          type="button"
+          className={cn(
+            'min-w-0 flex-1 truncate rounded-sm text-left enabled:cursor-pointer enabled:hover:underline',
+            status.failed ? 'text-destructive' : 'text-muted-foreground',
+          )}
+          title={status.detail}
+          disabled={taskId === undefined}
+          onClick={goToTask}
+        >
+          {status.text}
+        </button>
+        {status.busy && status.onStop && (
+          <StopButton label="Stop the sequence" onStop={status.onStop} />
+        )}
+      </>
+    );
+  }
+
+  function renderRun(run: Run): JSX.Element {
+    const running = run.state === 'running';
+    const failed = run.state === 'failed';
+    const outcome = run.state === 'running' ? run.step || 'Starting...' : ENDED[run.state];
+
+    return (
+      <>
+        {running ? (
+          <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
+        ) : (
+          <StateIcon failed={failed} stopped={run.state === 'stopped'} />
+        )}
+        <button
+          type="button"
+          className="min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left hover:underline"
+          title={(failed ? run.error : run.step) || undefined}
+          onClick={() => onGoToTask(run.taskId)}
+        >
+          <span className="font-medium">
+            {running ? DOING[run.kind] : DID[run.kind]} {run.taskId}
+          </span>
+          <span className={failed ? 'text-destructive' : 'text-muted-foreground'}>
+            {' '}
+            · {outcome}
+          </span>
+        </button>
+        {running && (
+          <StopButton label={`Stop ${run.taskId}`} onStop={() => onStopRun(run.taskId)} />
+        )}
+      </>
+    );
+  }
+
+  function renderChat(
+    label: string,
+    activity: string | null,
+    answering: boolean,
+    target: ChatTarget,
+  ): JSX.Element {
+    return (
+      <>
+        {answering ? (
+          <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
+        ) : (
+          <MessageSquareIcon className="size-3 shrink-0 text-muted-foreground" />
+        )}
+        <button
+          type="button"
+          className="min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left hover:underline"
+          title={activity ?? undefined}
+          onClick={() => onOpenChat(target)}
+        >
+          <span className="font-medium">{label}</span>
+          {answering && (
+            <span className="text-muted-foreground"> · {activity ?? 'Thinking...'}</span>
+          )}
+        </button>
+      </>
+    );
   }
 
   return (
     <section
-      aria-label="Runs"
+      aria-label="Progress"
       className="flex w-[360px] max-w-[50vw] flex-col gap-1.5 rounded-lg border bg-background px-3 py-2 text-sm shadow-lg"
     >
-      {sequence && (
-        <div role="status" aria-label="Progress" className="flex items-center gap-2">
-          {sequence.busy && <LoaderCircleIcon className="size-3.5 animate-spin text-primary" />}
-          <button
-            type="button"
-            className={cn(
-              'min-w-0 flex-1 truncate rounded-sm text-left enabled:cursor-pointer enabled:hover:underline',
-              sequence.failed ? 'text-destructive' : 'text-muted-foreground',
-            )}
-            title={sequence.detail}
-            disabled={sequenceTaskId === undefined}
-            onClick={goToSequenceTask}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted-foreground">Progress</span>
+        <Button
+          variant="ghost"
+          size="xs"
+          className="h-6 px-2 text-[11px]"
+          title="Remove the lines that no longer run"
+          disabled={!finished}
+          onClick={onClear}
+        >
+          Clear
+        </Button>
+      </div>
+
+      <ul
+        aria-label="Progress lines"
+        className="flex max-h-[50vh] flex-col gap-1 overflow-y-auto border-t pt-1.5"
+      >
+        {lines.map((item, index) => (
+          <li
+            key={item.key}
+            className="flex items-center gap-2 text-[13px] transition-opacity"
+            style={{ opacity: opacity(index) }}
           >
-            {sequence.text}
-          </button>
-          {sequence.onStop && (
-            <Button variant="outline" size="sm" onClick={sequence.onStop}>
-              Stop
-            </Button>
-          )}
-        </div>
-      )}
-
-      {runs.length > 0 && (
-        <ul
-          aria-label="Running tasks"
-          className={cn('flex flex-col gap-1', sequence && 'border-t pt-1.5')}
-        >
-          {runs.map((run) => (
-            <li key={run.taskId} className="flex items-center gap-2 text-[13px]">
-              <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
-              <button
-                type="button"
-                className="min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left hover:underline"
-                title={run.step || undefined}
-                onClick={() => onGoToTask(run.taskId)}
-              >
-                <span className="font-medium">
-                  {DOING[run.kind]} {run.taskId}
-                </span>
-                <span className="text-muted-foreground"> · {run.step || 'Starting...'}</span>
-              </button>
-              <Button
-                variant="ghost"
-                size="xs"
-                className="h-6 px-2 text-[11px]"
-                aria-label={`Stop ${run.taskId}`}
-                onClick={() => onStop(run.taskId)}
-              >
-                Stop
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {chats.length > 0 && (
-        <ul
-          aria-label="Answering chats"
-          className={cn('flex flex-col gap-1', (sequence || runs.length > 0) && 'border-t pt-1.5')}
-        >
-          {chats.map((chat) => (
-            <li key={chat.key} className="flex items-center gap-2 text-[13px]">
-              <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
-              <button
-                type="button"
-                className="min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left hover:underline"
-                title={chat.activity ?? undefined}
-                onClick={chat.onOpen}
-              >
-                <span className="font-medium">{chat.label}</span>
-                <span className="text-muted-foreground"> · {chat.activity ?? 'Thinking...'}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+            {renderLine(item)}
+          </li>
+        ))}
+      </ul>
     </section>
+  );
+}
+
+type StateIconProps = {
+  failed: boolean;
+  stopped?: boolean;
+};
+
+/** The icon of a line that no longer runs. */
+function StateIcon({ failed, stopped = false }: StateIconProps): JSX.Element {
+  if (failed) {
+    return <XIcon className="size-3 shrink-0 text-destructive" />;
+  }
+  if (stopped) {
+    return <CircleSlashIcon className="size-3 shrink-0 text-muted-foreground" />;
+  }
+  return <CheckIcon className="size-3 shrink-0 text-muted-foreground" />;
+}
+
+type StopButtonProps = {
+  label: string;
+  onStop: () => void;
+};
+
+function StopButton({ label, onStop }: StopButtonProps): JSX.Element {
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      className="h-6 px-2 text-[11px]"
+      aria-label={label}
+      onClick={onStop}
+    >
+      Stop
+    </Button>
   );
 }

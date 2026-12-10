@@ -8,6 +8,7 @@ import {
   type ImportResult,
   type Model,
   type ModelKind,
+  type ProgressItem,
   type Project,
   type Run,
   type RunKind,
@@ -22,6 +23,7 @@ import { TaskHistoryDialog } from './components/TaskHistoryDialog';
 import { PlanViewDialog } from './components/PlanView';
 import { CHAT_KINDS, ChatDialog, type ChatTarget, chatPanels } from './components/ChatDialog';
 import type { ChatProgress } from './components/ProgressCard';
+import { clearFinished, followProgress, type LiveChat } from './progress';
 import { ProjectSidebar } from './components/ProjectSidebar';
 import { WorkLogDialog } from './components/WorkLogDialog';
 import { SettingsDialog } from './components/SettingsDialog';
@@ -53,6 +55,12 @@ type ChangesTarget = {
   mergeCommit: string | null;
 };
 
+/** The progress card lines of one project. */
+type ProjectProgress = {
+  projectId: string;
+  items: ProgressItem[];
+};
+
 /** A chat whose dialog was closed while its agent answers. It leaves the list when the answer ends or its dialog opens again. */
 type BackgroundChat = {
   projectId: string;
@@ -80,6 +88,20 @@ function followChatEvent(chats: BackgroundChat[], event: ChatEvent): BackgroundC
   return chats;
 }
 
+/** The answering chats of a project whose dialog was closed, as the progress card shows them. */
+function liveChats(chats: BackgroundChat[], projectId: string | null): LiveChat[] {
+  const shown = chats.filter((background) => background.projectId === projectId);
+  return shown.map((background) => {
+    const { subject, title } = background.target;
+    return {
+      key: `${subject.kind}:${subject.id}`,
+      label: `${CHAT_KINDS[subject.kind].label} · ${title}`,
+      activity: background.activity,
+      target: background.target,
+    };
+  });
+}
+
 function showError(action: string, error: unknown): void {
   window.alert(`${action}: ${errorMessage(error)}`);
 }
@@ -104,6 +126,8 @@ export default function App(): JSX.Element {
   const [historyTaskId, setHistoryTaskId] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatTarget | null>(null);
   const [backgroundChats, setBackgroundChats] = useState<BackgroundChat[]>([]);
+  // The progress card lines of the selected project, null while they load.
+  const [progress, setProgress] = useState<ProjectProgress | null>(null);
   const [workLogOpen, setWorkLogOpen] = useState(false);
   // True when the work log was opened by the sparkle button, so it asks for the daily recap at once.
   const [workLogRecap, setWorkLogRecap] = useState(false);
@@ -139,6 +163,58 @@ export default function App(): JSX.Element {
       setBackgroundChats((current) => followChatEvent(current, event));
     });
   }, []);
+
+  // Loads the progress card lines of the selected project.
+  useEffect(() => {
+    setProgress(null);
+    if (projectId === null) {
+      return;
+    }
+
+    let ignore = false;
+    window.electronAPI.getProgress(projectId).then((items) => {
+      if (!ignore) {
+        setProgress({ projectId, items });
+      }
+    }, console.error);
+
+    return () => {
+      ignore = true;
+    };
+  }, [projectId]);
+
+  // Adds the runs, sequences and chat answers that start to the progress card, and follows their state.
+  const progressProjectId = progress?.projectId ?? null;
+  useEffect(() => {
+    if (progressProjectId === null || progressProjectId !== projectId) {
+      return;
+    }
+    const live = {
+      sequence,
+      runs: Object.values(runs),
+      chats: liveChats(backgroundChats, projectId),
+    };
+    setProgress((current) => {
+      if (current === null || current.projectId !== progressProjectId) {
+        return current;
+      }
+      const items = followProgress(current.items, live);
+      return items === current.items ? current : { ...current, items };
+    });
+  }, [progressProjectId, projectId, sequence, runs, backgroundChats]);
+
+  // Stores the progress card lines on each change, so they outlive the app.
+  useEffect(() => {
+    if (progress !== null) {
+      window.electronAPI.saveProgress(progress.projectId, progress.items).catch(console.error);
+    }
+  }, [progress]);
+
+  function clearProgress(): void {
+    setProgress((current) =>
+      current === null ? null : { ...current, items: clearFinished(current.items) },
+    );
+  }
 
   // Watches the selected project, loads its state and follows its events.
   useEffect(() => {
@@ -409,17 +485,15 @@ export default function App(): JSX.Element {
 
   /** The progress card rows of the selected project's answering chats whose dialog was closed. */
   function chatProgress(): ChatProgress[] {
-    const shown = backgroundChats.filter((background) => background.projectId === projectId);
-    return shown.map((background) => {
-      const { subject, title } = background.target;
+    return liveChats(backgroundChats, projectId).map((chat) => {
+      const { subject } = chat.target;
       const aboutTask =
         subject.kind === 'task' || subject.kind === 'plan' || subject.kind === 'changes';
       return {
-        key: `${subject.kind}:${subject.id}`,
-        label: `${CHAT_KINDS[subject.kind].label} · ${title}`,
-        activity: background.activity,
+        key: chat.key,
+        label: chat.label,
+        activity: chat.activity,
         taskId: aboutTask ? subject.id : undefined,
-        onOpen: () => openChat(background.target),
       };
     });
   }
@@ -579,6 +653,8 @@ export default function App(): JSX.Element {
           openChat({ subject: { kind: 'project', id: project.id }, title: project.name, milestone })
         }
         chats={chatProgress()}
+        progress={progress?.projectId === project.id ? progress.items : []}
+        onClearProgress={clearProgress}
         focus={canvasFocus}
       />
     );

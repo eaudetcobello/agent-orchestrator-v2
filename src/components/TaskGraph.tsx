@@ -8,7 +8,14 @@ import {
   type Viewport,
 } from '@xyflow/react';
 import { type JSX, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { BacklogTask, Milestone, Run, Sequence, TaskModels } from '../shared/types';
+import type {
+  BacklogTask,
+  Milestone,
+  ProgressItem,
+  Run,
+  Sequence,
+  TaskModels,
+} from '../shared/types';
 import { dependentsMap, dependentsOf, hiddenTasks } from '../hide';
 import { layoutTasks } from '../layout';
 import { milestoneColors, milestonesOf } from '../milestones';
@@ -18,7 +25,7 @@ import { ActionBar } from './ActionBar';
 import type { ChatTarget } from './ChatDialog';
 import { FilterMenu } from './FilterMenu';
 import { type ChatProgress, ProgressCard } from './ProgressCard';
-import { type BarHandlers, milestoneActions, sequenceStatus } from './milestoneActions';
+import { type BarHandlers, milestoneActions } from './milestoneActions';
 import { TaskNode, type TaskNodeType } from './TaskNode';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -66,8 +73,12 @@ type TaskGraphProps = {
   onChat: (target: ChatTarget) => void;
   /** Opens the chat in the project's root folder, given the chat of the milestone shown, if any, so its menu can switch to it. */
   onProjectChat: (milestone: ChatTarget | undefined) => void;
-  /** The answering chats whose dialog was closed, shown in the progress card. */
+  /** The answering chats whose dialog was closed. Their tasks show as in progress. */
   chats: ChatProgress[];
+  /** The lines of the progress card. */
+  progress: ProgressItem[];
+  /** Drops the lines of the progress card that no longer run. */
+  onClearProgress: () => void;
   /** The view to restore on mount, undefined to fit all tasks. */
   savedView: GraphView | undefined;
   /** Receives the view when the canvas unmounts, so the next mount can restore it. */
@@ -76,7 +87,7 @@ type TaskGraphProps = {
   focus: CanvasFocus | null;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. A task with a running run, or with an answering chat whose dialog was closed, has a blue border with a light running around it. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each, and every answering chat whose dialog was closed; clicking a run line shows the milestone of its task and centers the task, clicking a chat line opens the chat again. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. A task with a running run, or with an answering chat whose dialog was closed, has a blue border with a light running around it. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right lists the sequences, runs and answering chats whose dialog was closed, newest first, with past lines fading; a running line has a Stop button. Clicking a run line shows the milestone of its task and centers the task, clicking a chat line opens the chat again. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
 export function TaskGraph({
   tasks,
   runs,
@@ -88,6 +99,8 @@ export function TaskGraph({
   onChat,
   onProjectChat,
   chats,
+  progress,
+  onClearProgress,
   savedView,
   onSaveView,
   focus,
@@ -396,18 +409,6 @@ export function TaskGraph({
     };
   }, [parentActions, dependents, onChat]);
 
-  // Every running run, in the order of the tasks, whether a sequence or a task node started it.
-  const runningRuns = useMemo((): Run[] => {
-    const running: Run[] = [];
-    for (const task of tasks) {
-      const run = runs[task.id];
-      if (run?.state === 'running') {
-        running.push(run);
-      }
-    }
-    return running;
-  }, [tasks, runs]);
-
   function milestoneChat(chosen: Milestone): ChatTarget {
     return {
       subject: { kind: 'milestone', id: chosen.id },
@@ -496,11 +497,12 @@ export function TaskGraph({
             </div>
             <div className="pointer-events-auto min-w-0">
               <ProgressCard
-                sequence={sequence && sequenceStatus(sequence, onStopSequence)}
-                runs={runningRuns}
-                chats={chats}
-                onStop={actions.stop}
+                items={progress}
+                onStopRun={actions.stop}
+                onStopSequence={onStopSequence}
                 onGoToTask={goToTask}
+                onOpenChat={onChat}
+                onClear={onClearProgress}
               />
             </div>
           </div>
