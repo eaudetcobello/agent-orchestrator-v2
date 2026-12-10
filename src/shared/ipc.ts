@@ -4,6 +4,8 @@ import type {
   ChangesReference,
   ChatEvent,
   ChatSubject,
+  Connector,
+  ConnectorStatus,
   Conversation,
   DefaultModelKind,
   GraphLayout,
@@ -108,6 +110,12 @@ export type Invokes = {
   setDefaultModel(kind: DefaultModelKind, model: Model | null): Promise<AppSettings>;
   /** Sets how the board draws its arrows. */
   setGraphLayout(layout: GraphLayout): Promise<AppSettings>;
+  /** The MCP servers the agent that opens a milestone PR can use, each with whether it is turned on. */
+  listConnectors(): Promise<Connector[]>;
+  /** Turns a connector on or off and resolves with the connectors. */
+  setConnectorEnabled(name: string, enabled: boolean): Promise<Connector[]>;
+  /** Connects to the connectors turned on, without sending a message, and resolves with how each server answered. */
+  checkConnectors(): Promise<ConnectorStatus[]>;
 };
 
 /** The events the main process sends to every window, each with its payload. The event name is its IPC channel. */
@@ -176,6 +184,9 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   getSettings: true,
   setDefaultModel: true,
   setGraphLayout: true,
+  listConnectors: true,
+  setConnectorEnabled: true,
+  checkConnectors: true,
 };
 
 const EVENT_KEYS: Record<EventName, true> = {

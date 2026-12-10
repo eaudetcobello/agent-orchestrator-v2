@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
 import { agentPath, backlogCommand, claudeBinary } from './binaries';
+import { connectorMcpOptions } from './connectors';
 import researchPromptRaw from './prompts/research.md?raw';
 import planChatPromptRaw from './prompts/plan-chat.md?raw';
 import taskChatPromptRaw from './prompts/task-chat.md?raw';
@@ -226,32 +227,30 @@ export function projectChatOptions(
   };
 }
 
-/** The MCP servers of the user scope, read from the top-level `mcpServers` of ~/.claude.json. `settingSources: []` keeps the SDK from loading them, so they are passed explicitly. A missing or unreadable file gives none. */
-function userMcpServers(): NonNullable<Options['mcpServers']> {
-  try {
-    const config = JSON.parse(readFileSync(join(homedir(), '.claude.json'), 'utf8')) as {
-      mcpServers?: NonNullable<Options['mcpServers']>;
-    };
-    return config.mcpServers ?? {};
-  } catch {
-    return {};
-  }
-}
-
-/**
- * The SDK options of the milestone chat message that opens the milestone's pull request: the options of a project chat message plus the user's MCP servers.
- * The MCP config stays non-strict, so the claude.ai connectors load too. The agent reaches Bitbucket through the user's Atlassian MCP server.
- */
+/** The SDK options of the milestone chat message that opens the milestone's pull request: the options of a project chat message plus the connectors turned on in the settings. `settingSources: []` keeps the SDK from loading the user MCP servers, so they are passed explicitly. */
 export function milestonePrOptions(
   root: string,
   sessionId: string | null,
   model: Model | null,
 ): Options {
   const options = projectChatOptions(root, sessionId, model);
+  const connectors = connectorMcpOptions();
   return {
     ...options,
-    mcpServers: { ...userMcpServers(), ...options.mcpServers },
-    strictMcpConfig: false,
+    mcpServers: { ...connectors.mcpServers, ...options.mcpServers },
+    strictMcpConfig: connectors.strictMcpConfig,
+  };
+}
+
+/** The SDK options of a connection check of the connectors turned on: no tool and no instruction file, in the home folder. */
+export function connectorCheckOptions(): Options {
+  return {
+    cwd: homedir(),
+    tools: [],
+    ...connectorMcpOptions(),
+    settingSources: [],
+    env: { ...process.env, PATH: agentPath(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    ...claudeExecutable(),
   };
 }
 

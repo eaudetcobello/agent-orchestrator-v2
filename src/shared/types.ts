@@ -109,6 +109,29 @@ export type AppSettings = {
   graphLayout: GraphLayout;
 };
 
+/** The name of the row that stands for every claude.ai connector of the signed-in account. */
+export const CLAUDE_AI_CONNECTORS = 'claude.ai';
+
+/** An MCP server the agent that opens a milestone PR can use: one of the user scope of ~/.claude.json, or the claude.ai connectors as one row. */
+export type Connector = {
+  name: string;
+  source: 'user' | 'claudeai';
+  /** The URL of a remote server, the command of a local one, or a short text for the claude.ai row. */
+  detail: string;
+  /** True when the agent gets the server. */
+  enabled: boolean;
+};
+
+/** How one MCP server answered a connection check. A claude.ai connector has the scope `claudeai`. */
+export type ConnectorStatus = {
+  name: string;
+  scope: string | null;
+  status: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled';
+  /** How many tools the server offers once connected. */
+  tools: number;
+  error: string | null;
+};
+
 /** What a run does on its task: write the plan or implement it. */
 export type RunKind = 'research' | 'work';
 
