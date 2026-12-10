@@ -60,6 +60,7 @@ Main process modules (`src/main/`):
 - `changes.ts`: the label and agent context of a changes chat message, rebuilt with `gitdiff-parser` from the diff of the changes the renderer names.
 - `worklog.ts`, `taskEvent.ts` and `recap.ts`: the work log of what happened to the tasks, from the user or a sequence, and its AI daily recap. `lifecycle.ts` logs research, start and merge itself, with their cause and, for a merge, its commit.
 - `claude.ts` and `prompts/`: the Agent SDK options and prompts of each kind of agent.
+- `folderAccess.ts`: FolderAccess, which decides whether an agent of a project may use a folder outside it, and keeps the approved folders of each project. `folders.ts` gives every run and chat the `request_folder` tool built on it, and `folderQuestions.ts` shows each question on its run or chat until the user answers.
 
 ## Getting started
 
@@ -109,7 +110,7 @@ Run the unit tests with `npm test`.
 
 - The sidebar lists the imported projects. A project is a folder that holds `backlog/` or `.backlog/` with a `config.yml`. Importing another folder shows an error under the list.
 - The + button of the sidebar opens a menu: Import folder imports a folder as above. Import from Slack asks for a Slack thread link, then for a parent folder. Claude reads the thread through the claude.ai Slack connector (read tools only), names the project with a short slug and splits the work into small tasks with acceptance criteria and dependencies. The app then creates the folder `<parent>/<slug>` as a git repository with a backlog, creates the tasks, commits them and imports the project. The agent uses the default research model.
-- The ⋯ button of a project opens a menu. Change folder points the project at another folder, for example after the folder moved, and renames the project after it. The folder must hold a backlog, and no other project may use it. The project keeps its chats, models and work log: the app copies the Claude Code transcripts of its chats to the new folder so the chats resume. Change folder is refused while an agent or a sequence of the project runs. Remove from the list forgets the project.
+- The ⋯ button of a project opens a menu. Approved folders lists the folders outside the project that its agents may use (see Folders outside the project). Change folder points the project at another folder, for example after the folder moved, and renames the project after it. The folder must hold a backlog, and no other project may use it. The project keeps its chats, models and work log: the app copies the Claude Code transcripts of its chats to the new folder so the chats resume. Change folder is refused while an agent or a sequence of the project runs. Remove from the list forgets the project.
 - Selecting a project shows its tasks and watches its backlog files, so the canvas follows every change. The app selects it again at the next start.
 - Removing a project forgets its chats and model choices and stops its agents. The folder stays on disk.
 
@@ -134,6 +135,15 @@ Run the unit tests with `npm test`.
 - A merge always makes a merge commit, `Merge TASK-x: title`, and the app records it. Show changes, in the context menu of a task, opens the changes view of its last merge without the Merge button, at any later time. It needs the merge commit in the repository, so a rewrite of the branch's history loses it. Tasks merged before the app recorded merges have no changes to show.
 - View history, in the context menu of a task, and the History button of the plan view open the history of the task: its work log entries, newest first, from your actions or a sequence. View changes on a merge opens the changes view of that merge. The open history adds new entries as they happen.
 - Quitting the app stops every agent.
+
+### Folders outside the project
+
+- Research runs, work runs and every chat have the tool `request_folder({ path, reason })`. Their system prompt (`prompts/folder-access.md`) tells the agent to call it before it reads, searches or changes files outside its folder, and to stop and say what it needed when it is denied.
+- The tool resolves the path to the top folder of its git repository, or to the folder itself outside a repository. A folder of the project, or inside a folder approved before, is allowed at once. Any other folder is asked to the user, and the agent waits for the answer as long as it takes, up to one day.
+- A run shows the request on the task node status line (Asks for `<folder>`, with the folder and the reason as tooltip) and on its line of the progress card, with the reason, each with Approve and Deny. A chat shows a card under the agent's last message with the folder, the reason, Approve and Deny, and the progress card line of a closed chat reads Asks for `<folder>`.
+- Approve saves the folder for the project, so later requests of any agent of the project for it are allowed without asking, and the agent goes on. Deny saves nothing: the agent stops and says what it needed. Stopping the run ends a waiting request with it. Closing the chat ends its waiting request, and the agent reads it as a deny.
+- Approved folders of a project, in the ⋯ menu of the project, lists the approved folders with their date, each with Remove.
+- This is not a sandbox. The read tools of research runs and chats reach any path, and work runs and the project chat run every tool with no permission prompts, so an agent that ignores the rule can still use any folder. An approved folder is used as it is: a work run gets no branch or worktree in it.
 
 ### Models
 
