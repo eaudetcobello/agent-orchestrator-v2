@@ -1,7 +1,7 @@
 import type {
   AppSettings,
   BacklogTask,
-  ChatAttachment,
+  ChangesReference,
   ChatEvent,
   ChatSubject,
   Conversation,
@@ -69,12 +69,12 @@ export type Invokes = {
   ): Promise<TaskModels>;
 
   getChat(projectId: string, subject: ChatSubject): Promise<Conversation>;
-  /** Sends a message, with the attachment given to the agent alongside it, and resolves at once. The answer streams through onChatEvent. */
+  /** Sends a message and resolves at once. The answer streams through onChatEvent. A changes chat message names its changes, which the agent gets with it. */
   sendChatMessage(
     projectId: string,
     subject: ChatSubject,
     text: string,
-    attachment: ChatAttachment | null,
+    changes: ChangesReference | null,
   ): Promise<Conversation>;
   /** Sets the model of a chat's next messages, null for its default, and resolves with the conversation. */
   setChatModel(projectId: string, subject: ChatSubject, model: Model | null): Promise<Conversation>;

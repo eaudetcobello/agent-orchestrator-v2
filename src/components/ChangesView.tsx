@@ -34,14 +34,12 @@ import {
   RowsIcon,
   XIcon,
 } from 'lucide-react';
-import type { ChatAttachment, TaskChanges } from '../shared/types';
+import { changesLabel } from '../shared/changes';
+import type { ChangesPick, ChangesSource, LineRange, TaskChanges } from '../shared/types';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
-import { ChatPanel } from './ChatPanel';
+import { type ChangesAttachment, ChatPanel } from './ChatPanel';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-
-/** The longest diff, in characters, attached to a chat message about all the changes. */
-const CHAT_DIFF_MAX = 200_000;
 
 type ChangesViewDialogProps = {
   projectId: string;
@@ -96,92 +94,39 @@ function selectionRange(selection: LineSelection): { start: number; end: number 
   };
 }
 
-/** One change as a unified diff line: its mark (+, - or space) then its text. */
-function diffLine(change: ChangeData): string {
-  if (isInsert(change)) {
-    return `+${change.content}`;
+/** The first and last of some line numbers, skipping the -1 of a change with no line on that side. Null when none is left. */
+function lineRange(numbers: number[]): LineRange | null {
+  const lines = numbers.filter((line) => line >= 0);
+  if (lines.length === 0) {
+    return null;
   }
-  if (isDelete(change)) {
-    return `-${change.content}`;
-  }
-  return ` ${change.content}`;
+  return { first: Math.min(...lines), last: Math.max(...lines) };
 }
 
-/** The unified diff of one file, rebuilt from its hunks. */
-function fileDiffText(file: FileData): string {
-  const hunks = file.hunks.map((hunk) => {
-    const lines = hunk.changes.map(diffLine);
-    return [hunk.content, ...lines].join('\n');
-  });
-
-  return [`--- a/${file.oldPath}`, `+++ b/${file.newPath}`, ...hunks].join('\n');
-}
-
-/** "Line 12" or "Lines 12-20" of the given line numbers, which are in order. */
-function linesName(numbers: number[]): string {
-  const first = numbers[0];
-  const last = numbers[numbers.length - 1];
-  return first === last ? `Line ${first}` : `Lines ${first}-${last}`;
-}
-
-/** The label of selected changes: their lines in the new file, or in the old one when all are removed. */
-function selectionLabel(file: FileData, changes: ChangeData[]): string {
-  const newLines = changes.map(computeNewLineNumber).filter((line) => line >= 0);
-  if (newLines.length > 0) {
-    return `${linesName(newLines)} of ${filePath(file)}`;
-  }
-
-  const oldLines = changes.map(computeOldLineNumber).filter((line) => line >= 0);
-  return `Removed ${linesName(oldLines).toLowerCase()} of ${filePath(file)}`;
-}
-
-/** The attachment of a chat message about selected lines of one file: those lines, then the whole diff of the file. */
-function selectionAttachment(
-  changes: TaskChanges,
-  file: FileData,
-  selection: LineSelection,
-): ChatAttachment {
+/** What a selection picks for the chat: the file's path and the new and old line numbers of the selected changes. */
+function selectionPick(file: FileData, selection: LineSelection): ChangesPick {
   const { start, end } = selectionRange(selection);
   const selected = fileChanges(file).slice(start, end + 1);
-  const label = selectionLabel(file, selected);
 
-  const context = [
-    `The user selected these lines of ${filePath(file)} in the changes of branch ${changes.branch} (${label}):`,
-    '```diff',
-    selected.map(diffLine).join('\n'),
-    '```',
-    '',
-    'The whole diff of this file:',
-    '```diff',
-    fileDiffText(file),
-    '```',
-  ].join('\n');
-
-  return { label, context };
+  return {
+    kind: 'lines',
+    path: filePath(file),
+    newLines: lineRange(selected.map(computeNewLineNumber)),
+    oldLines: lineRange(selected.map(computeOldLineNumber)),
+  };
 }
 
-/** The attachment of a chat message about all the changes: the commits and the diff of the branch, cut at CHAT_DIFF_MAX characters. */
-function allChangesAttachment(changes: TaskChanges): ChatAttachment {
-  const cut = changes.diff.length > CHAT_DIFF_MAX;
-  const diff = cut ? changes.diff.slice(0, CHAT_DIFF_MAX) : changes.diff;
-  const commits = changes.commits.map((subject) => `- ${subject}`).join('\n');
-
-  const parts = [
-    `The user asks about all the changes of branch ${changes.branch}.`,
-    '',
-    'Its commits, oldest first:',
-    commits || '(none)',
-    '',
-    'Its diff:',
-    '```diff',
-    diff,
-    '```',
-  ];
-  if (cut) {
-    parts.push(`The diff is cut at ${CHAT_DIFF_MAX} characters. Read the files for the rest.`);
+/** Which changes the view shows, as the chat names them: the unmerged branch or the merge. */
+function changesSource(changes: TaskChanges): ChangesSource {
+  if (changes.merge === null) {
+    return { kind: 'branch' };
   }
+  return { kind: 'merge', commit: changes.merge.commit };
+}
 
-  return { label: `All the changes of ${changes.branch}`, context: parts.join('\n') };
+/** A pick for the chat with its label. */
+function changesAttachment(changes: TaskChanges, pick: ChangesPick): ChangesAttachment {
+  return { label: changesLabel(pick, changes.branch), pick };
 }
 
 /** The number of added and removed lines of a file. */
@@ -412,7 +357,7 @@ export function ChangesViewDialog({
   const [selection, setSelection] = useState<LineSelection | null>(null);
   const [dragging, setDragging] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const [attachment, setAttachment] = useState<ChatAttachment | null>(null);
+  const [attachment, setAttachment] = useState<ChangesAttachment | null>(null);
   const chatInput = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -504,11 +449,11 @@ export function ChangesViewDialog({
     selection === null ? null : (files.find((file) => fileKey(file) === selection.fileKey) ?? null);
   const selectedAttachment =
     changes && selectedFile && selection
-      ? selectionAttachment(changes, selectedFile, selection)
+      ? changesAttachment(changes, selectionPick(selectedFile, selection))
       : null;
 
   /** Opens the chat sidebar with an attachment for the next message, and puts the cursor in it. */
-  function openChatWith(next: ChatAttachment): void {
+  function openChatWith(next: ChangesAttachment): void {
     setAttachment(next);
     setChatOpen(true);
     requestAnimationFrame(() => chatInput.current?.focus());
@@ -523,7 +468,7 @@ export function ChangesViewDialog({
 
   function chatAboutAllChanges(): void {
     if (changes) {
-      openChatWith(allChangesAttachment(changes));
+      openChatWith(changesAttachment(changes, { kind: 'all' }));
     }
   }
 
@@ -639,6 +584,7 @@ export function ChangesViewDialog({
               projectId={projectId}
               subject={{ kind: 'changes', id: taskId }}
               inputRef={chatInput}
+              changes={changes === null ? null : changesSource(changes)}
               attachment={attachment}
               onAttachmentChange={setAttachment}
             />

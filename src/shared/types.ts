@@ -172,10 +172,21 @@ export function sameSubject(a: ChatSubject, b: ChatSubject): boolean {
   return a.kind === b.kind && a.id === b.id;
 }
 
-/** Text sent to the agent with one chat message, such as lines of a diff. `label` starts the message the chat shows; `context` goes to the agent only. */
-export type ChatAttachment = {
-  label: string;
-  context: string;
+/** Which changes of a task a changes chat message is about: those of its unmerged branch, or those a recorded merge brought. */
+export type ChangesSource = { kind: 'branch' } | { kind: 'merge'; commit: string };
+
+/** Line numbers from `first` to `last`, both included. */
+export type LineRange = { first: number; last: number };
+
+/** What the user picked in the changes: all of them, or lines of one file by their line numbers in the new and the old file. A range is null when no picked line has a number on that side. */
+export type ChangesPick =
+  | { kind: 'all' }
+  | { kind: 'lines'; path: string; newLines: LineRange | null; oldLines: LineRange | null };
+
+/** The changes a changes chat message is about, and what the user picked in them, null for nothing. The main process reads the diff again from it. */
+export type ChangesReference = {
+  source: ChangesSource;
+  pick: ChangesPick | null;
 };
 
 /** One message of a chat. `id` is its index in the conversation. */

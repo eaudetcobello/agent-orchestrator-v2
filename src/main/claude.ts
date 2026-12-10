@@ -1,5 +1,6 @@
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { ChatAttachment, ChatSubject, Model } from '../shared/types';
+import type { ChatSubject, Model } from '../shared/types';
+import type { ChangesContext } from './changes';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
@@ -94,13 +95,13 @@ function chatContext(subject: ChatSubject): string {
   }
 }
 
-/** The prompt of a chat message: how to handle its subject, the attachment's context when it has one, then the user's text. */
+/** The prompt of a chat message: how to handle its subject, the context of its changes when it has one, then the user's text. */
 export function chatPrompt(
   subject: ChatSubject,
   text: string,
-  attachment: ChatAttachment | null,
+  changes: ChangesContext | null,
 ): string {
-  const attached = attachment ? `${attachment.context}\n\n` : '';
+  const attached = changes ? `${changes.context}\n\n` : '';
   return `${chatContext(subject)}\n\n${attached}User message:\n${text}`;
 }
 

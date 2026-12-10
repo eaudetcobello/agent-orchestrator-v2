@@ -12,7 +12,9 @@ import {
 import Markdown from 'react-markdown';
 import { CpuIcon, FileDiffIcon, LoaderCircleIcon, SendHorizontalIcon, XIcon } from 'lucide-react';
 import {
-  type ChatAttachment,
+  type ChangesPick,
+  type ChangesReference,
+  type ChangesSource,
   type ChatMessage,
   type ChatSubject,
   type Conversation,
@@ -35,6 +37,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
+/** Lines or all of the changes, picked for the next message of a changes chat, with the label the text box shows. */
+export type ChangesAttachment = {
+  label: string;
+  pick: ChangesPick;
+};
+
 /** How close to the bottom, in pixels, the message column counts as scrolled to the end. */
 const STICK_DISTANCE = 48;
 
@@ -43,10 +51,12 @@ type ChatPanelProps = {
   subject: ChatSubject;
   /** Receives the text box, so the parent can focus it. */
   inputRef?: Ref<HTMLTextAreaElement>;
+  /** The changes every message of a changes chat is about, null while they are not known. */
+  changes?: ChangesSource | null;
   /** Sent to the agent with the next message, and shown above the text box until then. */
-  attachment?: ChatAttachment | null;
+  attachment?: ChangesAttachment | null;
   /** Called with null once the attachment is sent, or when the user removes it. */
-  onAttachmentChange?(attachment: ChatAttachment | null): void;
+  onAttachmentChange?(attachment: ChangesAttachment | null): void;
 };
 
 /** The hint shown in an empty chat and the placeholder of its text box. */
@@ -178,6 +188,7 @@ export function ChatPanel({
   projectId,
   subject,
   inputRef,
+  changes = null,
   attachment = null,
   onAttachmentChange,
 }: ChatPanelProps): JSX.Element {
@@ -248,7 +259,9 @@ export function ChatPanel({
     setSending(true);
     setSendError(null);
     try {
-      const sent = await window.electronAPI.sendChatMessage(projectId, subject, text, attachment);
+      const reference: ChangesReference | null =
+        changes === null ? null : { source: changes, pick: attachment?.pick ?? null };
+      const sent = await window.electronAPI.sendChatMessage(projectId, subject, text, reference);
       setDraft('');
       onAttachmentChange?.(null);
       dispatch({ type: 'loaded', conversation: sent });

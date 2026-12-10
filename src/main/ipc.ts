@@ -5,11 +5,13 @@ import { DEFAULT_MODEL_KINDS, MODELS } from '../shared/types';
 import type {
   AppSettings,
   BacklogTask,
-  ChatAttachment,
+  ChangesPick,
+  ChangesReference,
   ChatSubject,
   Conversation,
   DefaultModelKind,
   ImportResult,
+  LineRange,
   Model,
   ModelKind,
   Project,
@@ -17,6 +19,7 @@ import type {
   RunKind,
   Sequence,
   Task,
+  TaskChanges,
   TaskModels,
   WorkLogEntry,
 } from '../shared/types';
@@ -29,6 +32,7 @@ import {
   setTaskStatus,
   watchTasks,
 } from './backlog';
+import { referenceContext } from './changes';
 import { forgetChats, getConversation, onChatEvent, sendChatMessage, setChatModel } from './chat';
 import {
   getTaskSession,
@@ -234,16 +238,60 @@ function chatLogFields(subject: ChatSubject, text: string): WorkLogFields {
   };
 }
 
-/** Checks a chat attachment sent by the renderer: null, or a label and a context that are both text. */
-function checkAttachment(attachment: ChatAttachment | null): ChatAttachment | null {
-  if (attachment === null || attachment === undefined) {
+/** Checks a line range sent by the renderer: null, or whole numbers from first to last. */
+function checkRange(range: LineRange | null): LineRange | null {
+  if (range === null || range === undefined) {
     return null;
   }
-  const valid = typeof attachment.label === 'string' && typeof attachment.context === 'string';
+  const valid =
+    Number.isInteger(range.first) && Number.isInteger(range.last) && range.first <= range.last;
   if (!valid) {
-    throw new Error('Unknown chat attachment');
+    throw new Error('Unknown line range');
   }
-  return { label: attachment.label, context: attachment.context };
+  return { first: range.first, last: range.last };
+}
+
+/** Checks what the user picked in the changes: null, all the changes, or lines of a file with at least one range. */
+function checkPick(pick: ChangesPick | null): ChangesPick | null {
+  if (pick === null || pick === undefined) {
+    return null;
+  }
+  if (pick.kind === 'all') {
+    return { kind: 'all' };
+  }
+
+  const validPath = pick.kind === 'lines' && typeof pick.path === 'string' && pick.path !== '';
+  if (!validPath) {
+    throw new Error('Unknown pick in the changes');
+  }
+  const newLines = checkRange(pick.newLines);
+  const oldLines = checkRange(pick.oldLines);
+  if (newLines === null && oldLines === null) {
+    throw new Error('The selection has no lines');
+  }
+  return { kind: 'lines', path: pick.path, newLines, oldLines };
+}
+
+/** Checks the changes reference of a chat message: null, or for a changes chat only, the unmerged branch or a merge commit with what was picked. */
+function checkChangesReference(
+  subject: ChatSubject,
+  reference: ChangesReference | null,
+): ChangesReference | null {
+  if (reference === null || reference === undefined) {
+    return null;
+  }
+  if (subject.kind !== 'changes') {
+    throw new Error('Only a changes chat message names changes');
+  }
+
+  const source = reference.source;
+  if (source?.kind === 'branch') {
+    return { source: { kind: 'branch' }, pick: checkPick(reference.pick) };
+  }
+  if (source?.kind === 'merge' && typeof source.commit === 'string' && source.commit !== '') {
+    return { source: { kind: 'merge', commit: source.commit }, pick: checkPick(reference.pick) };
+  }
+  throw new Error('Unknown changes of a chat message');
 }
 
 function handleSendChat(
@@ -251,18 +299,22 @@ function handleSendChat(
   projectId: string,
   subject: ChatSubject,
   text: string,
-  attachment: ChatAttachment | null,
+  changes: ChangesReference | null,
 ): Promise<Conversation> {
-  function send(): Conversation {
+  async function send(): Promise<Conversation> {
     if (String(text).trim() === '') {
       throw new Error('The message is empty');
     }
-    return sendChatMessage(
-      getProject(projectId),
-      checkSubject(projectId, subject),
-      text,
-      checkAttachment(attachment),
-    );
+    const project = getProject(projectId);
+    const checked = checkSubject(projectId, subject);
+    const reference = checkChangesReference(checked, changes);
+
+    function readChanges(mergeCommit: string | null): Promise<TaskChanges> {
+      return taskChanges(project, checked.id, mergeCommit);
+    }
+    const context = reference === null ? null : await referenceContext(reference, readChanges);
+
+    return sendChatMessage(project, checked, text, context);
   }
   return logged(projectId, chatLogFields(subject, text), send);
 }

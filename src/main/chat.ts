@@ -1,7 +1,6 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type {
-  ChatAttachment,
   ChatEvent,
   ChatMessage,
   ChatSubject,
@@ -9,6 +8,7 @@ import type {
   Model,
   Project,
 } from '../shared/types';
+import type { ChangesContext } from './changes';
 import { chatOptions, chatPrompt, projectChatOptions } from './claude';
 import {
   getChatModel,
@@ -150,17 +150,17 @@ export function setChatModel(
   return copyConversation(chatEntry(projectId, subject).conversation);
 }
 
-/** The text a chat shows for a user message: the attachment's label, then the text. */
-function shownText(text: string, attachment: ChatAttachment | null): string {
-  return attachment ? `${attachment.label}\n\n${text}` : text;
+/** The text a chat shows for a user message: the label of what was picked in its changes, if any, then the text. */
+function shownText(text: string, changes: ChangesContext | null): string {
+  return changes?.label ? `${changes.label}\n\n${text}` : text;
 }
 
-/** Sends a message to the agent of a plan, a task, the changes of a task, a milestone or the project and returns the conversation at once. The attachment's context goes to the agent with the text. The answer streams as chat events. Throws RunConflictError while a run is running on the task of a plan chat, since both use its session, and ChatBusyError while the agent answers. */
+/** Sends a message to the agent of a plan, a task, the changes of a task, a milestone or the project and returns the conversation at once. The context of its changes goes to the agent with the text. The answer streams as chat events. Throws RunConflictError while a run is running on the task of a plan chat, since both use its session, and ChatBusyError while the agent answers. */
 export function sendChatMessage(
   project: Project,
   subject: ChatSubject,
   text: string,
-  attachment: ChatAttachment | null,
+  changes: ChangesContext | null,
 ): Conversation {
   if (subject.kind === 'plan' && isBusy(project.id, subject.id)) {
     throw new RunConflictError(subject.id);
@@ -176,7 +176,7 @@ export function sendChatMessage(
   const question: ChatMessage = {
     id: messages.length,
     role: 'user',
-    text: shownText(text, attachment),
+    text: shownText(text, changes),
     error: null,
   };
   messages.push(question);
@@ -199,7 +199,7 @@ export function sendChatMessage(
   let stream: AsyncIterable<SDKMessage> | undefined;
   try {
     stream = query({
-      prompt: chatPrompt(subject, text, attachment),
+      prompt: chatPrompt(subject, text, changes),
       options: { ...options, abortController: controller },
     });
   } catch (error) {
