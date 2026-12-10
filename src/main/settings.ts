@@ -1,5 +1,12 @@
-import { DEFAULT_MODEL_KINDS, FALLBACK_MODELS, MODELS } from '../shared/types';
-import type { AppSettings, ChatSubject, DefaultModelKind, Model, ModelKind } from '../shared/types';
+import { DEFAULT_MODEL_KINDS, FALLBACK_MODELS, GRAPH_LAYOUTS, MODELS } from '../shared/types';
+import type {
+  AppSettings,
+  ChatSubject,
+  DefaultModelKind,
+  GraphLayout,
+  Model,
+  ModelKind,
+} from '../shared/types';
 import { getChatModel, getModels, getSetting, setSetting } from './db';
 
 /** The settings key of the default model of each kind. */
@@ -11,6 +18,8 @@ const DEFAULT_MODEL_KEYS: Record<DefaultModelKind, string> = {
   projectChat: 'defaultProjectChatModel',
   recap: 'defaultRecapModel',
 };
+
+const GRAPH_LAYOUT_KEY = 'graphLayout';
 
 function toModel(value: string | null): Model | null {
   return (MODELS as readonly string[]).includes(value ?? '') ? (value as Model) : null;
@@ -26,7 +35,18 @@ export function getAppSettings(): AppSettings {
   for (const kind of DEFAULT_MODEL_KINDS) {
     defaultModels[kind] = getDefaultModel(kind);
   }
-  return { defaultModels };
+  return { defaultModels, graphLayout: getGraphLayout() };
+}
+
+/** How the board draws its arrows. Overlap allowed until a layout is chosen. */
+export function getGraphLayout(): GraphLayout {
+  const value = getSetting(GRAPH_LAYOUT_KEY);
+  return (GRAPH_LAYOUTS as readonly string[]).includes(value ?? '') ? (value as GraphLayout) : 'overlap';
+}
+
+export function setGraphLayout(layout: GraphLayout): AppSettings {
+  setSetting(GRAPH_LAYOUT_KEY, layout);
+  return getAppSettings();
 }
 
 /** Sets the default model of a kind. Null goes back to the Claude Code default, and is refused for a kind with a fallback model. */

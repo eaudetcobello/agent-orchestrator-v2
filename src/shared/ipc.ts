@@ -6,6 +6,7 @@ import type {
   ChatSubject,
   Conversation,
   DefaultModelKind,
+  GraphLayout,
   ImportResult,
   Model,
   ModelKind,
@@ -103,6 +104,8 @@ export type Invokes = {
   getSettings(): Promise<AppSettings>;
   /** Sets the default model of a kind. Null goes back to the Claude Code default, and is refused for a kind with a fallback model. */
   setDefaultModel(kind: DefaultModelKind, model: Model | null): Promise<AppSettings>;
+  /** Sets how the board draws its arrows. */
+  setGraphLayout(layout: GraphLayout): Promise<AppSettings>;
 };
 
 /** The events the main process sends to every window, each with its payload. The event name is its IPC channel. */
@@ -169,6 +172,7 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   summarizeWorkLog: true,
   getSettings: true,
   setDefaultModel: true,
+  setGraphLayout: true,
 };
 
 const EVENT_KEYS: Record<EventName, true> = {

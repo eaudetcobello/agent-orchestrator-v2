@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron/main';
 import { INVOKE_NAMES } from '../shared/ipc';
 import type { EventName, Events, Invokes, InvokeName } from '../shared/ipc';
-import { DEFAULT_MODEL_KINDS, MODELS } from '../shared/types';
+import { DEFAULT_MODEL_KINDS, GRAPH_LAYOUTS, MODELS } from '../shared/types';
 import type {
   AppSettings,
   BacklogTask,
@@ -10,6 +10,7 @@ import type {
   ChatSubject,
   Conversation,
   DefaultModelKind,
+  GraphLayout,
   ImportResult,
   LineRange,
   Model,
@@ -66,7 +67,7 @@ import {
 } from './projects';
 import { forgetRuns, listRuns, onRunChanged, stopRun } from './runs';
 import { importFromSlack } from './slackImport';
-import { getAppSettings, setDefaultModel } from './settings';
+import { getAppSettings, setDefaultModel, setGraphLayout } from './settings';
 import {
   forgetSequence,
   getSequence,
@@ -232,6 +233,13 @@ function handleSetDefaultModel(
 ): AppSettings {
   checkModelChoice(kind, model, DEFAULT_MODEL_KINDS);
   return setDefaultModel(kind, model);
+}
+
+function handleSetGraphLayout(_event: IpcMainInvokeEvent, layout: GraphLayout): AppSettings {
+  if (!GRAPH_LAYOUTS.includes(layout)) {
+    throw new Error(`Unknown graph layout: ${layout}`);
+  }
+  return setGraphLayout(layout);
 }
 
 function handleSetModel(
@@ -482,6 +490,7 @@ const handlers: Handlers = {
 
   getSettings: () => getAppSettings(),
   setDefaultModel: handleSetDefaultModel,
+  setGraphLayout: handleSetGraphLayout,
 };
 
 /** Registers every handler the renderer calls through window.electronAPI, and forwards the run, chat and sequence changes to the renderer. */

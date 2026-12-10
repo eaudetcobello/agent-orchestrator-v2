@@ -97,10 +97,16 @@ export const DEFAULT_MODEL_KINDS: DefaultModelKind[] = [
 /** The model of a kind that always has one, used while the settings hold none. The other kinds leave the Claude Code default. */
 export const FALLBACK_MODELS: Partial<Record<DefaultModelKind, Model>> = { recap: 'sonnet' };
 
+/** How the board draws its arrows: straight from card to card, which can cross other cards, or around the cards. */
+export type GraphLayout = 'overlap' | 'noOverlap';
+
+export const GRAPH_LAYOUTS: readonly GraphLayout[] = ['overlap', 'noOverlap'];
+
 /** The settings of the app, shared by every project. */
 export type AppSettings = {
   /** The default model of each kind. Null leaves the Claude Code default. */
   defaultModels: Record<DefaultModelKind, Model | null>;
+  graphLayout: GraphLayout;
 };
 
 /** What a run does on its task: write the plan or implement it. */
