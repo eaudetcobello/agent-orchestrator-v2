@@ -43,6 +43,9 @@ export type ChangesAttachment = {
   pick: ChangesPick;
 };
 
+/** The message that clears the chat instead of going to the agent. */
+const CLEAR_COMMAND = '/clear';
+
 /** How close to the bottom, in pixels, the message column counts as scrolled to the end. */
 const STICK_DISTANCE = 48;
 
@@ -258,6 +261,17 @@ export function ChatPanel({
 
   const disabled = !conversation || conversation.answering || sending;
 
+  /** Sends the text to the agent, or clears the chat for `/clear`. Resolves with the conversation after it. */
+  function submitText(text: string): Promise<Conversation> {
+    if (text === CLEAR_COMMAND) {
+      return window.electronAPI.clearChat(projectId, subject);
+    }
+
+    const reference: ChangesReference | null =
+      changes === null ? null : { source: changes, pick: attachment?.pick ?? null };
+    return window.electronAPI.sendChatMessage(projectId, subject, text, reference);
+  }
+
   async function send(): Promise<void> {
     const text = draft.trim();
     if (disabled || !text) {
@@ -267,11 +281,12 @@ export function ChatPanel({
     setSending(true);
     setSendError(null);
     try {
-      const reference: ChangesReference | null =
-        changes === null ? null : { source: changes, pick: attachment?.pick ?? null };
-      const sent = await window.electronAPI.sendChatMessage(projectId, subject, text, reference);
+      const sent = await submitText(text);
       setDraft('');
-      onAttachmentChange?.(null);
+      // A cleared chat keeps the attachment for its first new message.
+      if (text !== CLEAR_COMMAND) {
+        onAttachmentChange?.(null);
+      }
       dispatch({ type: 'loaded', conversation: sent });
     } catch (error) {
       // The typed text stays, so it can be sent again.
@@ -390,7 +405,7 @@ export function ChatPanel({
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleKeyDown}
             disabled={disabled}
-            placeholder={hints.placeholder}
+            placeholder={`${hints.placeholder}, or ${CLEAR_COMMAND} to start over`}
           />
           <ModelMenu conversation={conversation} onChange={(model) => void changeModel(model)} />
           <Button
