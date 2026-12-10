@@ -54,7 +54,9 @@ function EntryRow({ entry, onShowChanges }: EntryRowProps): JSX.Element {
       </span>
       <div className="min-w-0 flex-1">
         <p className="break-words">{entry.detail}</p>
-        {failed && <p className="break-words text-destructive">{entry.error}</p>}
+        {failed && (
+          <p className="break-words whitespace-pre-line text-destructive">{entry.error}</p>
+        )}
       </div>
       {commit !== null && (
         <Button

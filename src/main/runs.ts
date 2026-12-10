@@ -329,8 +329,17 @@ async function finishRun(
     return false;
   }
   run.state = problem === null ? 'done' : 'failed';
-  run.error = problem;
+  run.error = problem === null ? null : withAgentReply(problem, message.result);
   return problem === null;
+}
+
+/** The error of a run its check failed, followed by the agent's last message, which often says why it stopped. */
+function withAgentReply(problem: string, reply: string): string {
+  const text = reply.trim();
+  if (text === '') {
+    return problem;
+  }
+  return `${problem}. The agent said:\n\n${text}`;
 }
 
 /** Marks a run stopped, sends its event, then aborts its query. */
