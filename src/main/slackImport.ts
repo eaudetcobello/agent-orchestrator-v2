@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { query } from '@anthropic-ai/claude-agent-sdk';
+import type { Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Project } from '../shared/types';
 import { runBacklogProjectCmd } from './backlog';
 import { slackImportOptions, slackImportPrompt } from './claude';
@@ -19,6 +20,14 @@ const SLACK_LINK = /^https:\/\/[\w-]+\.slack\.com\/archives\/\S+$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const SLUG_MAX = 30;
+
+/** The name the CLI gives the Slack connector of claude.ai. */
+const SLACK_SERVER = 'claude.ai Slack';
+
+/** How long to wait for the Slack connector to connect before the agent starts. */
+const SLACK_CONNECT_TIMEOUT_MS = 30_000;
+
+const SLACK_POLL_MS = 500;
 
 /** One task the agent splits the thread into. `dependsOn` holds 1-based positions of earlier tasks. */
 type PlannedTask = {
@@ -59,10 +68,61 @@ const PLAN_SCHEMA = {
   additionalProperties: false,
 };
 
+/**
+ * Waits until the Slack connector of claude.ai is connected. The CLI connects the claude.ai connectors in the background,
+ * so a prompt sent at once reaches an agent with no Slack tools. Rejects when the connector is missing or cannot connect.
+ */
+async function waitForSlack(messages: Query): Promise<void> {
+  const deadline = Date.now() + SLACK_CONNECT_TIMEOUT_MS;
+
+  while (Date.now() < deadline) {
+    const servers = await messages.mcpServerStatus();
+    const slack = servers.find((server) => server.name === SLACK_SERVER);
+
+    if (slack?.status === 'connected') {
+      return;
+    }
+    if (slack?.status === 'needs-auth') {
+      throw new InvalidProjectError(
+        'The Slack connector of claude.ai needs you to sign in to Slack again',
+      );
+    }
+    if (slack?.status === 'failed' || slack?.status === 'disabled') {
+      throw new InvalidProjectError(`The Slack connector of claude.ai is ${slack.status}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, SLACK_POLL_MS));
+  }
+  throw new InvalidProjectError(
+    'The Slack connector of claude.ai did not connect. Add it in claude.ai settings under Connectors',
+  );
+}
+
+/** The prompt as an input stream that sends its one message only once `ready` resolves. */
+async function* promptWhenReady(
+  text: string,
+  ready: Promise<void>,
+): AsyncGenerator<SDKUserMessage> {
+  await ready;
+  yield { type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null };
+}
+
 /** Asks Claude to read the thread through the Slack connector and split it into tasks. Rejects with the agent's error. */
 async function planFromThread(threadUrl: string, cwd: string): Promise<SlackPlan> {
   const options = slackImportOptions(cwd, getDefaultModel('research'), PLAN_SCHEMA);
-  const messages = query({ prompt: slackImportPrompt(threadUrl), options });
+
+  let markReady: () => void = () => {};
+  const ready = new Promise<void>((resolve) => {
+    markReady = resolve;
+  });
+  const messages = query({ prompt: promptWhenReady(slackImportPrompt(threadUrl), ready), options });
+
+  try {
+    await waitForSlack(messages);
+  } catch (error) {
+    messages.close();
+    throw error;
+  }
+  markReady();
 
   for await (const message of messages) {
     if (message.type !== 'result') {
