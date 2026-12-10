@@ -13,6 +13,7 @@ import milestoneChatPromptRaw from './prompts/milestone-chat.md?raw';
 import projectChatPromptRaw from './prompts/project-chat.md?raw';
 import workPromptRaw from './prompts/work.md?raw';
 import dailyRecapPromptRaw from './prompts/daily-recap.md?raw';
+import slackImportPromptRaw from './prompts/slack-import.md?raw';
 
 export const RESEARCH_TOOLS = ['Read', 'Glob', 'Grep'];
 
@@ -34,6 +35,17 @@ export const CHAT_BACKLOG_TOOLS = [
   'task_restore',
   'milestone_list',
 ].map((name) => `mcp__backlog__${name}`);
+
+/** The read-only tools of the Slack connector of claude.ai, the only tools a Slack import may call. */
+export const SLACK_READ_TOOLS = [
+  'slack_read_thread',
+  'slack_read_channel',
+  'slack_read_file',
+  'slack_read_canvas',
+  'slack_read_user_profile',
+  'slack_search_public_and_private',
+  'slack_search_channels',
+].map((name) => `mcp__claude_ai_Slack__${name}`);
 
 /** Loom, the shared memory and code index served by the local Docker install in ~/.loom. */
 export const LOOM_MCP_URL = 'http://127.0.0.1:7777/mcp?toolset=coding';
@@ -125,6 +137,11 @@ export function dailyRecapPrompt(values: {
   return fillTemplate(dailyRecapPromptRaw, values);
 }
 
+/** The prompt of a Slack import, read from prompts/slack-import.md and filled with the thread link. */
+export function slackImportPrompt(threadUrl: string): string {
+  return fillTemplate(slackImportPromptRaw, { threadUrl });
+}
+
 /** The SDK option that runs the Claude binary the app ships. The SDK resolves it inside app.asar, where it cannot be spawned. */
 function claudeExecutable(): Pick<Options, 'pathToClaudeCodeExecutable'> {
   const binary = claudeBinary();
@@ -210,6 +227,25 @@ export function recapOptions(root: string, model: Model): Options {
     model,
     env: { ...process.env, PATH: agentPath(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
     ...claudeExecutable(),
+  };
+}
+
+/**
+ * The SDK options of a Slack import: no built-in tool, only the read tools of the claude.ai Slack connector, and an answer that fits `schema`.
+ * The MCP config stays non-strict so the claude.ai connectors of the signed-in account load.
+ */
+export function slackImportOptions(cwd: string, model: Model | null, schema: object): Options {
+  return {
+    cwd,
+    tools: [],
+    allowedTools: SLACK_READ_TOOLS,
+    permissionMode: 'dontAsk',
+    mcpServers: {},
+    settingSources: [],
+    outputFormat: { type: 'json_schema', schema: schema as Record<string, unknown> },
+    env: { ...process.env, PATH: agentPath(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    ...claudeExecutable(),
+    ...(model ? { model } : {}),
   };
 }
 

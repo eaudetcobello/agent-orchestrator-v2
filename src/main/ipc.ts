@@ -55,6 +55,7 @@ import {
   setSelectedProjectId,
 } from './projects';
 import { forgetRuns, listRuns, onRunChanged, stopRun } from './runs';
+import { importFromSlack } from './slackImport';
 import { getAppSettings, setDefaultModel } from './settings';
 import {
   forgetSequence,
@@ -92,24 +93,48 @@ function watchProject(project: Project): void {
   stopWatching = watchTasks(project, sendTasks);
 }
 
-async function handleImportProject(event: IpcMainInvokeEvent): Promise<ImportResult> {
+/** Opens the folder dialog with this title, attached to the window of the event when it has one. Resolves with the chosen folder, or null when canceled. */
+async function chooseFolder(event: IpcMainInvokeEvent, title: string): Promise<string | null> {
   const window = BrowserWindow.fromWebContents(event.sender);
-  const options = { title: 'Import a project', properties: ['openDirectory' as const] };
+  const options = { title, properties: ['openDirectory' as const, 'createDirectory' as const] };
   const choice = window
     ? await dialog.showOpenDialog(window, options)
     : await dialog.showOpenDialog(options);
   if (choice.canceled || choice.filePaths.length === 0) {
     return null;
   }
+  return choice.filePaths[0];
+}
 
+/** Runs an import and turns an InvalidProjectError into the error the renderer shows. */
+async function importResult(load: () => Promise<Project>): Promise<ImportResult> {
   try {
-    return { project: await importProject(choice.filePaths[0]) };
+    return { project: await load() };
   } catch (error) {
     if (error instanceof InvalidProjectError) {
       return { error: error.message };
     }
     throw error;
   }
+}
+
+async function handleImportProject(event: IpcMainInvokeEvent): Promise<ImportResult> {
+  const folder = await chooseFolder(event, 'Import a project');
+  if (folder === null) {
+    return null;
+  }
+  return importResult(() => importProject(folder));
+}
+
+async function handleImportFromSlack(
+  event: IpcMainInvokeEvent,
+  threadUrl: string,
+): Promise<ImportResult> {
+  const parent = await chooseFolder(event, 'Choose where to create the project');
+  if (parent === null) {
+    return null;
+  }
+  return importResult(() => importFromSlack(threadUrl, parent));
 }
 
 function handleRemoveProject(_event: IpcMainInvokeEvent, projectId: string): void {
@@ -351,6 +376,7 @@ function handleStartSequence(
 const handlers: Handlers = {
   listProjects: () => listProjects(),
   importProject: handleImportProject,
+  importFromSlack: handleImportFromSlack,
   removeProject: handleRemoveProject,
   selectProject: handleSelectProject,
   getSelectedProject: () => getSelectedProjectId(),

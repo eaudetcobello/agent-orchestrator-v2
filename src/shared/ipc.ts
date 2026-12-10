@@ -30,6 +30,8 @@ export type Invokes = {
   listProjects(): Promise<Project[]>;
   /** Opens the folder dialog and imports the chosen folder. */
   importProject(): Promise<ImportResult>;
+  /** Opens the folder dialog for where to create the project, then has Claude turn the Slack thread into a new project with its tasks. */
+  importFromSlack(threadUrl: string): Promise<ImportResult>;
   /** Forgets a project and its chats. Files on disk stay. */
   removeProject(projectId: string): Promise<void>;
   /** Watches the project's backlog and remembers it as the selection for the next start. */
@@ -124,6 +126,7 @@ export type Api = Invokes & Listeners;
 const INVOKE_KEYS: Record<InvokeName, true> = {
   listProjects: true,
   importProject: true,
+  importFromSlack: true,
   removeProject: true,
   selectProject: true,
   getSelectedProject: true,
