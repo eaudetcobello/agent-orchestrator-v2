@@ -1,7 +1,7 @@
 import { type JSX, useEffect, useState } from 'react';
 import { CpuIcon, type LucideIcon } from 'lucide-react';
-import { MODELS } from '../shared/types';
-import type { AppSettings, Model, ModelKind, TaskModels } from '../shared/types';
+import { DEFAULT_MODEL_KINDS, FALLBACK_MODELS, MODELS } from '../shared/types';
+import type { AppSettings, DefaultModelKind, Model } from '../shared/types';
 import { errorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -12,16 +12,20 @@ type SettingsDialogProps = {
 };
 
 type ModelRowProps = {
-  kind: ModelKind;
+  kind: DefaultModelKind;
   model: Model | null;
-  onChange(kind: ModelKind, model: Model | null): void;
+  onChange(kind: DefaultModelKind, model: Model | null): void;
 };
 
 const MODEL_NAMES: Record<Model, string> = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
 
-const KIND_LABELS: Record<ModelKind, { title: string; hint: string }> = {
-  research: { title: 'Research model', hint: 'Research runs and chats' },
-  work: { title: 'Work model', hint: 'Work runs' },
+const KIND_LABELS: Record<DefaultModelKind, { title: string; hint: string }> = {
+  research: { title: 'Research', hint: 'Research runs of tasks on Default' },
+  work: { title: 'Work', hint: 'Work runs of tasks on Default' },
+  taskChat: { title: 'Task chat', hint: 'Plan, task and changes chats of tasks on Default' },
+  milestoneChat: { title: 'Milestone chat', hint: 'Chats about a milestone' },
+  projectChat: { title: 'Project chat', hint: 'The chat in the project root' },
+  recap: { title: 'Work log summary', hint: 'The daily recap of the work log' },
 };
 
 type SectionId = 'models';
@@ -38,7 +42,7 @@ const SECTIONS: Section[] = [
   {
     id: 'models',
     title: 'Models',
-    description: 'The models of every task whose model is Default. Shared by every project.',
+    description: 'The default model of each agent. A task with its own model keeps it.',
     icon: CpuIcon,
   },
 ];
@@ -49,6 +53,8 @@ const CLAUDE_DEFAULT_VALUE = 'claude-default';
 // One default model choice: its label on the left, the model on the right.
 function ModelRow({ kind, model, onChange }: ModelRowProps): JSX.Element {
   const label = KIND_LABELS[kind];
+  // A kind with a fallback model always has a model, so it offers no Claude Code default.
+  const allowsClaudeDefault = FALLBACK_MODELS[kind] === undefined;
 
   function handleValueChange(value: string): void {
     const chosen = value === CLAUDE_DEFAULT_VALUE ? null : (value as Model);
@@ -66,7 +72,9 @@ function ModelRow({ kind, model, onChange }: ModelRowProps): JSX.Element {
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={CLAUDE_DEFAULT_VALUE}>Claude Code default</SelectItem>
+          {allowsClaudeDefault && (
+            <SelectItem value={CLAUDE_DEFAULT_VALUE}>Claude Code default</SelectItem>
+          )}
           {MODELS.map((choice) => (
             <SelectItem key={choice} value={choice}>
               {MODEL_NAMES[choice]}
@@ -79,17 +87,15 @@ function ModelRow({ kind, model, onChange }: ModelRowProps): JSX.Element {
 }
 
 type ModelsSectionProps = {
-  defaultModels: TaskModels;
-  onChange(kind: ModelKind, model: Model | null): void;
+  defaultModels: AppSettings['defaultModels'];
+  onChange(kind: DefaultModelKind, model: Model | null): void;
 };
 
 // The default model of each kind.
 function ModelsSection({ defaultModels, onChange }: ModelsSectionProps): JSX.Element {
-  const kinds: ModelKind[] = ['research', 'work'];
-
   return (
     <section className="grid gap-4">
-      {kinds.map((kind) => (
+      {DEFAULT_MODEL_KINDS.map((kind) => (
         <ModelRow key={kind} kind={kind} model={defaultModels[kind]} onChange={onChange} />
       ))}
     </section>
@@ -110,7 +116,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps): JSX.Element {
   }, []);
 
   // Shows the choice at once, then shows what the main process saved, or the error.
-  function changeDefaultModel(kind: ModelKind, model: Model | null): void {
+  function changeDefaultModel(kind: DefaultModelKind, model: Model | null): void {
     setError(null);
     setSettings((current) => {
       if (current === null) {
