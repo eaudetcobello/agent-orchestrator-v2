@@ -47,6 +47,7 @@ Each IPC operation and event is declared once, in the `Invokes` and `Events` typ
 Main process modules (`src/main/`):
 
 - `projects.ts` and `db.ts`: the imported projects, the selected project, the task sessions, the model choices, the plan reviews, the work log and the chat messages, in a SQLite database in the app's user data folder.
+- `settings.ts`: the app settings, shared by every project, and the model a task uses for each kind.
 - `backlog.ts`: task reads and edits through the `backlog` CLI, and the file watcher of the selected project.
 - `runs.ts`: the agent run of each task, with its state and last step. Runs live in memory and keep going when another project is selected.
 - `lifecycle.ts`: when a research or work run may start, what a done run must leave behind, and the merge of a done work run.
@@ -130,8 +131,13 @@ Run the unit tests with `npm test`.
 
 ### Models
 
-- The model button of a node (for example `O/–`) chooses the research model and the work model of the task: Default, Opus, Sonnet or Haiku. The research model is also used by the chat. Default leaves the Claude Code default.
+- The model button of a node (for example `O/–`) chooses the research model and the work model of the task: Default, Opus, Sonnet or Haiku. The research model is also used by the chat. Default uses the default model of the settings.
 - A change applies to the next run. The choices are saved per project.
+
+### Settings
+
+- The Settings button at the bottom of the sidebar opens the settings of the app, shared by every project. Each change saves at once.
+- Default models: the research model and the work model of every task left on Default, and the research model of the milestone chats. Claude Code default leaves the model to Claude Code.
 
 ### Review and chat
 
@@ -157,7 +163,7 @@ Run the unit tests with `npm test`.
 ![The chat of a milestone](docs/screenshots/milestone-chat.png)
 
 - An action bar shows at the bottom of the canvas. With all tasks shown it has no buttons. With a milestone chosen, in the filter or by clicking one of its tasks, it has four icon buttons on the right, each named in a tooltip on hover. The three run buttons take the tasks of the milestone that are not Done, in dependency order.
-  - Chat opens a milestone chat in a modal. Its header shows a "Milestone chat" badge in the milestone's color with the milestone's title. The badge is a menu that switches the modal to the project chat and back at once; each chat keeps its own conversation. The project chat's badge is the same menu: it switches to the chat of the milestone shown on the canvas, and its Milestone chat item is disabled with all tasks shown. The agent finds the milestone's tasks through the backlog tools and changes them when asked. A milestone chat has its own agent session and uses the default model, and the conversation is kept across restarts.
+  - Chat opens a milestone chat in a modal. Its header shows a "Milestone chat" badge in the milestone's color with the milestone's title. The badge is a menu that switches the modal to the project chat and back at once; each chat keeps its own conversation. The project chat's badge is the same menu: it switches to the chat of the milestone shown on the canvas, and its Milestone chat item is disabled with all tasks shown. The agent finds the milestone's tasks through the backlog tools and changes them when asked. A milestone chat has its own agent session and uses the default research model of the settings, and the conversation is kept across restarts.
   - Research this milestone researches the tasks without a plan, one after another.
   - Review this milestone opens the plan view of each task with a plan, with Previous and Next.
   - Work on this milestone works on every task one after another, and merges each done run before the next one starts. It is disabled while a task refuses Start, for example with no plan or an unapproved plan, and its tooltip names the tasks and why.
