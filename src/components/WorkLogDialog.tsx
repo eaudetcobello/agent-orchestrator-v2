@@ -4,6 +4,7 @@ import {
   CopyIcon,
   GitCompareIcon,
   LoaderCircleIcon,
+  RefreshCwIcon,
   SparklesIcon,
   TriangleAlertIcon,
   XIcon,
@@ -163,6 +164,8 @@ type RecapState =
 
 type RecapPanelProps = {
   state: RecapState;
+  /** Asks Claude for a new recap in place of the stored one. */
+  onRegenerate(): void;
   onClose(): void;
 };
 
@@ -176,7 +179,7 @@ function formatDay(at: string): string {
 }
 
 // The AI daily recap above the list: a spinner while Claude writes it, then the recap with a copy button, or the error.
-function RecapPanel({ state, onClose }: RecapPanelProps): JSX.Element | null {
+function RecapPanel({ state, onRegenerate, onClose }: RecapPanelProps): JSX.Element | null {
   const [copied, setCopied] = useState(false);
 
   if (state.kind === 'hidden') {
@@ -198,7 +201,8 @@ function RecapPanel({ state, onClose }: RecapPanelProps): JSX.Element | null {
         <span className="font-medium">Daily recap</span>
         {state.kind === 'ready' && (
           <span className="text-muted-foreground">
-            since {formatDay(state.recap.from)}, {state.recap.entryCount} actions
+            since {formatDay(state.recap.from)}, {state.recap.entryCount} actions, written{' '}
+            {formatTime(state.recap.generatedAt)}
           </span>
         )}
         <span className="ml-auto flex gap-1">
@@ -206,6 +210,18 @@ function RecapPanel({ state, onClose }: RecapPanelProps): JSX.Element | null {
             <Button variant="ghost" size="xs" className="gap-1" onClick={() => void copy(markdown)}>
               {copied ? <CheckIcon /> : <CopyIcon />}
               {copied ? 'Copied' : 'Copy'}
+            </Button>
+          )}
+          {(state.kind === 'ready' || state.kind === 'failed') && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="gap-1"
+              title="Ask Claude for a new recap"
+              onClick={onRegenerate}
+            >
+              <RefreshCwIcon />
+              Regenerate
             </Button>
           )}
           <Button variant="ghost" size="icon-xs" title="Close the recap" onClick={onClose}>
@@ -282,12 +298,13 @@ export function WorkLogDialog({
     };
   }, [projectId]);
 
-  async function summarize(): Promise<void> {
+  /** Shows today's stored recap, or a new one from Claude when there is none or `regenerate` is true. */
+  async function summarize(regenerate: boolean): Promise<void> {
     const request = ++recapRequest.current;
     setRecap({ kind: 'loading' });
 
     try {
-      const result = await window.electronAPI.summarizeWorkLog(projectId);
+      const result = await window.electronAPI.summarizeWorkLog(projectId, regenerate);
       if (request === recapRequest.current) {
         setRecap({ kind: 'ready', recap: result });
       }
@@ -301,7 +318,7 @@ export function WorkLogDialog({
   useEffect(() => {
     if (recapOnOpen && !recapAskedOnOpen.current) {
       recapAskedOnOpen.current = true;
-      void summarize();
+      void summarize(false);
     }
     // Runs once on open: summarize reads the project of this modal, which never changes while it is open.
   }, []);
@@ -328,7 +345,7 @@ export function WorkLogDialog({
               size="icon-xs"
               title="Summarize your work for the daily"
               disabled={recap.kind === 'loading'}
-              onClick={() => void summarize()}
+              onClick={() => void summarize(false)}
             >
               <SparklesIcon className="text-primary" />
             </Button>
@@ -336,7 +353,7 @@ export function WorkLogDialog({
           <DialogDescription>Your actions in {projectName}, newest first.</DialogDescription>
         </DialogHeader>
 
-        <RecapPanel state={recap} onClose={closeRecap} />
+        <RecapPanel state={recap} onRegenerate={() => void summarize(true)} onClose={closeRecap} />
 
         <div className="min-h-0 flex-1 overflow-y-auto text-sm">
           {loadError && <p className="text-destructive">Cannot load the work log: {loadError}</p>}
