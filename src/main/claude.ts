@@ -226,16 +226,33 @@ export function projectChatOptions(
   };
 }
 
+/** The MCP servers of the user scope, read from the top-level `mcpServers` of ~/.claude.json. `settingSources: []` keeps the SDK from loading them, so they are passed explicitly. A missing or unreadable file gives none. */
+function userMcpServers(): NonNullable<Options['mcpServers']> {
+  try {
+    const config = JSON.parse(readFileSync(join(homedir(), '.claude.json'), 'utf8')) as {
+      mcpServers?: NonNullable<Options['mcpServers']>;
+    };
+    return config.mcpServers ?? {};
+  } catch {
+    return {};
+  }
+}
+
 /**
- * The SDK options of the milestone chat message that opens the milestone's pull request: the options of a project chat message, with the MCP config left non-strict.
- * The MCP servers of ~/.claude.json and the claude.ai connectors load with it, so the agent reaches Bitbucket through the user's Atlassian MCP server.
+ * The SDK options of the milestone chat message that opens the milestone's pull request: the options of a project chat message plus the user's MCP servers.
+ * The MCP config stays non-strict, so the claude.ai connectors load too. The agent reaches Bitbucket through the user's Atlassian MCP server.
  */
 export function milestonePrOptions(
   root: string,
   sessionId: string | null,
   model: Model | null,
 ): Options {
-  return { ...projectChatOptions(root, sessionId, model), strictMcpConfig: false };
+  const options = projectChatOptions(root, sessionId, model);
+  return {
+    ...options,
+    mcpServers: { ...userMcpServers(), ...options.mcpServers },
+    strictMcpConfig: false,
+  };
 }
 
 /** The SDK options of a daily recap with the model: one answer from the prompt alone, with no tool, no MCP server and no instruction file. */

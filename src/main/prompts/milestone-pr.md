@@ -10,7 +10,7 @@ Steps:
    - `## What`: what changes for the user or the system.
    - `## How`: how the code does it, in a few bullets.
    End it with the attribution lines the instruction files ask for, if any.
-5. Open the pull request from {{branch}} to the target with the Bitbucket tools of the Atlassian MCP server: find `createBitbucketRepoPullRequest` with its `discover` tool and run it with its `executeWrite` tool. Get the workspace and repository from `git remote get-url origin`. Add no reviewers. When a pull request from {{branch}} is already open, update its description with `updateBitbucketRepoPullRequest` instead.
+5. Open the pull request from {{branch}} to the target with the Bitbucket tools of the Atlassian MCP server, the one with `discover` and `executeWrite` tools (a claude.ai Atlassian connector without Bitbucket tools does not count): find `createBitbucketRepoPullRequest` with its `discover` tool and run it with its `executeWrite` tool. Get the workspace and repository from `git remote get-url origin`. Add no reviewers. When a pull request from {{branch}} is already open, update its description with `updateBitbucketRepoPullRequest` instead.
 6. If no Atlassian MCP tool is available, do not open the pull request another way: give the prefilled Bitbucket URL to create it and the description to paste.
 
 Rules:
