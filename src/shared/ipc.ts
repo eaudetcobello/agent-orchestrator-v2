@@ -18,6 +18,7 @@ import type {
   TasksChange,
   TaskStatus,
   WorkLogEntry,
+  WorkLogRecap,
 } from './types';
 
 /**
@@ -81,6 +82,8 @@ export type Invokes = {
 
   /** The work log of a project, newest first. */
   listWorkLog(projectId: string): Promise<WorkLogEntry[]>;
+  /** Asks Claude for a daily recap of the work log over today and the last earlier day with actions. */
+  summarizeWorkLog(projectId: string): Promise<WorkLogRecap>;
 };
 
 /** The events the main process sends to every window, each with its payload. The event name is its IPC channel. */
@@ -138,6 +141,7 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   startSequence: true,
   stopSequence: true,
   listWorkLog: true,
+  summarizeWorkLog: true,
 };
 
 const EVENT_KEYS: Record<EventName, true> = {

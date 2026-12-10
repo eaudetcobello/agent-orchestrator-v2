@@ -11,6 +11,7 @@ import changesChatPromptRaw from './prompts/changes-chat.md?raw';
 import milestoneChatPromptRaw from './prompts/milestone-chat.md?raw';
 import projectChatPromptRaw from './prompts/project-chat.md?raw';
 import workPromptRaw from './prompts/work.md?raw';
+import dailyRecapPromptRaw from './prompts/daily-recap.md?raw';
 
 export const RESEARCH_TOOLS = ['Read', 'Glob', 'Grep'];
 
@@ -113,6 +114,16 @@ export function workPrompt(values: {
   return fillTemplate(workPromptRaw, values);
 }
 
+/** The prompt of a daily recap, read from prompts/daily-recap.md and filled with the project, the period start, the tasks and the work log. */
+export function dailyRecapPrompt(values: {
+  projectName: string;
+  from: string;
+  tasks: string;
+  entries: string;
+}): string {
+  return fillTemplate(dailyRecapPromptRaw, values);
+}
+
 /** The SDK option that runs the Claude binary the app ships. The SDK resolves it inside app.asar, where it cannot be spawned. */
 function claudeExecutable(): Pick<Options, 'pathToClaudeCodeExecutable'> {
   const binary = claudeBinary();
@@ -178,6 +189,21 @@ export function projectChatOptions(root: string, sessionId: string | null): Opti
     ...claudeExecutable(),
     includePartialMessages: true,
     ...(sessionId ? { resume: sessionId } : {}),
+  };
+}
+
+/** The SDK options of a daily recap: one answer from the prompt alone, with no tool, no MCP server and no instruction file. Sonnet infers the goals behind tasks better than haiku and answers fast enough. */
+export function recapOptions(root: string): Options {
+  return {
+    cwd: root,
+    tools: [],
+    mcpServers: {},
+    strictMcpConfig: true,
+    settingSources: [],
+    maxTurns: 1,
+    model: 'sonnet',
+    env: { ...process.env, PATH: agentPath(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    ...claudeExecutable(),
   };
 }
 

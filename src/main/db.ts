@@ -506,6 +506,20 @@ export function listWorkLog(projectId: string): WorkLogEntry[] {
   return rows.map(toWorkLogEntry);
 }
 
+/** Every entry of a project's work log at or after `since`, an ISO 8601 time, oldest first. */
+export function listWorkLogSince(projectId: string, since: string): WorkLogEntry[] {
+  const query = `SELECT * FROM work_log WHERE project_id = ? AND at >= ? ORDER BY id ASC`;
+  const rows = db.prepare(query).all(projectId, since);
+  return rows.map(toWorkLogEntry);
+}
+
+/** The time of the newest entry of a project's work log before `before`, an ISO 8601 time, or null when there is none. */
+export function lastWorkLogTimeBefore(projectId: string, before: string): string | null {
+  const query = `SELECT max(at) AS at FROM work_log WHERE project_id = ? AND at < ?`;
+  const row = db.prepare(query).get(projectId, before) as { at: string | null } | undefined;
+  return row?.at ?? null;
+}
+
 /** Every entry of the work log on one task, newest first. */
 export function listTaskWorkLog(projectId: string, taskId: string): WorkLogEntry[] {
   const query = `SELECT * FROM work_log WHERE project_id = ? AND upper(task_id) = ? ORDER BY id DESC`;

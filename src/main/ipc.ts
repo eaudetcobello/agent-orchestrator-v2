@@ -38,6 +38,7 @@ import {
   setModel,
 } from './db';
 import { logged, onWorkLogEntry } from './worklog';
+import { dailyRecap } from './recap';
 import type { WorkLogFields } from './worklog';
 import { mergeTask, researchTask, restoreRuns, taskChanges, workOnTask } from './lifecycle';
 import {
@@ -332,6 +333,7 @@ const handlers: Handlers = {
     ),
 
   listWorkLog: (_event, projectId) => listWorkLog(getProject(projectId).id),
+  summarizeWorkLog: (_event, projectId) => dailyRecap(getProject(projectId)),
 };
 
 /** Registers every handler the renderer calls through window.electronAPI, and forwards the run, chat and sequence changes to the renderer. */

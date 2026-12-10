@@ -224,3 +224,13 @@ export type WorkLogEntry = {
   /** The error text of a failed action, null when it succeeded. */
   error: string | null;
 };
+
+/** The AI daily recap of a project's work log. */
+export type WorkLogRecap = {
+  /** The recap as markdown, null when the period has no actions. */
+  markdown: string | null;
+  /** The start of the period it covers: local midnight of the last day before today with actions, or of today. ISO 8601. */
+  from: string;
+  /** How many actions the period holds. */
+  entryCount: number;
+};
