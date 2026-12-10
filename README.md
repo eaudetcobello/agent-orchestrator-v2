@@ -115,7 +115,7 @@ Run the unit tests with `npm test`.
 
 ### Canvas
 
-- The tasks are laid out left to right with dagre. An arrow goes from a task to each task that depends on it.
+- The tasks are laid out left to right with dagre. An arrow goes from a task to each task that depends on it. The Graph layout setting chooses whether an arrow may cross other cards or follows the path dagre keeps around them.
 - A node shows the task id, its status (a dropdown that changes it), its title, the state of its agent run and the buttons Research, Review and Start. Done tasks and tasks with an unfinished dependency are dimmed. A disabled button names the reason in its tooltip.
 - Right-click a node to chat about the task or its milestone, to archive the task, or to hide every task that depends on it. A folded node shows how many tasks it hides, and its menu shows them again.
 - Chat about this task opens a task chat in a modal. Its agent has its own session, separate from the plan chat, uses the task's research model (the default task chat model when Default), and keeps to that task. Chat about this milestone opens the milestone chat, and is disabled for a task without a milestone.
@@ -143,6 +143,7 @@ Run the unit tests with `npm test`.
 ### Settings
 
 - The Settings button at the bottom of the sidebar opens the settings of the app, shared by every project. Its sidebar lists the sections, and the chosen section shows on the right. Each change saves at once.
+- General: Graph layout. Overlap allowed (the default) draws each arrow straight from card to card, so it can cross the cards between them. No overlap draws each arrow around the cards, along the path dagre lays out.
 - Models: the default model of each agent. Research and Work apply to the runs of tasks left on Default. Task chat applies to the plan, task and changes chats of tasks whose research model is Default. Milestone chat, Project chat and Work log summary apply to those agents. Claude Code default leaves the model to Claude Code. The work log summary always has a model, Sonnet until changed.
 
 ### Review and chat

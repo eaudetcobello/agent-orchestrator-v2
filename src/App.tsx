@@ -793,7 +793,12 @@ export default function App(): JSX.Element {
         />
       )}
 
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && (
+        <SettingsDialog
+          onClose={() => setSettingsOpen(false)}
+          onSettingsChange={(settings) => setGraphLayout(settings.graphLayout)}
+        />
+      )}
       {slackDialogOpen && (
         <SlackImportDialog
           onImport={(threadUrl) => {
