@@ -200,7 +200,7 @@ export type Conversation = {
   /** True while the agent answers the last message. */
   answering: boolean;
   messages: ChatMessage[];
-  /** The model the chat chose for itself, null when it uses the default. */
+  /** The model of the chat: the one picked, or the one its last message used. Null until then, or after Default is picked. */
   model: Model | null;
   /** The model the default resolves to: the task's research model or the settings, null for the Claude Code default. */
   defaultModel: Model | null;

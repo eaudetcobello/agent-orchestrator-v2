@@ -127,6 +127,18 @@ function chatSetup(project: Project, subject: ChatSubject): Options {
   }
 }
 
+/** Stores the model a chat on its default is about to use, so the chat keeps it when the default changes later. Does nothing when the chat has its own model or the default is the Claude Code default. */
+function pinChatModel(projectId: string, subject: ChatSubject): void {
+  if (getChatModel(projectId, subject) !== null) {
+    return;
+  }
+  const model = chatDefaultModel(projectId, subject);
+  if (model !== null) {
+    saveChatModel(projectId, subject, model);
+    emit({ kind: 'model', projectId, subject, model });
+  }
+}
+
 /** Sets the model of a chat's next messages, null for its default, and returns the conversation. An answer being written keeps its model. */
 export function setChatModel(
   projectId: string,
@@ -181,6 +193,7 @@ export function sendChatMessage(
   emit({ kind: 'message', projectId: project.id, subject, message: { ...question } });
   emit({ kind: 'message', projectId: project.id, subject, message: { ...answer } });
 
+  pinChatModel(project.id, subject);
   const options = chatSetup(project, subject);
 
   let stream: AsyncIterable<SDKMessage> | undefined;
