@@ -71,8 +71,14 @@ export type Model = (typeof MODELS)[number];
 /** Research covers the research run and the chat, work covers the work run. */
 export type ModelKind = 'research' | 'work';
 
-/** The models of one task. Null leaves the Claude Code default. */
+/** The models of one task. Null leaves the default model of the settings. */
 export type TaskModels = Record<ModelKind, Model | null>;
+
+/** The settings of the app, shared by every project. */
+export type AppSettings = {
+  /** The model of each kind for a task left on Default. Null leaves the Claude Code default. */
+  defaultModels: TaskModels;
+};
 
 /** What a run does on its task: write the plan or implement it. */
 export type RunKind = 'research' | 'work';

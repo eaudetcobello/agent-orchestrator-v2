@@ -3,6 +3,7 @@ import { INVOKE_NAMES } from '../shared/ipc';
 import type { EventName, Events, Invokes, InvokeName } from '../shared/ipc';
 import { MODELS } from '../shared/types';
 import type {
+  AppSettings,
   BacklogTask,
   ChatAttachment,
   ChatSubject,
@@ -50,6 +51,7 @@ import {
   setSelectedProjectId,
 } from './projects';
 import { forgetRuns, listRuns, onRunChanged, stopRun } from './runs';
+import { getAppSettings, setDefaultModel } from './settings';
 import {
   forgetSequence,
   getSequence,
@@ -152,6 +154,24 @@ async function handleListRuns(_event: IpcMainInvokeEvent, projectId: string): Pr
   return listRuns(project.id);
 }
 
+/** Throws unless the renderer sent a known model kind and a known model or null. */
+function checkModelChoice(kind: ModelKind, model: Model | null): void {
+  const validKind = kind === 'research' || kind === 'work';
+  const validModel = model === null || (MODELS as readonly string[]).includes(model);
+  if (!validKind || !validModel) {
+    throw new Error(`Unknown model choice: ${kind} ${model}`);
+  }
+}
+
+function handleSetDefaultModel(
+  _event: IpcMainInvokeEvent,
+  kind: ModelKind,
+  model: Model | null,
+): AppSettings {
+  checkModelChoice(kind, model);
+  return setDefaultModel(kind, model);
+}
+
 function handleSetModel(
   _event: IpcMainInvokeEvent,
   projectId: string,
@@ -159,11 +179,7 @@ function handleSetModel(
   kind: ModelKind,
   model: Model | null,
 ): TaskModels {
-  const validKind = kind === 'research' || kind === 'work';
-  const validModel = model === null || (MODELS as readonly string[]).includes(model);
-  if (!validKind || !validModel) {
-    throw new Error(`Unknown model choice: ${kind} ${model}`);
-  }
+  checkModelChoice(kind, model);
   return setModel(getProject(projectId).id, taskId, kind, model);
 }
 
@@ -335,6 +351,9 @@ const handlers: Handlers = {
   listWorkLog: (_event, projectId) => listWorkLog(getProject(projectId).id),
   summarizeWorkLog: (_event, projectId, regenerate) =>
     dailyRecap(getProject(projectId), regenerate === true),
+
+  getSettings: () => getAppSettings(),
+  setDefaultModel: handleSetDefaultModel,
 };
 
 /** Registers every handler the renderer calls through window.electronAPI, and forwards the run, chat and sequence changes to the renderer. */

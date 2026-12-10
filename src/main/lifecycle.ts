@@ -4,7 +4,8 @@ import { isDone } from '../shared/types';
 import { getTask, listTasks } from './backlog';
 import { isAnswering } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
-import { findMerge, getModels, lastMerge, saveMerge, saveResearch } from './db';
+import { findMerge, lastMerge, saveMerge, saveResearch } from './db';
+import { taskModel } from './settings';
 import { getRun, markMerged, reserveTask, restoreRun, startRun } from './runs';
 import {
   branchChanges,
@@ -52,7 +53,7 @@ export async function researchTask(project: Project, taskId: string): Promise<Ru
   refuseUnless(taskReadiness(task, getRun(project.id, task.id)).research, 'research', task.id);
   refuseWhileAnswering(project, task.id);
 
-  const model = getModels(project.id, task.id).research;
+  const model = taskModel(project.id, task.id, 'research');
 
   async function checkNewPlan(): Promise<string | null> {
     const after = await getTask(project, task.id);
@@ -109,7 +110,7 @@ export async function workOnTask(project: Project, taskId: string): Promise<Run>
     worktree: worktreeFolder,
     root: project.path,
   });
-  const model = getModels(project.id, task.id).work;
+  const model = taskModel(project.id, task.id, 'work');
 
   return startRun({
     projectId: project.id,

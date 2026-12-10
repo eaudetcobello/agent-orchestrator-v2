@@ -1,4 +1,5 @@
 import type {
+  AppSettings,
   BacklogTask,
   ChatAttachment,
   ChatEvent,
@@ -84,6 +85,10 @@ export type Invokes = {
   listWorkLog(projectId: string): Promise<WorkLogEntry[]>;
   /** The daily recap of the work log over today and the last earlier day with actions: the one stored today, or a new one from Claude when there is none or `regenerate` is true. */
   summarizeWorkLog(projectId: string, regenerate: boolean): Promise<WorkLogRecap>;
+
+  getSettings(): Promise<AppSettings>;
+  /** Sets the model of a kind for every task left on Default. Null goes back to the Claude Code default. */
+  setDefaultModel(kind: ModelKind, model: Model | null): Promise<AppSettings>;
 };
 
 /** The events the main process sends to every window, each with its payload. The event name is its IPC channel. */
@@ -142,6 +147,8 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   stopSequence: true,
   listWorkLog: true,
   summarizeWorkLog: true,
+  getSettings: true,
+  setDefaultModel: true,
 };
 
 const EVENT_KEYS: Record<EventName, true> = {
