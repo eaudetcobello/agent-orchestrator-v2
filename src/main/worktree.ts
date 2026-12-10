@@ -2,11 +2,15 @@ import { execFile } from 'node:child_process';
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { slugify } from '../shared/branches';
 
 const run = promisify(execFile);
 
 /** The folder of the project root that holds the task worktrees. */
 export const WORKTREES_DIR = '.worktrees';
+
+/** The folder of WORKTREES_DIR that holds the checkouts of milestone branches, which merges go into. */
+const MILESTONES_DIR = 'milestones';
 
 /** The worktree of a task. */
 export type Worktree = { path: string; branch: string };
@@ -20,15 +24,6 @@ export class WorktreeError extends Error {
 }
 
 type GitFailure = { code?: unknown; stdout?: string; stderr?: string; message?: string };
-
-/** A short branch slug of a title: lowercase, runs of other characters as `-`, at most 40 characters. */
-export function slugify(title: string): string {
-  function trimDashes(text: string): string {
-    return text.replace(/^-+|-+$/g, '');
-  }
-  const slug = trimDashes(title.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
-  return trimDashes(slug.slice(0, 40));
-}
 
 /** The folder name and branch of a task, from its lowercased id and its title. */
 export function worktreeNames(taskId: string, title: string): { dir: string; branch: string } {
@@ -93,41 +88,77 @@ function parseWorktreeList(output: string): { folder: string; branch: string | n
   return worktrees;
 }
 
-/** Returns the worktree of a task at `<root>/.worktrees/<id>`, creating it from HEAD (or from its existing branch) when the folder is not a registered worktree. */
+/** True when the repository at root has a local branch of that name. */
+async function branchExists(root: string, branch: string): Promise<boolean> {
+  return run('git', ['-C', root, 'show-ref', '--verify', '--quiet', `refs/heads/${branch}`]).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** The worktrees of the repository at root, after git forgets the ones whose folder was deleted. */
+async function registeredWorktrees(
+  root: string,
+): Promise<{ folder: string; branch: string | null }[]> {
+  await git(root, ['worktree', 'prune']);
+  return parseWorktreeList(await git(root, ['worktree', 'list', '--porcelain']));
+}
+
+/** Returns the worktree of a task at `<root>/.worktrees/<id>`, creating it when the folder is not a registered worktree: on its existing branch, otherwise on a new branch from base (a branch name or `HEAD`). */
 export async function ensureWorktree(
   root: string,
   taskId: string,
   title: string,
+  base: string,
 ): Promise<Worktree> {
   await ensureIgnored(root);
   const { dir, branch } = worktreeNames(taskId, title);
   const path = worktreePath(root, taskId);
   const wanted = join(await realpath(root), WORKTREES_DIR, dir);
 
-  // Pruned first: a deleted folder stays listed until then.
-  await git(root, ['worktree', 'prune']);
-  for (const worktree of parseWorktreeList(await git(root, ['worktree', 'list', '--porcelain']))) {
+  for (const worktree of await registeredWorktrees(root)) {
     if (worktree.folder === wanted) {
       return { path, branch: worktree.branch ?? branch };
     }
   }
 
-  const branchExists = await run('git', [
-    '-C',
-    root,
-    'show-ref',
-    '--verify',
-    '--quiet',
-    `refs/heads/${branch}`,
-  ]).then(
-    () => true,
-    () => false,
-  );
-  const args = branchExists
+  const args = (await branchExists(root, branch))
     ? ['worktree', 'add', path, branch]
-    : ['worktree', 'add', '-b', branch, path, 'HEAD'];
+    : ['worktree', 'add', '-b', branch, path, base];
   await git(root, args);
   return { path, branch };
+}
+
+/** The branch checked out in root, or null when its HEAD is detached. */
+export async function currentBranch(root: string): Promise<string | null> {
+  try {
+    const { stdout } = await run('git', ['-C', root, 'symbolic-ref', '--short', '-q', 'HEAD']);
+    return stdout.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Creates the branch from the HEAD of root unless it exists. */
+export async function ensureBranch(root: string, branch: string): Promise<void> {
+  if (!(await branchExists(root, branch))) {
+    await git(root, ['branch', branch, 'HEAD']);
+  }
+}
+
+/** The folder where the branch is checked out: root or any worktree that has it, otherwise a new worktree at `<root>/.worktrees/milestones/<branch>`, which stays for the later merges into that branch. */
+export async function checkoutOf(root: string, branch: string): Promise<string> {
+  for (const worktree of await registeredWorktrees(root)) {
+    if (worktree.branch === branch) {
+      return worktree.folder;
+    }
+  }
+
+  await ensureIgnored(root);
+  await ensureBranch(root, branch);
+  const path = join(root, WORKTREES_DIR, MILESTONES_DIR, branch);
+  await git(root, ['worktree', 'add', path, branch]);
+  return path;
 }
 
 /** The task worktrees registered under `<root>/.worktrees/`, with the task id from the folder name. Empty when root is not a git repository. */
@@ -155,9 +186,9 @@ export async function isClean(path: string): Promise<boolean> {
   return (await git(path, ['status', '--porcelain'])) === '';
 }
 
-/** Merges the branch of the task worktree at path into the current branch of root with a merge commit of that message, and resolves with the commit id. Never fast-forwards, so the commit always marks the task's changes. A dirty worktree or a failed merge throws WorktreeError, and a merge that began is aborted first. */
+/** Merges the branch of the task worktree at path into the branch checked out in the folder into, with a merge commit of that message, and resolves with the commit id. Never fast-forwards, so the commit always marks the task's changes. A dirty worktree or a failed merge throws WorktreeError, and a merge that began is aborted first. */
 export async function mergeWorktree(
-  root: string,
+  into: string,
   path: string,
   branch: string,
   message: string,
@@ -167,16 +198,16 @@ export async function mergeWorktree(
   }
 
   try {
-    await run('git', ['-C', root, 'merge', '--no-ff', '-m', message, branch]);
-    return await git(root, ['rev-parse', 'HEAD']);
+    await run('git', ['-C', into, 'merge', '--no-ff', '-m', message, branch]);
+    return await git(into, ['rev-parse', 'HEAD']);
   } catch (error) {
     // Aborts only a merge that began: when git stopped before (a dirty file in the way), there is nothing to abort.
-    const began = await run('git', ['-C', root, 'rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(
+    const began = await run('git', ['-C', into, 'rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(
       () => true,
       () => false,
     );
     if (began) {
-      await run('git', ['-C', root, 'merge', '--abort']).catch(() => {});
+      await run('git', ['-C', into, 'merge', '--abort']).catch(() => {});
     }
 
     const failure = error as GitFailure;

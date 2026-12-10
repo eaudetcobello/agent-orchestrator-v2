@@ -138,11 +138,13 @@ export type TaskMerge = {
 export type TaskChanges = {
   taskId: string;
   branch: string;
+  /** The branch Merge merges into (the task's milestone branch, or the project's current branch), null once merged. */
+  target: string | null;
   /** The merge that brought the changes, null when the branch is not merged yet. */
   merge: TaskMerge | null;
   /** The subjects of the branch's commits, oldest first. */
   commits: string[];
-  /** The unified diff of the branch since it left the current branch, as `git diff` prints it. Empty when nothing changed. */
+  /** The unified diff of the branch since it left its merge target, as `git diff` prints it. Empty when nothing changed. */
   diff: string;
 };
 

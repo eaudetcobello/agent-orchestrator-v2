@@ -48,6 +48,7 @@ function branchChanges(diff: string): TaskChanges {
   return {
     taskId: 'TASK-7',
     branch: 'task-7-add-things',
+    target: 'main',
     merge: null,
     commits: ['Add things'],
     diff,
@@ -61,7 +62,7 @@ function mergedChanges(diff: string): TaskChanges {
     commit: 'abcdef0123456789',
     mergedAt: '2026-12-10T10:00:00.000Z',
   };
-  return { ...branchChanges(diff), merge };
+  return { ...branchChanges(diff), target: null, merge };
 }
 
 describe('changesContext', () => {

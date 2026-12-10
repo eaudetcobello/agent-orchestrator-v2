@@ -1,6 +1,8 @@
 import { taskReadiness } from '../shared/readiness';
 import type { Project, Run, RunKind, TaskChanges, TaskMerge, WorkLogCause } from '../shared/types';
 import { isDone } from '../shared/types';
+import type { BacklogTask } from '../shared/types';
+import { milestoneBranch } from '../shared/branches';
 import { getTask, listTasks } from './backlog';
 import { isAnswering } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
@@ -10,6 +12,9 @@ import { getRun, markMerged, reserveTask, restoreRun, startRun } from './runs';
 import { loggedTaskEvent } from './worklog';
 import {
   branchChanges,
+  checkoutOf,
+  currentBranch,
+  ensureBranch,
   ensureWorktree,
   hasCommit,
   isClean,
@@ -109,7 +114,12 @@ async function startWork(project: Project, taskId: string): Promise<Run> {
   const release = reserveTask(project.id, task.id);
   let worktree: Worktree;
   try {
-    worktree = await ensureWorktree(project.path, task.id, task.title);
+    worktree = await ensureWorktree(
+      project.path,
+      task.id,
+      task.title,
+      await worktreeBase(project, task),
+    );
   } finally {
     release();
   }
@@ -142,7 +152,26 @@ async function startWork(project: Project, taskId: string): Promise<Run> {
   });
 }
 
-/** Merges the branch of the done work run of a task into the project's current branch, removes its worktree and branch, logs the merge with its cause and commit, and resolves with the branch. Throws RunRefusedError when the task's readiness refuses Merge, and WorktreeError when git cannot merge. */
+/** The branch a new task worktree starts from: the task's milestone branch, created from the project's current branch when it does not exist, otherwise the project's `HEAD`. */
+async function worktreeBase(project: Project, task: BacklogTask): Promise<string> {
+  if (task.milestone === null) {
+    return 'HEAD';
+  }
+
+  const branch = milestoneBranch(task.milestone);
+  await ensureBranch(project.path, branch);
+  return branch;
+}
+
+/** The branch Merge merges a task into: its milestone branch, otherwise the project's current branch (`HEAD` when detached). */
+async function mergeTarget(project: Project, task: BacklogTask): Promise<string> {
+  if (task.milestone !== null) {
+    return milestoneBranch(task.milestone);
+  }
+  return (await currentBranch(project.path)) ?? 'HEAD';
+}
+
+/** Merges the branch of the done work run of a task into its milestone branch, or the project's current branch without a milestone, removes its worktree and branch, logs the merge with its cause and commit, and resolves with the branch. Throws RunRefusedError when the task's readiness refuses Merge, and WorktreeError when git cannot merge. */
 export async function mergeTask(
   project: Project,
   taskId: string,
@@ -186,8 +215,11 @@ export async function taskChanges(
 
   const run = getRun(project.id, task.id);
   if (taskReadiness(task, run).merge === null && run?.branch) {
-    const { commits, diff } = await branchChanges(project.path, 'HEAD', run.branch);
-    return { taskId: task.id, branch: run.branch, merge: null, commits, diff };
+    const target = await mergeTarget(project, task);
+    // A milestone branch not created yet would start from HEAD.
+    const base = (await hasCommit(project.path, target)) ? target : 'HEAD';
+    const { commits, diff } = await branchChanges(project.path, base, run.branch);
+    return { taskId: task.id, branch: run.branch, target, merge: null, commits, diff };
   }
 
   const merge = lastMerge(project.id, task.id);
@@ -211,7 +243,7 @@ async function mergedChanges(project: Project, merge: TaskMerge): Promise<TaskCh
     `${merge.commit}^1`,
     `${merge.commit}^2`,
   );
-  return { taskId, branch: merge.branch, merge, commits, diff };
+  return { taskId, branch: merge.branch, target: null, merge, commits, diff };
 }
 
 /** The branch of the done work run of a task. Throws RunRefusedError when the task's readiness refuses Merge. */
@@ -294,13 +326,16 @@ function mergeBranch(project: Project, taskId: string, branch: string): Promise<
   return merge;
 }
 
-/** Merges a task branch with a commit that names the task, records the merge, then removes its worktree and branch, and resolves with the merge. A cleanup failure is logged: the merge is done. */
+/** Merges a task branch into its merge target with a commit that names the task, records the merge, then removes its worktree and branch, and resolves with the merge. A cleanup failure is logged: the merge is done. */
 async function mergeAndClean(project: Project, taskId: string, branch: string): Promise<TaskMerge> {
   const folder = worktreePath(project.path, taskId);
   const task = await getTask(project, taskId);
   const message = `Merge ${task.id}: ${task.title}`;
 
-  const commit = await mergeWorktree(project.path, folder, branch, message);
+  // Without a milestone the target is the root's own branch, so the merge runs in the root.
+  const target = await mergeTarget(project, task);
+  const into = task.milestone === null ? project.path : await checkoutOf(project.path, target);
+  const commit = await mergeWorktree(into, folder, branch, message);
   const merge = { taskId: task.id, branch, commit, mergedAt: new Date().toISOString() };
   saveMerge(project.id, merge);
   markMerged(project.id, taskId);
