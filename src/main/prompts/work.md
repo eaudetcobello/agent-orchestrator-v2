@@ -11,12 +11,12 @@ Steps:
 5. Run the project's checks (typecheck, tests) and fix the failures.
 6. Check each acceptance criterion you verified with `acceptanceCriteriaCheck` (1-based indexes).
 7. Write the `finalSummary`.
-8. Make sure `git status` in the worktree is clean, then set `status: "Done"`.
+8. Make sure `git status` in the worktree is clean. Leave the task In Progress: the app sets it Done when the user merges the branch.
 
 Rules:
 
 - Do not push, merge, rebase, switch branches or touch other worktrees.
 - Do not change another task, nor the title, description or acceptance criteria of {{taskId}}.
-- If you cannot finish, leave the task In Progress, append notes that say what blocks you, commit what works, and end with a short message that says so.
+- If you cannot finish, do not write the `finalSummary`. Append notes that say what blocks you, commit what works, and end with a short message that says so.
 
-End with one short sentence that says the task is done.
+End with one short sentence that says the work is done.

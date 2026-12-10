@@ -32,6 +32,7 @@ type CliTask = {
   description?: string | null;
   implementationPlan?: string | null;
   acceptanceCriteria?: AcceptanceCriterion[];
+  finalSummary?: string | null;
 };
 
 /** Task id, upper case, to the user's last verdict on its plan. */
@@ -42,6 +43,8 @@ export type BacklogTaskDetail = BacklogTask & {
   description: string | null;
   implementationPlan: string | null;
   acceptanceCriteria: AcceptanceCriterion[];
+  /** The Final Summary section, null when the task has none. A work run writes it when it finishes. */
+  finalSummary: string | null;
 };
 
 /** Runs a Backlog.md command in a project with the binary the app ships. */
@@ -73,6 +76,7 @@ export async function getTask(project: Project, taskId: string): Promise<Backlog
     description: task.description ?? null,
     implementationPlan: plan,
     acceptanceCriteria: task.acceptanceCriteria ?? [],
+    finalSummary: task.finalSummary ?? null,
   };
 }
 

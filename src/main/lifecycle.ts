@@ -2,8 +2,9 @@ import { taskReadiness } from '../shared/readiness';
 import type { Project, Run, RunKind, TaskChanges, TaskMerge, WorkLogCause } from '../shared/types';
 import { isDone } from '../shared/types';
 import type { BacklogTask } from '../shared/types';
+import { TaskStatus } from '../shared/types';
 import { milestoneBranch } from '../shared/branches';
-import { getTask, listTasks } from './backlog';
+import { getTask, listTasks, setTaskStatus } from './backlog';
 import { isAnswering } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
 import { findMerge, lastMerge, saveMerge, saveResearch } from './db';
@@ -100,7 +101,7 @@ async function startResearch(project: Project, taskId: string, cause: WorkLogCau
   });
 }
 
-/** Starts a work run on a task in its git worktree and logs it with its cause. A done work run leaves a clean worktree and the task Done. Throws RunRefusedError when the task's readiness refuses Start, and WorktreeError when git cannot prepare the worktree. Unfinished dependencies do not refuse it. */
+/** Starts a work run on a task in its git worktree and logs it with its cause. A done work run leaves a clean worktree and a new final summary, with the task still In Progress: Merge sets it Done. Throws RunRefusedError when the task's readiness refuses Start, and WorktreeError when git cannot prepare the worktree. Unfinished dependencies do not refuse it. */
 export function workOnTask(project: Project, taskId: string, cause: WorkLogCause): Promise<Run> {
   const event = { kind: 'start' as const, taskId, cause };
   return loggedTaskEvent(project.id, event, () => startWork(project, taskId, cause), noCommit);
@@ -131,7 +132,11 @@ async function startWork(project: Project, taskId: string, cause: WorkLogCause):
       return `The agent left uncommitted changes in ${worktreeFolder}`;
     }
     const after = await getTask(project, task.id);
-    return isDone(after.status) ? null : 'The agent ended without setting the task Done';
+    const summary = after.finalSummary?.trim() ?? '';
+    if (summary === '' || summary === (task.finalSummary?.trim() ?? '')) {
+      return 'The agent ended without writing a new final summary';
+    }
+    return null;
   }
 
   const prompt = workPrompt({
@@ -173,7 +178,7 @@ async function mergeTarget(project: Project, task: BacklogTask): Promise<string>
   return (await currentBranch(project.path)) ?? 'HEAD';
 }
 
-/** Merges the branch of the done work run of a task into its milestone branch, or the project's current branch without a milestone, removes its worktree and branch, logs the merge with its cause and commit, and resolves with the branch. Throws RunRefusedError when the task's readiness refuses Merge, and WorktreeError when git cannot merge. */
+/** Merges the branch of the done work run of a task into its milestone branch, or the project's current branch without a milestone, sets the task Done, removes its worktree and branch, logs the merge with its cause and commit, and resolves with the branch. Throws RunRefusedError when the task's readiness refuses Merge, and WorktreeError when git cannot merge. */
 export async function mergeTask(
   project: Project,
   taskId: string,
@@ -328,7 +333,7 @@ function mergeBranch(project: Project, taskId: string, branch: string): Promise<
   return merge;
 }
 
-/** Merges a task branch into its merge target with a commit that names the task, records the merge, then removes its worktree and branch, and resolves with the merge. A cleanup failure is logged: the merge is done. */
+/** Merges a task branch into its merge target with a commit that names the task, records the merge, sets the task Done, then removes its worktree and branch, and resolves with the merge. A status or cleanup failure is logged: the merge is done. */
 async function mergeAndClean(project: Project, taskId: string, branch: string): Promise<TaskMerge> {
   const folder = worktreePath(project.path, taskId);
   const task = await getTask(project, taskId);
@@ -341,6 +346,12 @@ async function mergeAndClean(project: Project, taskId: string, branch: string): 
   const merge = { taskId: task.id, branch, commit, mergedAt: new Date().toISOString() };
   saveMerge(project.id, merge);
   markMerged(project.id, taskId);
+
+  try {
+    await setTaskStatus(project.path, task.id, TaskStatus.DONE);
+  } catch (error) {
+    console.warn(`Merged ${branch}, but cannot set ${task.id} Done:`, error);
+  }
 
   try {
     await removeWorktree(project.path, folder, branch);
