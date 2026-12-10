@@ -6,6 +6,7 @@ import { getTask, listTasks, setTaskStatus } from './backlog';
 import { isAnswering } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
 import { findMerge, lastMerge, saveMerge, saveResearch } from './db';
+import { folderServer } from './folders';
 import { taskModel } from './settings';
 import { getRun, markMerged, reserveTask, restoreRun, startRun } from './runs';
 import { createTaskBranches } from './taskBranches';
@@ -98,13 +99,17 @@ async function startResearch(project: Project, taskId: string, cause: WorkLogCau
     }
   }
 
+  // Stopping the run also cancels a folder request waiting for the user.
+  const controller = new AbortController();
+  const folders = folderServer(project.id, { kind: 'run', taskId: task.id }, controller.signal);
+
   return startRun({
     projectId: project.id,
     taskId: task.id,
     kind: 'research',
     cause,
     prompt: researchPrompt(task.id),
-    options: researchOptions(project.path, model),
+    options: { ...researchOptions(project.path, model, folders), abortController: controller },
     check: checkNewPlan,
     onDone: saveSession,
   });
@@ -152,13 +157,20 @@ async function startWork(project: Project, taskId: string, cause: WorkLogCause):
   });
   const model = taskModel(project.id, task.id, 'work');
 
+  // Stopping the run also cancels a folder request waiting for the user.
+  const controller = new AbortController();
+  const folders = folderServer(project.id, { kind: 'run', taskId: task.id }, controller.signal);
+
   return startRun({
     projectId: project.id,
     taskId: task.id,
     kind: 'work',
     cause,
     prompt,
-    options: workOptions(project.path, worktree.path, model),
+    options: {
+      ...workOptions(project.path, worktree.path, model, folders),
+      abortController: controller,
+    },
     check: checkFinished,
     branch,
   });

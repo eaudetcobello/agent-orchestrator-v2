@@ -1,6 +1,6 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Run, RunKind, WorkLogCause } from '../shared/types';
+import type { AskedFolder, Run, RunKind, WorkLogCause } from '../shared/types';
 import { stepOf } from './claude';
 import { endedByAppError, listSavedRuns, saveRun } from './db';
 import { logRunEnded } from './worklog';
@@ -15,6 +15,7 @@ export type RunRequest = {
   /** Who started the run. The work log entry of its end keeps it. */
   cause: WorkLogCause;
   prompt: string;
+  /** The SDK options. Their abortController, when set, stops the run, so tools built before the run can follow it. */
   options: Options;
   /** Runs after the success result. Its error text fails the run. */
   check?: RunCheck;
@@ -61,7 +62,11 @@ export function onRunChanged(listener: (run: Run) => void): void {
   notifyRunChanged = listener;
 }
 
-function newEntry(run: Run, cause: WorkLogCause): RunEntry {
+function newEntry(
+  run: Run,
+  cause: WorkLogCause,
+  controller: AbortController = new AbortController(),
+): RunEntry {
   let resolveEnded: (run: Run) => void = () => {};
   const ended = new Promise<Run>((resolve) => {
     resolveEnded = resolve;
@@ -70,7 +75,7 @@ function newEntry(run: Run, cause: WorkLogCause): RunEntry {
     run,
     cause,
     endLogged: false,
-    controller: new AbortController(),
+    controller,
     ended,
     resolveEnded,
   };
@@ -114,8 +119,9 @@ export function startRun(request: RunRequest): Run {
     sessionId: null,
     error: null,
     branch: request.branch ?? null,
+    askedFolder: null,
   };
-  const entry = newEntry(run, cause);
+  const entry = newEntry(run, cause, options.abortController);
   runs.set(taskId, entry);
 
   let messages: AsyncIterable<SDKMessage> | undefined;
@@ -216,6 +222,7 @@ export function restoreRun(projectId: string, taskId: string, branch: string): v
     sessionId: null,
     error: null,
     branch,
+    askedFolder: null,
   };
   runs.set(taskId, endedEntry(run));
 }
@@ -227,6 +234,20 @@ export function markMerged(projectId: string, taskId: string): void {
     return;
   }
   entry.run.branch = null;
+  emit(entry);
+}
+
+/** Shows the folder the running agent of a task asks for, or hides it (null). Does nothing once the run ended. */
+export function showAskedFolder(
+  projectId: string,
+  taskId: string,
+  asked: AskedFolder | null,
+): void {
+  const entry = runsByProject.get(projectId)?.get(taskId);
+  if (!entry || entry.run.state !== 'running') {
+    return;
+  }
+  entry.run.askedFolder = asked;
   emit(entry);
 }
 
@@ -370,6 +391,10 @@ function failRun(entry: RunEntry, error: unknown): void {
 
 /** Saves a run and tells the listener about it. A run that left running resolves its `ended` promise and logs its end once. */
 function emit(entry: RunEntry): void {
+  // A request of an agent that ended can no longer be answered.
+  if (entry.run.state !== 'running') {
+    entry.run.askedFolder = null;
+  }
   saveRun(entry.run);
   notifyRunChanged({ ...entry.run });
   if (entry.run.state === 'running') {

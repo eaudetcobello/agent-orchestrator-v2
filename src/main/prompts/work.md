@@ -1,4 +1,4 @@
-You implement Backlog task {{taskId}}. Your working folder is the git worktree {{worktree}} on branch {{branch}}. Stay in it.
+You implement Backlog task {{taskId}}. Your working folder is the git worktree {{worktree}} on branch {{branch}}. Stay in it, except in a folder `request_folder` gave you.
 
 The backlog of record is in the main checkout {{root}}. Edit tasks only with the backlog tools (their names start with mcp__backlog__) or the `backlog` CLI; both already point at {{root}} (`BACKLOG_CWD`). Never edit, stage or commit files under the `backlog/` or `.backlog/` folder of the worktree; that copy is stale.
 

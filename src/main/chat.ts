@@ -2,6 +2,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, SDKAssistantMessage, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path';
 import type {
+  AskedFolder,
   ChatEvent,
   ChatMessage,
   ChatSubject,
@@ -29,6 +30,8 @@ import {
   saveChatSession,
   setChatModel as saveChatModel,
 } from './db';
+import type { FolderServer } from './folders';
+import { folderServer } from './folders';
 import { chatDefaultModel, chatModel } from './settings';
 import { isBusy, RunConflictError } from './runs';
 
@@ -108,6 +111,7 @@ function chatEntry(projectId: string, subject: ChatSubject): ChatEntry {
         answering: false,
         activity: null,
         messages,
+        askedFolder: null,
       },
       controller: null,
       sessionId: null,
@@ -130,6 +134,7 @@ function chatSetup(
   project: Project,
   subject: ChatSubject,
   changes: ChangesContext | null,
+  folders: FolderServer,
 ): Options {
   const model = chatModel(project.id, subject);
   switch (subject.kind) {
@@ -137,19 +142,24 @@ function chatSetup(
       const sessionId = hasOwnPlanSession(project.id, subject.id)
         ? getChatSession(project.id, subject)
         : (getTaskSession(project.id, subject.id)?.sessionId ?? null);
-      return chatOptions(project.path, sessionId, model);
+      return chatOptions(project.path, sessionId, model, folders);
     }
     case 'changes':
       // The cwd stays the project root, as in a read-only answer, so the session resumes once the worktree is gone.
       if (changes?.editable) {
-        return projectChatOptions(project.path, getChatSession(project.id, subject), model);
+        return projectChatOptions(
+          project.path,
+          getChatSession(project.id, subject),
+          model,
+          folders,
+        );
       }
-      return chatOptions(project.path, getChatSession(project.id, subject), model);
+      return chatOptions(project.path, getChatSession(project.id, subject), model, folders);
     case 'task':
     case 'milestone':
-      return chatOptions(project.path, getChatSession(project.id, subject), model);
+      return chatOptions(project.path, getChatSession(project.id, subject), model, folders);
     case 'project':
-      return projectChatOptions(project.path, getChatSession(project.id, subject), model);
+      return projectChatOptions(project.path, getChatSession(project.id, subject), model, folders);
   }
 }
 
@@ -194,8 +204,8 @@ export function sendChatMessage(
     throw new RunConflictError(subject.id);
   }
 
-  function setup(): Options {
-    return chatSetup(project, subject, changes);
+  function setup(folders: FolderServer): Options {
+    return chatSetup(project, subject, changes, folders);
   }
   return startAnswer(
     project,
@@ -215,21 +225,21 @@ export function sendMilestonePrMessage(
 ): Conversation {
   const subject: ChatSubject = { kind: 'milestone', id: milestoneId };
 
-  function setup(): Options {
+  function setup(folders: FolderServer): Options {
     const model = chatModel(project.id, subject);
-    return milestonePrOptions(project.path, getChatSession(project.id, subject), model);
+    return milestonePrOptions(project.path, getChatSession(project.id, subject), model, folders);
   }
   const prompt = milestonePrPrompt({ milestoneId, branch, root: project.path, base });
   return startAnswer(project, subject, `Open the pull request of ${branch}`, prompt, setup);
 }
 
-/** Adds the user message `shown` and an empty answer to a conversation, then streams the agent's answer to `prompt`, with the options `setup` gives once the chat's model is pinned. Throws ChatBusyError while the agent answers. */
+/** Adds the user message `shown` and an empty answer to a conversation, then streams the agent's answer to `prompt`, with the options `setup` gives once the chat's model is pinned. Its request_folder tool asks in this chat. Throws ChatBusyError while the agent answers. */
 function startAnswer(
   project: Project,
   subject: ChatSubject,
   shown: string,
   prompt: string,
-  setup: () => Options,
+  setup: (folders: FolderServer) => Options,
 ): Conversation {
   const entry = chatEntry(project.id, subject);
   const { conversation } = entry;
@@ -260,7 +270,9 @@ function startAnswer(
   emit({ kind: 'message', projectId: project.id, subject, message: { ...answer } });
 
   pinChatModel(project.id, subject);
-  const options = setup();
+  // The end of the answer also cancels a folder request waiting for the user.
+  const folders = folderServer(project.id, { kind: 'chat', subject }, controller.signal);
+  const options = setup(folders);
 
   let stream: AsyncIterable<SDKMessage> | undefined;
   try {
@@ -277,6 +289,25 @@ function startAnswer(
     void consumeAnswer(entry, answer, stream);
   }
   return result;
+}
+
+/** Shows the folder the answering agent of a chat asks for, or hides it (null). Its activity says it waits for the user. Does nothing once the answer ended. */
+export function showAskedFolder(
+  projectId: string,
+  subject: ChatSubject,
+  asked: AskedFolder | null,
+): void {
+  const entry = chatsByProject.get(projectId)?.get(subjectKey(subject));
+  if (!entry || !entry.conversation.answering) {
+    return;
+  }
+
+  const { conversation } = entry;
+  conversation.askedFolder = asked;
+  emit({ kind: 'askedFolder', projectId, subject, askedFolder: asked });
+
+  conversation.activity = asked === null ? null : `Asks for ${asked.path}`;
+  emit({ kind: 'activity', projectId, subject, activity: conversation.activity });
 }
 
 /** Empties a conversation and forgets its agent session, so its next message starts a fresh one. Its model stays. Throws ChatBusyError while the agent answers. */
@@ -441,6 +472,9 @@ function endAnswer(entry: ChatEntry, answer: ChatMessage, error: string | null):
   answer.error = error;
   conversation.answering = false;
   conversation.activity = null;
+  conversation.askedFolder = null;
+  // A folder request the agent left waiting ends with the answer.
+  entry.controller?.abort();
   entry.controller = null;
 
   // The project may have been removed while the agent answered: then nothing is saved.

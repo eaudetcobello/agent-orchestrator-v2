@@ -34,12 +34,22 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   if (event.kind === 'cleared') {
     return {
       ...state,
-      conversation: { ...conversation, answering: false, activity: null, messages: [] },
+      conversation: {
+        ...conversation,
+        answering: false,
+        activity: null,
+        askedFolder: null,
+        messages: [],
+      },
     };
   }
 
   if (event.kind === 'activity') {
     return { ...state, conversation: { ...conversation, activity: event.activity } };
+  }
+
+  if (event.kind === 'askedFolder') {
+    return { ...state, conversation: { ...conversation, askedFolder: event.askedFolder } };
   }
 
   const { messages } = conversation;
@@ -85,6 +95,12 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   const next = messages.with(event.messageId, { ...target, error: event.error });
   return {
     ...state,
-    conversation: { ...conversation, answering: false, activity: null, messages: next },
+    conversation: {
+      ...conversation,
+      answering: false,
+      activity: null,
+      askedFolder: null,
+      messages: next,
+    },
   };
 }

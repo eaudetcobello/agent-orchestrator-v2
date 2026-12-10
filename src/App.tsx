@@ -351,6 +351,7 @@ export default function App(): JSX.Element {
         sessionId: null,
         error: null,
         branch: null,
+        askedFolder: null,
       };
       apply(run);
       begin(taskId).then(apply, (error: unknown) => {

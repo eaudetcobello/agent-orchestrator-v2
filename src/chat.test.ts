@@ -17,6 +17,7 @@ function conversation(): Conversation {
     ],
     model: 'sonnet',
     defaultModel: null,
+    askedFolder: null,
   };
 }
 
@@ -59,5 +60,23 @@ describe('chatReducer on a cleared event', () => {
     });
 
     expect(state).toBe(before);
+  });
+});
+
+describe('chatReducer on a folder request', () => {
+  const askedFolder = { id: 'q-1', path: '/repos/obkio-mcp', reason: 'The MCP server lives there' };
+
+  it('shows the folder the agent asks for, and hides it when the answer ends', () => {
+    const asked = chatReducer(loaded(), {
+      type: 'event',
+      event: { kind: 'askedFolder', projectId: 'p', subject, askedFolder },
+    });
+    expect(asked.conversation?.askedFolder).toEqual(askedFolder);
+
+    const ended = chatReducer(asked, {
+      type: 'event',
+      event: { kind: 'end', projectId: 'p', subject, messageId: 1, error: 'Stopped' },
+    });
+    expect(ended.conversation?.askedFolder).toBeNull();
   });
 });

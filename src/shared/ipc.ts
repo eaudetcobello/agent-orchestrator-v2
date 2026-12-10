@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  ApprovedFolder,
   BacklogTask,
   ChangesReference,
   ChatEvent,
@@ -57,6 +58,14 @@ export type Invokes = {
   researchTask(projectId: string, taskId: string): Promise<Run>;
   startTask(projectId: string, taskId: string): Promise<Run>;
   stopRun(projectId: string, taskId: string): Promise<Run>;
+  /** Answers the folder request `requestId` of a running agent. Rejects once the request no longer waits. */
+  answerFolderRequest(requestId: string, answer: 'approve' | 'deny'): Promise<void>;
+  /** Ends a folder request without an answer, as when its chat closes. The agent reads it as a deny. */
+  cancelFolderRequest(requestId: string): Promise<void>;
+  /** The folders outside the project that the user approved for its agents, oldest first. */
+  listApprovedFolders(projectId: string): Promise<ApprovedFolder[]>;
+  /** Forgets an approved folder, so agents ask for it again, and resolves with the approved folders. */
+  removeApprovedFolder(projectId: string, path: string): Promise<ApprovedFolder[]>;
   /** The commits and diff of a task branch: those of the recorded merge `mergeCommit`, or with null, before Merge while it is allowed, otherwise those of the task's last merge. */
   getTaskChanges(
     projectId: string,
@@ -164,6 +173,10 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   researchTask: true,
   startTask: true,
   stopRun: true,
+  answerFolderRequest: true,
+  cancelFolderRequest: true,
+  listApprovedFolders: true,
+  removeApprovedFolder: true,
   getTaskChanges: true,
   getTaskHistory: true,
   mergeTask: true,

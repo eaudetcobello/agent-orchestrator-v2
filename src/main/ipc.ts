@@ -4,6 +4,8 @@ import type { EventName, Events, Invokes, InvokeName } from '../shared/ipc';
 import { DEFAULT_MODEL_KINDS, GRAPH_LAYOUTS, MODELS } from '../shared/types';
 import type {
   AppSettings,
+  ApprovedFolder,
+  AskedFolder,
   BacklogTask,
   ChangesPick,
   ChangesReference,
@@ -43,7 +45,11 @@ import {
   sendChatMessage,
   sendMilestonePrMessage,
   setChatModel,
+  showAskedFolder as showChatAskedFolder,
 } from './chat';
+import type { FolderAsker } from './folderAccess';
+import { answerFolderQuestion, cancelFolderQuestion, onFolderQuestion } from './folderQuestions';
+import { folderAccess } from './folders';
 import { milestoneBranch } from '../shared/branches';
 import { branchExists, currentBranch } from './worktree';
 import {
@@ -69,7 +75,13 @@ import {
   removeProject,
   setSelectedProjectId,
 } from './projects';
-import { forgetRuns, listRuns, onRunChanged, stopRun } from './runs';
+import {
+  forgetRuns,
+  listRuns,
+  onRunChanged,
+  showAskedFolder as showRunAskedFolder,
+  stopRun,
+} from './runs';
 import { importFromSlack } from './slackImport';
 import { getAppSettings, setDefaultModel, setGraphLayout } from './settings';
 import { listConnectors, setConnectorEnabled } from './connectors';
@@ -447,6 +459,36 @@ function handleStartSequence(
   return logged(projectId, { action: 'startSequence', taskId: null, detail }, start);
 }
 
+function handleAnswerFolderRequest(
+  _event: IpcMainInvokeEvent,
+  requestId: string,
+  answer: 'approve' | 'deny',
+): void {
+  if (answer !== 'approve' && answer !== 'deny') {
+    throw new Error(`Unknown answer to a folder request: ${answer}`);
+  }
+  answerFolderQuestion(String(requestId), answer);
+}
+
+function handleRemoveApprovedFolder(
+  _event: IpcMainInvokeEvent,
+  projectId: string,
+  path: string,
+): ApprovedFolder[] {
+  const project = getProject(projectId);
+  folderAccess.remove(project.id, String(path));
+  return folderAccess.list(project.id);
+}
+
+/** Shows a folder request on the run or the chat of the agent that asks, or hides it (null). */
+function showAskedFolder(projectId: string, asker: FolderAsker, asked: AskedFolder | null): void {
+  if (asker.kind === 'run') {
+    showRunAskedFolder(projectId, asker.taskId, asked);
+    return;
+  }
+  showChatAskedFolder(projectId, asker.subject, asked);
+}
+
 const handleSaveProgress: Handlers['saveProgress'] = (_event, projectId, items) => {
   if (!Array.isArray(items)) {
     throw new Error('The progress lines must be a list');
@@ -489,6 +531,10 @@ const handlers: Handlers = {
     logged(projectId, { action: 'stop', taskId, detail: 'Stopped the run' }, () =>
       stopRun(getProject(projectId).id, taskId),
     ),
+  answerFolderRequest: handleAnswerFolderRequest,
+  cancelFolderRequest: (_event, requestId) => cancelFolderQuestion(String(requestId)),
+  listApprovedFolders: (_event, projectId) => folderAccess.list(getProject(projectId).id),
+  removeApprovedFolder: handleRemoveApprovedFolder,
   getTaskChanges: (_event, projectId, taskId, mergeCommit) =>
     taskChanges(getProject(projectId), taskId, mergeCommit ?? null),
   getTaskHistory: handleGetTaskHistory,
@@ -530,8 +576,9 @@ const handlers: Handlers = {
   checkConnectors: () => checkConnectors(),
 };
 
-/** Registers every handler the renderer calls through window.electronAPI, and forwards the run, chat and sequence changes to the renderer. */
+/** Registers every handler the renderer calls through window.electronAPI, forwards the run, chat and sequence changes to the renderer, and shows folder requests on their run or chat. */
 export function registerIpcHandlers(): void {
+  onFolderQuestion(showAskedFolder);
   onRunChanged((run) => sendToAllWindows('runChanged', run));
   onChatEvent((event) => sendToAllWindows('chatEvent', event));
   onSequenceChanged((sequence) => sendToAllWindows('sequenceChanged', sequence));

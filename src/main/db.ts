@@ -395,7 +395,7 @@ export function endedByAppError(reason: string, step: string): string {
 /** A running run failed because the app closed under it. */
 function appClosedRun(run: Run): Run {
   const error = endedByAppError('The app closed while the agent was running', run.step);
-  return { ...run, state: 'failed', error };
+  return { ...run, state: 'failed', error, askedFolder: null };
 }
 
 /** Saves the last run of a task, replacing the one before. */
@@ -408,7 +408,11 @@ export function saveRun(run: Run): void {
 /** The saved last run of each task of a project. */
 export function listSavedRuns(projectId: string): Run[] {
   const rows = db.prepare('SELECT run FROM runs WHERE project_id = ?').all(projectId);
-  return rows.map((row) => JSON.parse(String(row.run)) as Run);
+  // Runs saved before the folder requests have no askedFolder.
+  return rows.map((row) => {
+    const run = JSON.parse(String(row.run)) as Run;
+    return { ...run, askedFolder: run.askedFolder ?? null };
+  });
 }
 
 // A run still running at open had its agent killed with the app, which never logged its end: fail it and log why.

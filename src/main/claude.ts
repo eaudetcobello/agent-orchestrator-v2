@@ -6,6 +6,9 @@ import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
 import { agentPath, backlogCommand, claudeBinary } from './binaries';
 import { connectorMcpOptions } from './connectors';
+import type { FolderServer } from './folders';
+import { FOLDER_SERVER, FOLDER_TOOL } from './folders';
+import folderAccessPromptRaw from './prompts/folder-access.md?raw';
 import researchPromptRaw from './prompts/research.md?raw';
 import planChatPromptRaw from './prompts/plan-chat.md?raw';
 import taskChatPromptRaw from './prompts/task-chat.md?raw';
@@ -77,10 +80,12 @@ export function projectInstructions(dir: string): string {
     : '';
 }
 
-/** The claude_code preset system prompt with the project instructions of dir appended, when it has any. */
+/** The claude_code preset system prompt with the rule for folders outside the project, then the project instructions of dir when it has any. */
 export function agentSystemPrompt(dir: string): Options['systemPrompt'] {
-  const append = projectInstructions(dir);
-  return { type: 'preset', preset: 'claude_code', ...(append ? { append } : {}) };
+  const append = [folderAccessPromptRaw.trim(), projectInstructions(dir)]
+    .filter((part) => part !== '')
+    .join('\n\n');
+  return { type: 'preset', preset: 'claude_code', append };
 }
 
 /** Replaces each {{name}} of a template in one pass, so a placeholder inside a value is never replaced. */
@@ -170,16 +175,17 @@ function backlogServer(root: string): NonNullable<Options['mcpServers']>[string]
   return { command: backlogCommand(), args: ['mcp', 'start', '--cwd', root] };
 }
 
-/** The SDK options of a research run in the project at root: read and search tools, the backlog and Loom, nothing else. A null model leaves the Claude Code default. */
-export function researchOptions(root: string, model: Model | null): Options {
+/** The SDK options of a research run in the project at root: read and search tools, the backlog, Loom and request_folder, nothing else. Read, Glob and Grep reach any path, so request_folder is a rule of the prompt, not a permission. A null model leaves the Claude Code default. */
+export function researchOptions(root: string, model: Model | null, folders: FolderServer): Options {
   return {
     tools: RESEARCH_TOOLS,
     cwd: root,
-    allowedTools: [...RESEARCH_TOOLS, ...RESEARCH_BACKLOG_TOOLS, 'mcp__loom'],
+    allowedTools: [...RESEARCH_TOOLS, ...RESEARCH_BACKLOG_TOOLS, 'mcp__loom', FOLDER_TOOL],
     permissionMode: 'dontAsk',
     mcpServers: {
       backlog: backlogServer(root),
       loom: { type: 'http', url: LOOM_MCP_URL },
+      [FOLDER_SERVER]: folders,
     },
     strictMcpConfig: true,
     settingSources: [],
@@ -191,8 +197,13 @@ export function researchOptions(root: string, model: Model | null): Options {
 }
 
 /** The SDK options of one chat message: the tools of a research run plus CHAT_BACKLOG_TOOLS, streamed text, and the session to resume. */
-export function chatOptions(root: string, sessionId: string | null, model: Model | null): Options {
-  const options = researchOptions(root, model);
+export function chatOptions(
+  root: string,
+  sessionId: string | null,
+  model: Model | null,
+  folders: FolderServer,
+): Options {
+  const options = researchOptions(root, model, folders);
   return {
     ...options,
     allowedTools: [...(options.allowedTools ?? []), ...CHAT_BACKLOG_TOOLS],
@@ -206,6 +217,7 @@ export function projectChatOptions(
   root: string,
   sessionId: string | null,
   model: Model | null,
+  folders: FolderServer,
 ): Options {
   return {
     cwd: root,
@@ -215,6 +227,7 @@ export function projectChatOptions(
     mcpServers: {
       backlog: backlogServer(root),
       loom: { type: 'http', url: LOOM_MCP_URL },
+      [FOLDER_SERVER]: folders,
     },
     strictMcpConfig: true,
     settingSources: [],
@@ -232,8 +245,9 @@ export function milestonePrOptions(
   root: string,
   sessionId: string | null,
   model: Model | null,
+  folders: FolderServer,
 ): Options {
-  const options = projectChatOptions(root, sessionId, model);
+  const options = projectChatOptions(root, sessionId, model, folders);
   const connectors = connectorMcpOptions();
   return {
     ...options,
@@ -289,7 +303,12 @@ export function slackImportOptions(cwd: string, model: Model | null, schema: obj
 }
 
 /** The SDK options of a work run: every tool with no permission prompts in the worktree, and backlog edits sent to the project root through BACKLOG_CWD and the backlog MCP server. */
-export function workOptions(root: string, worktree: string, model: Model | null): Options {
+export function workOptions(
+  root: string,
+  worktree: string,
+  model: Model | null,
+  folders: FolderServer,
+): Options {
   return {
     cwd: worktree,
     tools: { type: 'preset', preset: 'claude_code' },
@@ -298,6 +317,7 @@ export function workOptions(root: string, worktree: string, model: Model | null)
     mcpServers: {
       backlog: backlogServer(root),
       loom: { type: 'http', url: LOOM_MCP_URL },
+      [FOLDER_SERVER]: folders,
     },
     strictMcpConfig: true,
     settingSources: [],
