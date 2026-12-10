@@ -18,11 +18,10 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 
-/** What a chat dialog is about. `color` tints its kind badge, for example with the milestone's color. */
+/** What a chat dialog is about. */
 export type ChatTarget = {
   subject: ChatSubject;
   title: string;
-  color?: string;
   /** For a project chat, the milestone chat its badge menu switches to: the milestone shown on the canvas, if any. */
   milestone?: ChatTarget;
 };
@@ -37,12 +36,10 @@ type ChatDialogProps = {
 
 type KindBadgeProps = {
   subject: ChatSubject;
-  color?: string;
 };
 
 type ModeMenuProps = {
   subject: ChatSubject;
-  color?: string;
   /** False when no milestone is shown on the canvas, so the Milestone chat item is disabled. */
   hasMilestone: boolean;
   onMode(mode: Mode): void;
@@ -60,14 +57,11 @@ const KINDS = {
 };
 
 // The pill that names the kind of chat, so a milestone or project chat never reads as a task chat.
-function KindBadge({ subject, color }: KindBadgeProps): JSX.Element {
+function KindBadge({ subject }: KindBadgeProps): JSX.Element {
   const { label, Icon } = KINDS[subject.kind];
 
   return (
-    <span
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium"
-      style={color ? { borderColor: color, color } : undefined}
-    >
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium">
       <Icon className="size-3.5" />
       {label}
     </span>
@@ -79,7 +73,7 @@ function isMode(value: string): value is Mode {
 }
 
 // The kind badge of a milestone or project chat, as a menu that switches between the milestone chat and the project chat.
-function ModeMenu({ subject, color, hasMilestone, onMode }: ModeMenuProps): JSX.Element {
+function ModeMenu({ subject, hasMilestone, onMode }: ModeMenuProps): JSX.Element {
   const { label, Icon } = KINDS[subject.kind];
 
   function handleValueChange(value: string): void {
@@ -90,10 +84,7 @@ function ModeMenu({ subject, color, hasMilestone, onMode }: ModeMenuProps): JSX.
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-        style={color ? { borderColor: color, color } : undefined}
-      >
+      <DropdownMenuTrigger className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
         <Icon className="size-3.5" />
         {label}
         <ChevronDownIcon className="size-3.5" />
@@ -158,7 +149,7 @@ export function ChatDialog({
   if (canSwitch) {
     shown = mode === 'milestone' && milestoneTarget ? milestoneTarget : projectTarget;
   }
-  const { subject, title, color } = shown;
+  const { subject, title } = shown;
 
   function handleOpenChange(open: boolean): void {
     if (!open) {
@@ -174,12 +165,11 @@ export function ChatDialog({
             {canSwitch ? (
               <ModeMenu
                 subject={subject}
-                color={color}
                 hasMilestone={milestoneTarget !== undefined}
                 onMode={setMode}
               />
             ) : (
-              <KindBadge subject={subject} color={color} />
+              <KindBadge subject={subject} />
             )}
             <DialogTitle className="min-w-0 truncate">{title}</DialogTitle>
             {subject.kind !== 'project' && title !== subject.id && (

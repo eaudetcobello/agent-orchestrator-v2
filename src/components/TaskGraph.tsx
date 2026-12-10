@@ -360,7 +360,6 @@ export function TaskGraph({
         onChat({
           subject: { kind: 'milestone', id: task.milestone.id },
           title: task.milestone.title,
-          color: colors.get(task.milestone.id),
         });
       }
     }
@@ -372,7 +371,7 @@ export function TaskGraph({
       chatAboutTask,
       chatAboutMilestone,
     };
-  }, [parentActions, dependents, onChat, colors]);
+  }, [parentActions, dependents, onChat]);
 
   // Every running run, in the order of the tasks, whether a sequence or a task node started it.
   const runningRuns = useMemo((): Run[] => {
@@ -390,7 +389,6 @@ export function TaskGraph({
     return {
       subject: { kind: 'milestone', id: chosen.id },
       title: chosen.title,
-      color: colors.get(chosen.id),
     };
   }
 
