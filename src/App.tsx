@@ -5,6 +5,7 @@ import {
   type BacklogTask,
   type ChatEvent,
   type ChatSubject,
+  type GraphLayout,
   type ImportResult,
   type Model,
   type ModelKind,
@@ -132,6 +133,8 @@ export default function App(): JSX.Element {
   // True when the work log was opened by the sparkle button, so it asks for the daily recap at once.
   const [workLogRecap, setWorkLogRecap] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // How the board draws its arrows, from the settings.
+  const [graphLayout, setGraphLayout] = useState<GraphLayout>('overlap');
   // The task or milestone the canvas was last asked to show.
   const [canvasFocus, setCanvasFocus] = useState<CanvasFocus | null>(null);
 
@@ -155,6 +158,12 @@ export default function App(): JSX.Element {
       setProjectId(selected ?? list[0]?.id ?? null);
     }
     loadProjects().catch((error: unknown) => showError('Cannot load the projects', error));
+  }, []);
+
+  useEffect(() => {
+    window.electronAPI.getSettings().then((settings) => {
+      setGraphLayout(settings.graphLayout);
+    }, console.error);
   }, []);
 
   // Follows the answers of chats whose dialog was closed, in every project.
@@ -642,6 +651,7 @@ export default function App(): JSX.Element {
         savedView={graphViews.current.get(project.id)}
         onSaveView={(view) => graphViews.current.set(project.id, view)}
         tasks={tasks}
+        graphLayout={graphLayout}
         runs={runs}
         models={models}
         sequence={sequence}

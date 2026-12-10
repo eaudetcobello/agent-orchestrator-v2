@@ -10,6 +10,7 @@ import {
 import { type JSX, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BacklogTask,
+  GraphLayout,
   Milestone,
   ProgressItem,
   Run,
@@ -26,12 +27,14 @@ import type { ChatTarget } from './ChatDialog';
 import { FilterMenu } from './FilterMenu';
 import { type ChatProgress, ProgressCard } from './ProgressCard';
 import { type BarHandlers, milestoneActions } from './milestoneActions';
+import { RoutedEdge } from './RoutedEdge';
 import { TaskNode, type TaskNodeType } from './TaskNode';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 // Declared outside the component: a new object on each render makes React Flow remount every node.
 const nodeTypes = { task: TaskNode };
+const edgeTypes = { routed: RoutedEdge };
 
 /** How long the milestone highlight stays after the cursor leaves a task, in milliseconds. */
 const HOVER_CLEAR_DELAY = 120;
@@ -62,6 +65,8 @@ export type GraphView = {
 
 type TaskGraphProps = {
   tasks: BacklogTask[];
+  /** How the arrows are drawn, from the settings. */
+  graphLayout: GraphLayout;
   runs: Record<string, Run>;
   models: Record<string, TaskModels>;
   /** The last sequence of the project, null without one. */
@@ -90,6 +95,7 @@ type TaskGraphProps = {
 /** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. A task with a running run, or with an answering chat whose dialog was closed, has a blue border with a light running around it. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right lists the sequences, runs and answering chats whose dialog was closed, newest first, with past lines fading; a running line has a Stop button. Clicking a run line shows the milestone of its task and centers the task, clicking a chat line opens the chat again. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
 export function TaskGraph({
   tasks,
+  graphLayout,
   runs,
   models,
   sequence,
@@ -173,7 +179,10 @@ export function TaskGraph({
     return set;
   }, [dependents, collapsed, tasks, shownMilestone]);
 
-  const layout = useMemo(() => layoutTasks(tasks, hidden), [tasks, hidden]);
+  const layout = useMemo(
+    () => layoutTasks(tasks, hidden, graphLayout),
+    [tasks, hidden, graphLayout],
+  );
 
   // Fits the view to the shown tasks when the milestone changes, once React Flow has the new nodes,
   // then fades the canvas back in. The fit is instant because the canvas is faded out. It also runs when
@@ -464,6 +473,7 @@ export function TaskGraph({
         nodes={nodes}
         edges={layout.edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         nodesDraggable={false}
         nodesConnectable={false}
         minZoom={0.1}
