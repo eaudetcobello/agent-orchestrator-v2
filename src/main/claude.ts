@@ -10,6 +10,7 @@ import planChatPromptRaw from './prompts/plan-chat.md?raw';
 import taskChatPromptRaw from './prompts/task-chat.md?raw';
 import changesChatPromptRaw from './prompts/changes-chat.md?raw';
 import milestoneChatPromptRaw from './prompts/milestone-chat.md?raw';
+import milestonePrPromptRaw from './prompts/milestone-pr.md?raw';
 import projectChatPromptRaw from './prompts/project-chat.md?raw';
 import workPromptRaw from './prompts/work.md?raw';
 import dailyRecapPromptRaw from './prompts/daily-recap.md?raw';
@@ -117,6 +118,16 @@ export function chatPrompt(
   return `${chatContext(subject)}\n\n${attached}User message:\n${text}`;
 }
 
+/** The prompt that opens the pull request of a milestone branch, read from prompts/milestone-pr.md and filled with the milestone, its branch, the project root and the branch the root has checked out. */
+export function milestonePrPrompt(values: {
+  milestoneId: string;
+  branch: string;
+  root: string;
+  base: string;
+}): string {
+  return fillTemplate(milestonePrPromptRaw, values);
+}
+
 /** The prompt of a work run, read from prompts/work.md and filled with the task, its branch, its worktree and the project root. */
 export function workPrompt(values: {
   taskId: string;
@@ -213,6 +224,18 @@ export function projectChatOptions(
     ...(sessionId ? { resume: sessionId } : {}),
     ...(model ? { model } : {}),
   };
+}
+
+/**
+ * The SDK options of the milestone chat message that opens the milestone's pull request: the options of a project chat message, with the MCP config left non-strict.
+ * The MCP servers of ~/.claude.json and the claude.ai connectors load with it, so the agent reaches Bitbucket through the user's Atlassian MCP server.
+ */
+export function milestonePrOptions(
+  root: string,
+  sessionId: string | null,
+  model: Model | null,
+): Options {
+  return { ...projectChatOptions(root, sessionId, model), strictMcpConfig: false };
 }
 
 /** The SDK options of a daily recap with the model: one answer from the prompt alone, with no tool, no MCP server and no instruction file. */

@@ -263,6 +263,12 @@ async function readTaskPlans(projectPath: string): Promise<Map<string, string>> 
   return plans;
 }
 
+/** The milestone of a project with that id (case ignored), or null when no milestone file has it. */
+export async function findMilestone(projectPath: string, id: string): Promise<Milestone | null> {
+  const milestones = await readMilestones(projectPath);
+  return milestones.find((milestone) => milestone.id.toLowerCase() === id.toLowerCase()) ?? null;
+}
+
 /** The milestones of the active and archived milestone files. */
 async function readMilestones(projectPath: string): Promise<Milestone[]> {
   const backlogDir = findBacklogDir(projectPath);

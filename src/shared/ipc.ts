@@ -82,6 +82,8 @@ export type Invokes = {
     text: string,
     changes: ChangesReference | null,
   ): Promise<Conversation>;
+  /** Asks the milestone chat to push the milestone branch and open its pull request with a Why, What, How description, and resolves at once with the chat. The answer streams through onChatEvent. */
+  openMilestonePr(projectId: string, milestoneId: string): Promise<Conversation>;
   /** Empties a chat and forgets its agent session, so its next message starts fresh, and resolves with the conversation. Refused while the agent answers. */
   clearChat(projectId: string, subject: ChatSubject): Promise<Conversation>;
   /** Sets the model of a chat's next messages, null for its default, and resolves with the conversation. */
@@ -161,6 +163,7 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   setModel: true,
   getChat: true,
   sendChatMessage: true,
+  openMilestonePr: true,
   clearChat: true,
   setChatModel: true,
   getSequence: true,

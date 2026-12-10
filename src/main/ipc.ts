@@ -28,6 +28,7 @@ import {
   approvePlan,
   archiveTask,
   disapprovePlan,
+  findMilestone,
   getTask,
   listTasks,
   setTaskStatus,
@@ -40,8 +41,11 @@ import {
   getConversation,
   onChatEvent,
   sendChatMessage,
+  sendMilestonePrMessage,
   setChatModel,
 } from './chat';
+import { milestoneBranch } from '../shared/branches';
+import { branchExists, currentBranch } from './worktree';
 import {
   getProgress,
   getTaskSession,
@@ -386,6 +390,32 @@ function handleSendChat(
   return logged(projectId, chatLogFields(subject, text), send);
 }
 
+/** Asks the milestone chat to push the milestone branch and open its pull request. Refused when the milestone is unknown or its branch does not exist yet. */
+function handleOpenMilestonePr(
+  _event: IpcMainInvokeEvent,
+  projectId: string,
+  milestoneId: string,
+): Promise<Conversation> {
+  async function open(): Promise<Conversation> {
+    const project = getProject(projectId);
+    const milestone = await findMilestone(project.path, String(milestoneId));
+    if (milestone === null) {
+      throw new Error(`Unknown milestone: ${milestoneId}`);
+    }
+
+    const branch = milestoneBranch(milestone);
+    if (!(await branchExists(project.path, branch))) {
+      throw new Error(`The branch ${branch} does not exist yet: no task of the milestone was started`);
+    }
+
+    const base = (await currentBranch(project.path)) ?? 'HEAD';
+    return sendMilestonePrMessage(project, milestone.id, branch, base);
+  }
+
+  const subject: ChatSubject = { kind: 'milestone', id: String(milestoneId) };
+  return logged(projectId, chatLogFields(subject, 'Open the milestone pull request'), open);
+}
+
 function handleSetChatModel(
   _event: IpcMainInvokeEvent,
   projectId: string,
@@ -468,6 +498,7 @@ const handlers: Handlers = {
   getChat: (_event, projectId, subject) =>
     getConversation(getProject(projectId).id, checkSubject(projectId, subject)),
   sendChatMessage: handleSendChat,
+  openMilestonePr: handleOpenMilestonePr,
   clearChat: (_event, projectId, subject) =>
     clearChat(getProject(projectId).id, checkSubject(projectId, subject)),
   setChatModel: handleSetChatModel,

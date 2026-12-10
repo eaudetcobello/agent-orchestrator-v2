@@ -10,7 +10,13 @@ import type {
   Project,
 } from '../shared/types';
 import type { ChangesContext } from './changes';
-import { chatOptions, chatPrompt, projectChatOptions } from './claude';
+import {
+  chatOptions,
+  chatPrompt,
+  milestonePrOptions,
+  milestonePrPrompt,
+  projectChatOptions,
+} from './claude';
 import {
   clearChat as deleteChat,
   getChatModel,
@@ -188,6 +194,43 @@ export function sendChatMessage(
     throw new RunConflictError(subject.id);
   }
 
+  function setup(): Options {
+    return chatSetup(project, subject, changes);
+  }
+  return startAnswer(
+    project,
+    subject,
+    shownText(text, changes),
+    chatPrompt(subject, text, changes),
+    setup,
+  );
+}
+
+/** Sends the milestone chat a message that asks its agent to push the milestone branch and open its pull request, and returns the conversation at once. The agent can run commands in the project root and reach the user's MCP servers. Throws ChatBusyError while the agent answers. */
+export function sendMilestonePrMessage(
+  project: Project,
+  milestoneId: string,
+  branch: string,
+  base: string,
+): Conversation {
+  const subject: ChatSubject = { kind: 'milestone', id: milestoneId };
+
+  function setup(): Options {
+    const model = chatModel(project.id, subject);
+    return milestonePrOptions(project.path, getChatSession(project.id, subject), model);
+  }
+  const prompt = milestonePrPrompt({ milestoneId, branch, root: project.path, base });
+  return startAnswer(project, subject, `Open the pull request of ${branch}`, prompt, setup);
+}
+
+/** Adds the user message `shown` and an empty answer to a conversation, then streams the agent's answer to `prompt`, with the options `setup` gives once the chat's model is pinned. Throws ChatBusyError while the agent answers. */
+function startAnswer(
+  project: Project,
+  subject: ChatSubject,
+  shown: string,
+  prompt: string,
+  setup: () => Options,
+): Conversation {
   const entry = chatEntry(project.id, subject);
   const { conversation } = entry;
   if (conversation.answering) {
@@ -198,7 +241,7 @@ export function sendChatMessage(
   const question: ChatMessage = {
     id: messages.length,
     role: 'user',
-    text: shownText(text, changes),
+    text: shown,
     error: null,
   };
   messages.push(question);
@@ -217,12 +260,12 @@ export function sendChatMessage(
   emit({ kind: 'message', projectId: project.id, subject, message: { ...answer } });
 
   pinChatModel(project.id, subject);
-  const options = chatSetup(project, subject, changes);
+  const options = setup();
 
   let stream: AsyncIterable<SDKMessage> | undefined;
   try {
     stream = query({
-      prompt: chatPrompt(subject, text, changes),
+      prompt,
       options: { ...options, abortController: controller },
     });
   } catch (error) {

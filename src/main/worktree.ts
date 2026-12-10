@@ -89,7 +89,7 @@ function parseWorktreeList(output: string): { folder: string; branch: string | n
 }
 
 /** True when the repository at root has a local branch of that name. */
-async function branchExists(root: string, branch: string): Promise<boolean> {
+export async function branchExists(root: string, branch: string): Promise<boolean> {
   return run('git', ['-C', root, 'show-ref', '--verify', '--quiet', `refs/heads/${branch}`]).then(
     () => true,
     () => false,
