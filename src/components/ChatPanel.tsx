@@ -10,16 +10,29 @@ import {
   useState,
 } from 'react';
 import Markdown from 'react-markdown';
-import { FileDiffIcon, LoaderCircleIcon, SendHorizontalIcon, XIcon } from 'lucide-react';
+import { CpuIcon, FileDiffIcon, LoaderCircleIcon, SendHorizontalIcon, XIcon } from 'lucide-react';
 import {
   type ChatAttachment,
   type ChatMessage,
   type ChatSubject,
+  type Conversation,
+  type Model,
+  MODEL_NAMES,
+  MODELS,
   sameSubject,
 } from '../shared/types';
 import { chatReducer, initialChatState } from '../chat';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
 /** How close to the bottom, in pixels, the message column counts as scrolled to the end. */
@@ -65,6 +78,65 @@ function chatHints(subject: ChatSubject): { empty: string; placeholder: string }
         placeholder: 'Ask or give a command',
       };
   }
+}
+
+// The radio value of the default model, since radio values cannot be null.
+const DEFAULT_VALUE = 'default';
+
+/** "Sonnet", or "Claude Code default" for no model. */
+function modelName(model: Model | null): string {
+  return model ? MODEL_NAMES[model] : 'Claude Code default';
+}
+
+type ModelMenuProps = {
+  conversation: Conversation | null;
+  onChange(model: Model | null): void;
+};
+
+// The model button of the text box: picks the model of the chat's next messages, or its default.
+function ModelMenu({ conversation, onChange }: ModelMenuProps): JSX.Element {
+  const model = conversation?.model ?? null;
+  const defaultModel = conversation?.defaultModel ?? null;
+  const used = model ?? defaultModel;
+  const title = `Model: ${modelName(used)}${model === null ? ' (default)' : ''}`;
+
+  function handleValueChange(value: string): void {
+    const isModel = (MODELS as readonly string[]).includes(value);
+    onChange(isModel ? (value as Model) : null);
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        {/* Stays enabled while the agent answers: a change applies to the next message. */}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="self-end text-muted-foreground"
+          aria-label={title}
+          title={title}
+          disabled={conversation === null}
+        >
+          <CpuIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuLabel>Model of this chat</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup value={model ?? DEFAULT_VALUE} onValueChange={handleValueChange}>
+          <DropdownMenuRadioItem value={DEFAULT_VALUE}>
+            Default ({modelName(defaultModel)})
+          </DropdownMenuRadioItem>
+          {MODELS.map((choice) => (
+            <DropdownMenuRadioItem key={choice} value={choice}>
+              {MODEL_NAMES[choice]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 type MessageBubbleProps = {
@@ -188,6 +260,16 @@ export function ChatPanel({
     }
   }
 
+  async function changeModel(model: Model | null): Promise<void> {
+    setSendError(null);
+    try {
+      const changed = await window.electronAPI.setChatModel(projectId, subject, model);
+      dispatch({ type: 'loaded', conversation: changed });
+    } catch (error) {
+      setSendError(errorMessage(error));
+    }
+  }
+
   function handleSubmit(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault();
     void send();
@@ -276,7 +358,7 @@ export function ChatPanel({
             </button>
           </div>
         )}
-        {/* The send button sits inside the box, in its bottom right corner. */}
+        {/* The model and send buttons sit inside the box, in its bottom right corner. */}
         <div className="flex gap-1.5 rounded-lg border border-input p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
           <textarea
             ref={inputRef}
@@ -288,6 +370,7 @@ export function ChatPanel({
             disabled={disabled}
             placeholder={hints.placeholder}
           />
+          <ModelMenu conversation={conversation} onChange={(model) => void changeModel(model)} />
           <Button
             type="submit"
             aria-label="Send"
