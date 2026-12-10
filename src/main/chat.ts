@@ -1,5 +1,6 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { Options, SDKAssistantMessage, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { basename } from 'node:path';
 import type {
   ChatEvent,
   ChatMessage,
@@ -93,7 +94,13 @@ function chatEntry(projectId: string, subject: ChatSubject): ChatEntry {
   if (!entry) {
     const messages = listChatMessages(projectId, subject);
     entry = {
-      conversation: { projectId, subject: { ...subject }, answering: false, messages },
+      conversation: {
+        projectId,
+        subject: { ...subject },
+        answering: false,
+        activity: null,
+        messages,
+      },
       controller: null,
       sessionId: null,
     };
@@ -186,6 +193,7 @@ export function sendChatMessage(
   messages.push(answer);
 
   conversation.answering = true;
+  conversation.activity = null;
   const controller = new AbortController();
   entry.controller = controller;
   entry.sessionId = null;
@@ -230,6 +238,47 @@ export function forgetChats(projectId: string): void {
   chatsByProject.delete(projectId);
 }
 
+/** The first text field of a tool's input among `keys`, or null. */
+function inputText(input: Record<string, unknown>, keys: string[]): string | null {
+  for (const key of keys) {
+    const value = input[key];
+    if (typeof value === 'string' && value.trim() !== '') {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
+/** A short label of a tool call, such as "Read chat.ts" or "Bash: Run the tests". */
+function toolActivity(name: string, input: Record<string, unknown>): string {
+  const filePath = inputText(input, ['file_path', 'notebook_path']);
+  if (filePath !== null) {
+    return `${name} ${basename(filePath)}`;
+  }
+
+  const detail = inputText(input, ['description', 'pattern', 'query', 'url', 'command']);
+  // An MCP tool is named mcp__server__tool: its last part reads best.
+  const shortName = name.startsWith('mcp__') ? (name.split('__').at(-1) ?? name) : name;
+  if (detail === null) {
+    return shortName;
+  }
+
+  const firstLine = detail.split('\n')[0];
+  const clipped = firstLine.length > 80 ? `${firstLine.slice(0, 80)}...` : firstLine;
+  return `${shortName}: ${clipped}`;
+}
+
+/** The label of the last tool call of an assistant message, null when it calls no tool. */
+function lastToolActivity(message: SDKAssistantMessage): string | null {
+  let activity: string | null = null;
+  for (const block of message.message.content) {
+    if (block.type === 'tool_use') {
+      activity = toolActivity(block.name, (block.input ?? {}) as Record<string, unknown>);
+    }
+  }
+  return activity;
+}
+
 /** Reads the messages of one answer until its result. It never rejects. */
 async function consumeAnswer(
   entry: ChatEntry,
@@ -241,6 +290,16 @@ async function consumeAnswer(
     const offset = answer.text.length;
     answer.text += text;
     emit({ kind: 'delta', projectId, subject, messageId: answer.id, offset, text });
+  }
+
+  function setActivity(activity: string | null): void {
+    const { conversation } = entry;
+    if (conversation.activity === activity) {
+      return;
+    }
+    conversation.activity = activity;
+    const { projectId, subject } = conversation;
+    emit({ kind: 'activity', projectId, subject, activity });
   }
 
   try {
@@ -258,10 +317,22 @@ async function consumeAnswer(
           answer.text !== '' &&
           !answer.text.endsWith('\n\n');
 
+        if (event.type === 'content_block_start' && event.content_block.type !== 'tool_use') {
+          setActivity(null);
+        }
+
         if (startsNewText) {
           append('\n\n');
         } else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
           append(event.delta.text);
+        }
+      }
+
+      // A tool call of the agent itself. Its subagents' calls stay under the label of the agent tool.
+      if (message.type === 'assistant' && message.parent_tool_use_id === null) {
+        const activity = lastToolActivity(message);
+        if (activity !== null) {
+          setActivity(activity);
         }
       }
 
@@ -295,6 +366,7 @@ function endAnswer(entry: ChatEntry, answer: ChatMessage, error: string | null):
 
   answer.error = error;
   conversation.answering = false;
+  conversation.activity = null;
   entry.controller = null;
 
   // The project may have been removed while the agent answered: then nothing is saved.

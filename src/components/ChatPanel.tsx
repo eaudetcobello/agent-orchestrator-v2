@@ -153,10 +153,12 @@ type MessageBubbleProps = {
   message: ChatMessage;
   /** True for the answer the agent is still writing. */
   thinking: boolean;
+  /** What the agent is doing while it writes this answer, null when it is thinking or writing. */
+  activity: string | null;
 };
 
 // One message of the chat. The agent's answers are markdown; raw HTML in them shows as text.
-function MessageBubble({ message, thinking }: MessageBubbleProps): JSX.Element {
+function MessageBubble({ message, thinking, activity }: MessageBubbleProps): JSX.Element {
   const fromUser = message.role === 'user';
 
   return (
@@ -172,10 +174,16 @@ function MessageBubble({ message, thinking }: MessageBubbleProps): JSX.Element {
           <Markdown>{message.text}</Markdown>
         </div>
       )}
-      {!fromUser && !message.text && thinking && (
-        <span className="flex items-center gap-2 text-muted-foreground">
-          <LoaderCircleIcon className="size-3.5 animate-spin" />
-          Thinking...
+      {/* Stays under the text until the answer ends, so a long tool run still shows the agent is at work. */}
+      {!fromUser && thinking && (
+        <span
+          className={cn(
+            'flex min-w-0 items-center gap-2 text-muted-foreground',
+            message.text && 'mt-1.5',
+          )}
+        >
+          <LoaderCircleIcon className="size-3.5 shrink-0 animate-spin" />
+          <span className="truncate">{activity ?? 'Thinking...'}</span>
         </span>
       )}
       {message.error && <p className="text-destructive">{message.error}</p>}
@@ -349,6 +357,7 @@ export function ChatPanel({
             key={message.id}
             message={message}
             thinking={Boolean(conversation?.answering) && message.id === lastId}
+            activity={conversation?.activity ?? null}
           />
         ))}
       </div>

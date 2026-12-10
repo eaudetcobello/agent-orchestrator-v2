@@ -31,6 +31,10 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     return { ...state, conversation: { ...conversation, model: event.model } };
   }
 
+  if (event.kind === 'activity') {
+    return { ...state, conversation: { ...conversation, activity: event.activity } };
+  }
+
   const { messages } = conversation;
 
   if (event.kind === 'message') {
@@ -40,10 +44,17 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     if (event.message.id > messages.length) {
       return { ...state, stale: true };
     }
-    const answering = event.message.role === 'assistant' ? true : conversation.answering;
+    const startsAnswer = event.message.role === 'assistant';
+    const answering = startsAnswer ? true : conversation.answering;
+    const activity = startsAnswer ? null : conversation.activity;
     return {
       ...state,
-      conversation: { ...conversation, answering, messages: [...messages, event.message] },
+      conversation: {
+        ...conversation,
+        answering,
+        activity,
+        messages: [...messages, event.message],
+      },
     };
   }
 
@@ -65,5 +76,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   }
 
   const next = messages.with(event.messageId, { ...target, error: event.error });
-  return { ...state, conversation: { ...conversation, answering: false, messages: next } };
+  return {
+    ...state,
+    conversation: { ...conversation, answering: false, activity: null, messages: next },
+  };
 }

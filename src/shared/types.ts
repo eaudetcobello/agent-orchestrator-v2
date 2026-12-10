@@ -204,6 +204,8 @@ export type Conversation = {
   subject: ChatSubject;
   /** True while the agent answers the last message. */
   answering: boolean;
+  /** What the agent is doing while it answers, such as "Read chat.ts", null when it is thinking or writing. */
+  activity: string | null;
   messages: ChatMessage[];
   /** The model of the chat: the one picked, or the one its last message used. Null until then, or after Default is picked. */
   model: Model | null;
@@ -230,6 +232,8 @@ export type ChatEvent =
       messageId: number;
       error: string | null;
     }
+  /** The agent started a tool, or went back to thinking or writing (null), while it answers. */
+  | { kind: 'activity'; projectId: string; subject: ChatSubject; activity: string | null }
   /** The chat chose another model, null for the default. */
   | { kind: 'model'; projectId: string; subject: ChatSubject; model: Model | null };
 
