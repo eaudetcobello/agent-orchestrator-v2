@@ -5,6 +5,7 @@ import {
   type BacklogTask,
   type ChatEvent,
   type ChatSubject,
+  type FolderAnswer,
   type GraphLayout,
   type ImportResult,
   type Model,
@@ -28,6 +29,7 @@ import { clearFinished, followProgress, type LiveChat } from './progress';
 import { ProjectSidebar } from './components/ProjectSidebar';
 import { WorkLogDialog } from './components/WorkLogDialog';
 import { SettingsDialog } from './components/SettingsDialog';
+import { ApprovedFoldersDialog } from './components/ApprovedFoldersDialog';
 import { SlackImportDialog } from './components/SlackImportDialog';
 import { HistoryIcon, SparklesIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -133,6 +135,8 @@ export default function App(): JSX.Element {
   // True when the work log was opened by the sparkle button, so it asks for the daily recap at once.
   const [workLogRecap, setWorkLogRecap] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The project whose approved folders are shown, null when the dialog is closed.
+  const [foldersProject, setFoldersProject] = useState<Project | null>(null);
   // How the board draws its arrows, from the settings.
   const [graphLayout, setGraphLayout] = useState<GraphLayout>('overlap');
   // The task or milestone the canvas was last asked to show.
@@ -374,6 +378,13 @@ export default function App(): JSX.Element {
       }
     }
 
+    // The main process sends the run without its request before it answers, so the answer is not needed.
+    function answerFolder(requestId: string, answer: FolderAnswer): void {
+      window.electronAPI
+        .answerFolderRequest(requestId, answer)
+        .catch((error: unknown) => showError('Cannot answer the folder request', error));
+    }
+
     // Merge also comes here: the changes view merges.
     function showChanges(taskId: string): void {
       setChanges({ taskId, mergeCommit: null });
@@ -435,6 +446,7 @@ export default function App(): JSX.Element {
       review: reviewTask,
       start,
       stop,
+      answerFolder,
       showChanges,
       showHistory,
       setStatus,
@@ -700,6 +712,7 @@ export default function App(): JSX.Element {
             setImportError(errorMessage(error)),
           );
         }}
+        onShowFolders={setFoldersProject}
         onRemove={(removed) => {
           removeProject(removed).catch((error: unknown) =>
             showError('Cannot remove the project', error),
@@ -811,6 +824,9 @@ export default function App(): JSX.Element {
           onClose={() => setSettingsOpen(false)}
           onSettingsChange={(settings) => setGraphLayout(settings.graphLayout)}
         />
+      )}
+      {foldersProject && (
+        <ApprovedFoldersDialog project={foldersProject} onClose={() => setFoldersProject(null)} />
       )}
       {slackDialogOpen && (
         <SlackImportDialog

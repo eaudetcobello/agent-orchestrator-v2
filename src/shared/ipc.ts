@@ -9,6 +9,7 @@ import type {
   ConnectorStatus,
   Conversation,
   DefaultModelKind,
+  FolderAnswer,
   GraphLayout,
   ImportResult,
   Model,
@@ -59,7 +60,7 @@ export type Invokes = {
   startTask(projectId: string, taskId: string): Promise<Run>;
   stopRun(projectId: string, taskId: string): Promise<Run>;
   /** Answers the folder request `requestId` of a running agent. Rejects once the request no longer waits. */
-  answerFolderRequest(requestId: string, answer: 'approve' | 'deny'): Promise<void>;
+  answerFolderRequest(requestId: string, answer: FolderAnswer): Promise<void>;
   /** Ends a folder request without an answer, as when its chat closes. The agent reads it as a deny. */
   cancelFolderRequest(requestId: string): Promise<void>;
   /** The folders outside the project that the user approved for its agents, oldest first. */

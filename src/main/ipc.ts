@@ -12,6 +12,7 @@ import type {
   ChatSubject,
   Conversation,
   DefaultModelKind,
+  FolderAnswer,
   GraphLayout,
   ImportResult,
   LineRange,
@@ -462,7 +463,7 @@ function handleStartSequence(
 function handleAnswerFolderRequest(
   _event: IpcMainInvokeEvent,
   requestId: string,
-  answer: 'approve' | 'deny',
+  answer: FolderAnswer,
 ): void {
   if (answer !== 'approve' && answer !== 'deny') {
     throw new Error(`Unknown answer to a folder request: ${answer}`);

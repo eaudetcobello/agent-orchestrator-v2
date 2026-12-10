@@ -6,7 +6,15 @@ import {
   MessageSquareIcon,
   XIcon,
 } from 'lucide-react';
-import type { ChatTarget, ProgressItem, Run, RunKind, RunState } from '../shared/types';
+import type {
+  ChatTarget,
+  FolderAnswer,
+  ProgressItem,
+  Run,
+  RunKind,
+  RunState,
+} from '../shared/types';
+import { askedFolderTitle, FolderAnswerButtons } from './AskedFolder';
 import { isBusy, newestFirst } from '../progress';
 import { sequenceStatus } from './milestoneActions';
 import { Button } from '@/components/ui/button';
@@ -47,6 +55,8 @@ type ProgressCardProps = {
   /** The lines, in any order. */
   items: ProgressItem[];
   onStopRun: (taskId: string) => void;
+  /** Answers the folder a running agent asks for. */
+  onAnswerFolder: (requestId: string, answer: FolderAnswer) => void;
   onStopSequence: () => void;
   /** Shows the task and its milestone on the canvas. */
   onGoToTask: (taskId: string) => void;
@@ -55,10 +65,11 @@ type ProgressCardProps = {
   onClear: () => void;
 };
 
-/** A floating card with the sequences, runs and answering chats whose dialog was closed, newest first. The newest line is fully opaque and each older line fades more, by its place in the list. A Clear button at the top drops the lines that no longer run. Clicking a run or sequence line goes to its task on the canvas; clicking a chat line opens its chat again. Nothing renders without lines. */
+/** A floating card with the sequences, runs and answering chats whose dialog was closed, newest first. A run that asks for a folder shows it with the agent's reason, and Approve and Deny. The newest line is fully opaque and each older line fades more, by its place in the list. A Clear button at the top drops the lines that no longer run. Clicking a run or sequence line goes to its task on the canvas; clicking a chat line opens its chat again. Nothing renders without lines. */
 export function ProgressCard({
   items,
   onStopRun,
+  onAnswerFolder,
   onStopSequence,
   onGoToTask,
   onOpenChat,
@@ -126,7 +137,11 @@ export function ProgressCard({
   function renderRun(run: Run): JSX.Element {
     const running = run.state === 'running';
     const failed = run.state === 'failed';
-    const outcome = run.state === 'running' ? run.step || 'Starting...' : ENDED[run.state];
+    const asked = running ? run.askedFolder : null;
+    let outcome = run.state === 'running' ? run.step || 'Starting...' : ENDED[run.state];
+    if (asked) {
+      outcome = `Asks for ${asked.path}`;
+    }
 
     return (
       <>
@@ -138,7 +153,7 @@ export function ProgressCard({
         <button
           type="button"
           className="min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left hover:underline"
-          title={(failed ? run.error : run.step) || undefined}
+          title={(asked ? askedFolderTitle(asked) : failed ? run.error : run.step) || undefined}
           onClick={() => onGoToTask(run.taskId)}
         >
           <span className="font-medium">
@@ -151,6 +166,16 @@ export function ProgressCard({
         </button>
         {running && (
           <StopButton label={`Stop ${run.taskId}`} onStop={() => onStopRun(run.taskId)} />
+        )}
+        {asked && (
+          <div className="flex basis-full items-start gap-2 pl-5">
+            <span className="min-w-0 flex-1 text-xs text-muted-foreground">{asked.reason}</span>
+            <FolderAnswerButtons
+              asked={asked}
+              onAnswer={onAnswerFolder}
+              buttonClassName="h-6 px-2 text-[11px]"
+            />
+          </div>
         )}
       </>
     );
@@ -210,7 +235,7 @@ export function ProgressCard({
         {lines.map((item, index) => (
           <li
             key={item.key}
-            className="flex items-center gap-2 text-[13px] transition-opacity"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] transition-opacity"
             style={{ opacity: opacity(index) }}
           >
             {renderLine(item)}

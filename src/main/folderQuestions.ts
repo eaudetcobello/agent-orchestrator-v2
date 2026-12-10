@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { AskedFolder } from '../shared/types';
-import type { FolderAnswer, FolderAsker, FolderQuestion } from './folderAccess';
+import type { AskedFolder, FolderAnswer } from '../shared/types';
+import type { FolderAsker, FolderQuestion } from './folderAccess';
 import { FolderRequestCancelledError } from './folderAccess';
 
 /** A question shown in the app, waiting for the user. */

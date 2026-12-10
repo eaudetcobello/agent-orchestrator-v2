@@ -23,6 +23,9 @@ export type AskedFolder = {
   reason: string;
 };
 
+/** The user's answer to a folder an agent asks for. */
+export type FolderAnswer = 'approve' | 'deny';
+
 /** What importing a folder gives: the project, an error to show, or null when the user cancelled the dialog. */
 export type ImportResult = { project: Project } | { error: string } | null;
 

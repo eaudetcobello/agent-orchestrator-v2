@@ -3,7 +3,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import { promisify } from 'node:util';
-import type { ApprovedFolder, ChatSubject } from '../shared/types';
+import type { ApprovedFolder, ChatSubject, FolderAnswer } from '../shared/types';
 import { addProjectFolder, findProject, listProjectFolders, removeProjectFolder } from './db';
 
 const run = promisify(execFile);
@@ -21,8 +21,6 @@ export type FolderRequest = {
 
 /** The question to the user: the resolved folder instead of the path the agent gave. */
 export type FolderQuestion = FolderRequest;
-
-export type FolderAnswer = 'approve' | 'deny';
 
 /** Asks the user whether the agents of a project may use a folder. It may reject, for example when the user closes the chat that shows it. */
 export type AskUser = (question: FolderQuestion, signal: AbortSignal) => Promise<FolderAnswer>;

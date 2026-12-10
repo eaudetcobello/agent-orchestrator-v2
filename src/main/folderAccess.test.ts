@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { FolderAnswer } from '../shared/types';
 import { insertProject, open } from './db';
-import type { FolderAccess, FolderAnswer, FolderQuestion, FolderRequest } from './folderAccess';
+import type { FolderAccess, FolderQuestion, FolderRequest } from './folderAccess';
 import {
   createFolderAccess,
   FolderDeniedError,

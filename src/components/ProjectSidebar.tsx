@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import {
   FolderIcon,
   FolderInputIcon,
+  FolderLockIcon,
   FolderPenIcon,
   LoaderIcon,
   MoreHorizontalIcon,
@@ -43,11 +44,13 @@ type ProjectSidebarProps = {
   onImport(): void;
   onImportFromSlack(): void;
   onChangeFolder(project: Project): void;
+  /** Opens the settings of a project: the folders outside it that its agents may use. */
+  onShowFolders(project: Project): void;
   onRemove(project: Project): void;
   onOpenSettings(): void;
 };
 
-// The list of imported projects: select one to show its tasks, import a folder or a Slack thread, or change the folder of a project or remove it. The footer opens the settings.
+// The list of imported projects: select one to show its tasks, import a folder or a Slack thread, or change the folder of a project, show its approved folders or remove it. The footer opens the settings.
 export function ProjectSidebar({
   projects,
   selectedId,
@@ -57,6 +60,7 @@ export function ProjectSidebar({
   onImport,
   onImportFromSlack,
   onChangeFolder,
+  onShowFolders,
   onRemove,
   onOpenSettings,
 }: ProjectSidebarProps): JSX.Element {
@@ -108,6 +112,10 @@ export function ProjectSidebar({
                       <DropdownMenuItem onSelect={() => onChangeFolder(project)}>
                         <FolderPenIcon />
                         Change folder
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => onShowFolders(project)}>
+                        <FolderLockIcon />
+                        Approved folders
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => onRemove(project)}>
                         <XIcon />

@@ -8,6 +8,7 @@ import {
   EyeIcon,
   EyeOffIcon,
   FlagIcon,
+  FolderLockIcon,
   GitCompareIcon,
   GitMergeIcon,
   HistoryIcon,
@@ -28,6 +29,7 @@ import {
   TaskStatus,
 } from '../shared/types';
 import { milestoneBranch } from '../shared/branches';
+import { askedFolderTitle, FolderAnswerButtons, folderName } from './AskedFolder';
 import { taskReadiness } from '../shared/readiness';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -126,10 +128,29 @@ type RunStatusProps = {
   run: Run;
 };
 
-// The status line of a node: the last step of a running agent, or how the last run ended.
+// The status line of a node: the folder a running agent asks for, its last step, or how the last run ended.
 function RunStatus({ task, run }: RunStatusProps): JSX.Element {
   const actions = useContext(TaskActionsContext);
   const name = RUN_NAMES[run.kind];
+
+  if (run.state === 'running' && run.askedFolder) {
+    return (
+      <>
+        <FolderLockIcon className="size-3 shrink-0 text-primary" />
+        <span
+          className="min-w-0 flex-1 cursor-help truncate"
+          title={askedFolderTitle(run.askedFolder)}
+        >
+          Asks for {folderName(run.askedFolder.path)}
+        </span>
+        <FolderAnswerButtons
+          asked={run.askedFolder}
+          onAnswer={actions.answerFolder}
+          buttonClassName="nodrag nopan h-4 rounded-sm px-1.5 text-[10px]"
+        />
+      </>
+    );
+  }
 
   if (run.state === 'running') {
     return (
