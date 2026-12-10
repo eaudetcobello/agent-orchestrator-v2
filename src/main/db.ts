@@ -9,6 +9,7 @@ import type {
   TaskModels,
   WorkLogAction,
   WorkLogEntry,
+  WorkLogRecap,
 } from '../shared/types';
 import { MODELS } from '../shared/types';
 import type { PlanReview } from './verdict';
@@ -115,6 +116,16 @@ function createSchema(): void {
       commit_id TEXT NOT NULL,
       merged_at TEXT NOT NULL,
       PRIMARY KEY (project_id, task_id, commit_id)
+    ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS work_log_recaps(
+      project_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      markdown TEXT NOT NULL,
+      from_at TEXT NOT NULL,
+      entry_count INTEGER NOT NULL,
+      generated_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, day)
     ) STRICT;
 
     CREATE TABLE IF NOT EXISTS chat_sessions(
@@ -262,6 +273,7 @@ export function deleteProject(projectId: string): void {
     'chat_messages',
     'chat_sessions',
     'task_merges',
+    'work_log_recaps',
   ];
   for (const table of tables) {
     const column = table === 'projects' ? 'id' : 'project_id';
@@ -518,6 +530,36 @@ export function lastWorkLogTimeBefore(projectId: string, before: string): string
   const query = `SELECT max(at) AS at FROM work_log WHERE project_id = ? AND at < ?`;
   const row = db.prepare(query).get(projectId, before) as { at: string | null } | undefined;
   return row?.at ?? null;
+}
+
+/** The stored daily recap of a project for `day`, a local `YYYY-MM-DD` date, or null when none was written that day. */
+export function getWorkLogRecap(projectId: string, day: string): WorkLogRecap | null {
+  const query = `SELECT * FROM work_log_recaps WHERE project_id = ? AND day = ?`;
+  const row = db.prepare(query).get(projectId, day);
+  if (row === undefined) {
+    return null;
+  }
+
+  return {
+    markdown: String(row.markdown),
+    from: String(row.from_at),
+    entryCount: Number(row.entry_count),
+    generatedAt: String(row.generated_at),
+  };
+}
+
+/** Stores the daily recap of a project for `day`, a local `YYYY-MM-DD` date, replacing the one of that day. */
+export function saveWorkLogRecap(projectId: string, day: string, recap: WorkLogRecap): void {
+  const query = `INSERT OR REPLACE INTO work_log_recaps
+    (project_id, day, markdown, from_at, entry_count, generated_at) VALUES (?, ?, ?, ?, ?, ?)`;
+  db.prepare(query).run(
+    projectId,
+    day,
+    recap.markdown ?? '',
+    recap.from,
+    recap.entryCount,
+    recap.generatedAt,
+  );
 }
 
 /** Every entry of the work log on one task, newest first. */

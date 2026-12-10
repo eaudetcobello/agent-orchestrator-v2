@@ -333,7 +333,8 @@ const handlers: Handlers = {
     ),
 
   listWorkLog: (_event, projectId) => listWorkLog(getProject(projectId).id),
-  summarizeWorkLog: (_event, projectId) => dailyRecap(getProject(projectId)),
+  summarizeWorkLog: (_event, projectId, regenerate) =>
+    dailyRecap(getProject(projectId), regenerate === true),
 };
 
 /** Registers every handler the renderer calls through window.electronAPI, and forwards the run, chat and sequence changes to the renderer. */

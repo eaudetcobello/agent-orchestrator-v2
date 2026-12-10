@@ -233,4 +233,6 @@ export type WorkLogRecap = {
   from: string;
   /** How many actions the period holds. */
   entryCount: number;
+  /** When Claude wrote the recap, as an ISO 8601 time. */
+  generatedAt: string;
 };

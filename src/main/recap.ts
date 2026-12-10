@@ -3,7 +3,7 @@ import type { Project, WorkLogEntry, WorkLogRecap } from '../shared/types';
 import { getTask } from './backlog';
 import type { BacklogTaskDetail } from './backlog';
 import { dailyRecapPrompt, recapOptions } from './claude';
-import { lastWorkLogTimeBefore, listWorkLogSince } from './db';
+import { getWorkLogRecap, lastWorkLogTimeBefore, listWorkLogSince, saveWorkLogRecap } from './db';
 
 /** Longest task description given to the recap, so a long task does not crowd out the others. */
 const DESCRIPTION_MAX = 600;
@@ -11,6 +11,13 @@ const DESCRIPTION_MAX = 600;
 /** Local midnight of the day that holds `time`. */
 function startOfDay(time: Date): Date {
   return new Date(time.getFullYear(), time.getMonth(), time.getDate());
+}
+
+/** The local `YYYY-MM-DD` date of `time`, the key of the recap stored for that day. */
+function localDay(time: Date): string {
+  const month = String(time.getMonth() + 1).padStart(2, '0');
+  const day = String(time.getDate()).padStart(2, '0');
+  return `${time.getFullYear()}-${month}-${day}`;
 }
 
 /** The start of the recap period: local midnight of the last day before today with actions, or of today when there is none. A Monday recap then covers Friday. */
@@ -90,13 +97,28 @@ async function askRecap(project: Project, prompt: string): Promise<string> {
   throw new Error('The agent ended without a result');
 }
 
-/** The AI daily recap of a project's work log, over today and the last earlier day with actions. */
-export async function dailyRecap(project: Project): Promise<WorkLogRecap> {
-  const from = periodStart(project.id, new Date());
+/** The AI daily recap of a project's work log, over today and the last earlier day with actions. Returns the one stored today unless `regenerate` is true, and stores each new one. An empty period is not stored. */
+export async function dailyRecap(project: Project, regenerate: boolean): Promise<WorkLogRecap> {
+  const now = new Date();
+  const today = localDay(now);
+
+  if (!regenerate) {
+    const stored = getWorkLogRecap(project.id, today);
+    if (stored !== null) {
+      return stored;
+    }
+  }
+
+  const from = periodStart(project.id, now);
   const entries = listWorkLogSince(project.id, from.toISOString());
 
   if (entries.length === 0) {
-    return { markdown: null, from: from.toISOString(), entryCount: 0 };
+    return {
+      markdown: null,
+      from: from.toISOString(),
+      entryCount: 0,
+      generatedAt: now.toISOString(),
+    };
   }
 
   const tasks = await touchedTasks(project, entries);
@@ -108,5 +130,12 @@ export async function dailyRecap(project: Project): Promise<WorkLogRecap> {
   });
 
   const markdown = await askRecap(project, prompt);
-  return { markdown, from: from.toISOString(), entryCount: entries.length };
+  const recap: WorkLogRecap = {
+    markdown,
+    from: from.toISOString(),
+    entryCount: entries.length,
+    generatedAt: new Date().toISOString(),
+  };
+  saveWorkLogRecap(project.id, today, recap);
+  return recap;
 }
