@@ -145,6 +145,7 @@ Run the unit tests with `npm test`.
 - The Settings button at the bottom of the sidebar opens the settings of the app, shared by every project. Its sidebar lists the sections, and the chosen section shows on the right. Each change saves at once.
 - General: Graph layout. Overlap allowed (the default) draws each arrow straight from card to card, so it can cross the cards between them. No overlap draws each arrow around the cards, along the path dagre lays out.
 - Models: the default model of each agent. Research and Work apply to the runs of tasks left on Default. Task chat applies to the plan, task and changes chats of tasks whose research model is Default. Milestone chat, Project chat and Work log summary apply to those agents. Claude Code default leaves the model to Claude Code. The work log summary always has a model, Sonnet until changed.
+- Connectors: the MCP servers the agent of Open milestone PR can use: each server of the user scope of `~/.claude.json`, then one row for the claude.ai connectors of the signed-in account. Every connector is on until turned off with its checkbox. Check connections starts a Claude Code session with the connectors turned on, sends it no message, and shows how each server answered: connected with its tool count, needs sign-in (sign in with `/mcp` in Claude Code), or failed with its error. The claude.ai row lists each of its connectors after a check. Servers are added and removed with `claude mcp add` and `claude mcp remove`.
 
 ### Review and chat
 
