@@ -110,6 +110,17 @@ function reviewTitle(task: BacklogTask): string {
   return 'Read the plan, then approve it';
 }
 
+// The hint of an allowed Start button: whether the work is done, waiting for Merge, or not started.
+function startTitle(task: BacklogTask, unmerged: boolean): string | undefined {
+  if (isDone(task.status)) {
+    return 'The task is Done. Click to work on it again.';
+  }
+  if (unmerged) {
+    return 'The work is done. Merge it, or click to work on it again.';
+  }
+  return undefined;
+}
+
 type RunStatusProps = {
   task: BacklogTask;
   run: Run;
@@ -259,6 +270,9 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
   const models = data.models ?? { research: null, work: null };
   const muted = isDone(task.status) || !task.isReady;
   const readiness = taskReadiness(task, run);
+  // The work step looks done once a work run waits for Merge or the task is Done.
+  const unmerged = readiness.merge === null;
+  const worked = unmerged || isDone(task.status);
   const folded = hiddenCount > 0;
 
   const actions = useContext(TaskActionsContext);
@@ -377,11 +391,12 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
               <Button
                 variant="outline"
                 size="xs"
-                className="h-6 px-2 text-[11px]"
+                className={cn('h-6 px-2 text-[11px]', worked && 'gap-1 text-muted-foreground')}
                 disabled={readiness.start !== null}
-                title={readiness.start ?? undefined}
+                title={readiness.start ?? startTitle(task, unmerged)}
                 onClick={handleStart}
               >
+                {worked && <CheckIcon className="size-3 text-success" />}
                 Start
               </Button>
               <ModelMenu taskId={task.id} models={models} />
