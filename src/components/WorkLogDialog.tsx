@@ -1,6 +1,15 @@
-import { type JSX, useEffect, useState } from 'react';
-import { CheckIcon, GitCompareIcon, TriangleAlertIcon } from 'lucide-react';
-import type { WorkLogEntry } from '../shared/types';
+import { type JSX, useEffect, useRef, useState } from 'react';
+import {
+  CheckIcon,
+  CopyIcon,
+  GitCompareIcon,
+  LoaderCircleIcon,
+  SparklesIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from 'lucide-react';
+import Markdown from 'react-markdown';
+import type { WorkLogEntry, WorkLogRecap } from '../shared/types';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -143,6 +152,87 @@ function WorkLogRow({ entry, onShowChanges, canFocus, onFocus }: WorkLogRowProps
   );
 }
 
+/** What the recap panel shows: nothing, the wait for Claude, the recap, or the error. */
+type RecapState =
+  | { kind: 'hidden' }
+  | { kind: 'loading' }
+  | { kind: 'ready'; recap: WorkLogRecap }
+  | { kind: 'failed'; error: string };
+
+type RecapPanelProps = {
+  state: RecapState;
+  onClose(): void;
+};
+
+/** The day a recap starts, for example `Friday, Dec 5`. */
+function formatDay(at: string): string {
+  return new Date(at).toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+// The AI daily recap above the list: a spinner while Claude writes it, then the recap with a copy button, or the error.
+function RecapPanel({ state, onClose }: RecapPanelProps): JSX.Element | null {
+  const [copied, setCopied] = useState(false);
+
+  if (state.kind === 'hidden') {
+    return null;
+  }
+
+  async function copy(markdown: string): Promise<void> {
+    await navigator.clipboard.writeText(markdown);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
+  const markdown = state.kind === 'ready' ? state.recap.markdown : null;
+
+  return (
+    <section className="max-h-[45%] shrink-0 overflow-y-auto rounded-lg border bg-muted/40 p-3 text-sm">
+      <div className="mb-2 flex items-center gap-2">
+        <SparklesIcon className="size-4 text-primary" />
+        <span className="font-medium">Daily recap</span>
+        {state.kind === 'ready' && (
+          <span className="text-muted-foreground">
+            since {formatDay(state.recap.from)}, {state.recap.entryCount} actions
+          </span>
+        )}
+        <span className="ml-auto flex gap-1">
+          {markdown !== null && (
+            <Button variant="ghost" size="xs" className="gap-1" onClick={() => void copy(markdown)}>
+              {copied ? <CheckIcon /> : <CopyIcon />}
+              {copied ? 'Copied' : 'Copy'}
+            </Button>
+          )}
+          <Button variant="ghost" size="icon-xs" title="Close the recap" onClick={onClose}>
+            <XIcon />
+          </Button>
+        </span>
+      </div>
+
+      {state.kind === 'loading' && (
+        <p className="flex items-center gap-2 text-muted-foreground">
+          <LoaderCircleIcon className="size-3.5 animate-spin" />
+          Summarizing your work...
+        </p>
+      )}
+      {state.kind === 'failed' && (
+        <p className="text-destructive">Cannot write the recap: {state.error}</p>
+      )}
+      {state.kind === 'ready' && markdown === null && (
+        <p className="text-muted-foreground">No actions today or on your last working day.</p>
+      )}
+      {markdown !== null && (
+        <div className="prose prose-sm prose-neutral max-w-none">
+          <Markdown>{markdown}</Markdown>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** A modal that lists the user's actions in a project, newest first, and adds new ones as they happen. */
 export function WorkLogDialog({
   projectId,
@@ -154,6 +244,9 @@ export function WorkLogDialog({
 }: WorkLogDialogProps): JSX.Element {
   const [entries, setEntries] = useState<WorkLogEntry[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [recap, setRecap] = useState<RecapState>({ kind: 'hidden' });
+  // Counts recap requests, so a recap closed while Claude writes it does not come back.
+  const recapRequest = useRef(0);
 
   // Listens before loading, so an action that ends during the load is not missed.
   useEffect(() => {
@@ -184,6 +277,27 @@ export function WorkLogDialog({
     };
   }, [projectId]);
 
+  async function summarize(): Promise<void> {
+    const request = ++recapRequest.current;
+    setRecap({ kind: 'loading' });
+
+    try {
+      const result = await window.electronAPI.summarizeWorkLog(projectId);
+      if (request === recapRequest.current) {
+        setRecap({ kind: 'ready', recap: result });
+      }
+    } catch (error) {
+      if (request === recapRequest.current) {
+        setRecap({ kind: 'failed', error: errorMessage(error) });
+      }
+    }
+  }
+
+  function closeRecap(): void {
+    recapRequest.current += 1;
+    setRecap({ kind: 'hidden' });
+  }
+
   function handleOpenChange(open: boolean): void {
     if (!open) {
       onClose();
@@ -194,9 +308,22 @@ export function WorkLogDialog({
     <Dialog open onOpenChange={handleOpenChange}>
       <DialogContent className="flex h-[80vh] flex-col sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>Work log</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            Work log
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title="Summarize your work for the daily"
+              disabled={recap.kind === 'loading'}
+              onClick={() => void summarize()}
+            >
+              <SparklesIcon className="text-primary" />
+            </Button>
+          </DialogTitle>
           <DialogDescription>Your actions in {projectName}, newest first.</DialogDescription>
         </DialogHeader>
+
+        <RecapPanel state={recap} onClose={closeRecap} />
 
         <div className="min-h-0 flex-1 overflow-y-auto text-sm">
           {loadError && <p className="text-destructive">Cannot load the work log: {loadError}</p>}
