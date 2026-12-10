@@ -178,6 +178,7 @@ Run the unit tests with `npm test`.
 - The card also lists every running run, started by a sequence or by a task card, each with its own Stop button.
 - Closing a chat dialog while its agent answers puts the chat in the card, with what the agent is doing. Clicking the line opens the chat again. The line goes away when the answer ends. Several closed chats show at once.
 - Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue.
+- A task an agent works on (a running research or work, or an answering chat about the task, its plan or its changes whose dialog is closed) has a blue border with a soft light running around it.
 
 ## Nice to have
 

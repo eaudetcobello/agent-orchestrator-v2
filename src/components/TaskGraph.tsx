@@ -76,7 +76,7 @@ type TaskGraphProps = {
   focus: CanvasFocus | null;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each, and every answering chat whose dialog was closed; clicking a run line shows the milestone of its task and centers the task, clicking a chat line opens the chat again. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. A task with a running run, or with an answering chat whose dialog was closed, has a blue border with a light running around it. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone and can research, review or work on its tasks in order, and two buttons on its right focus the previous and next milestone. A card at the top right shows the progress of the last sequence and every running run, with a Stop button for each, and every answering chat whose dialog was closed; clicking a run line shows the milestone of its task and centers the task, clicking a chat line opens the chat again. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
 export function TaskGraph({
   tasks,
   runs,
@@ -214,6 +214,15 @@ export function TaskGraph({
     return cancelGoTo;
   }, [flow, goToTarget, layout, faded]);
 
+  // The tasks with an answering chat. The chats list is new on every render, so the memo below keys on their ids.
+  const chattingKey = chats
+    .map((chat) => chat.taskId)
+    .filter((taskId) => taskId !== undefined)
+    .join(' ');
+  const chattingTasks = useMemo((): Set<string> => {
+    return new Set(chattingKey.split(' '));
+  }, [chattingKey]);
+
   // A run event changes the node data only, so the layout is not computed again.
   const nodes = useMemo(() => {
     function withState(node: TaskNodeType): TaskNodeType {
@@ -237,11 +246,22 @@ export function TaskGraph({
           hiddenCount: collapsed.has(node.id) ? dependentsOf(dependents, node.id).size : 0,
           milestoneColor,
           focused: inHoveredMilestone,
+          active: runs[node.id]?.state === 'running' || chattingTasks.has(node.id),
         },
       };
     }
     return layout.nodes.map(withState);
-  }, [layout, runs, models, dependents, collapsed, colorByMilestone, colors, hoveredMilestone]);
+  }, [
+    layout,
+    runs,
+    models,
+    dependents,
+    collapsed,
+    colorByMilestone,
+    colors,
+    hoveredMilestone,
+    chattingTasks,
+  ]);
 
   function handleNodeMouseEnter(_event: unknown, node: TaskNodeType): void {
     clearTimeout(clearTimer.current);

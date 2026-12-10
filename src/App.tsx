@@ -412,10 +412,13 @@ export default function App(): JSX.Element {
     const shown = backgroundChats.filter((background) => background.projectId === projectId);
     return shown.map((background) => {
       const { subject, title } = background.target;
+      const aboutTask =
+        subject.kind === 'task' || subject.kind === 'plan' || subject.kind === 'changes';
       return {
         key: `${subject.kind}:${subject.id}`,
         label: `${CHAT_KINDS[subject.kind].label} · ${title}`,
         activity: background.activity,
+        taskId: aboutTask ? subject.id : undefined,
         onOpen: () => openChat(background.target),
       };
     });

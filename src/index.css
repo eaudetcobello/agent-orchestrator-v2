@@ -157,3 +157,46 @@
     filter: drop-shadow(0 0 6px rgb(59 130 246 / 0.5));
   }
 }
+
+/* The border of a task an agent works on: a soft light runs around the blue ring. */
+@property --task-node-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes task-node-run {
+  to {
+    --task-node-angle: 360deg;
+  }
+}
+
+.task-node--active {
+  position: relative;
+  overflow: visible;
+}
+
+.task-node--active::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--task-node-angle),
+    transparent 0deg,
+    rgb(147 197 253 / 0.9) 60deg,
+    transparent 120deg
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: task-node-run 3s linear infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-node--active::before {
+    display: none;
+  }
+}

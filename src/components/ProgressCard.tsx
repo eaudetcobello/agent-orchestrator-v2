@@ -20,6 +20,8 @@ export type ChatProgress = {
   label: string;
   /** What the agent is doing, such as "Read chat.ts", null when it is thinking or writing. */
   activity: string | null;
+  /** The task the chat is about, for a task, plan or changes chat. Its node shows as in progress. */
+  taskId?: string;
   onOpen: () => void;
 };
 
