@@ -136,7 +136,7 @@ Run the unit tests with `npm test`.
 
 ### Settings
 
-- The Settings button at the bottom of the sidebar opens the settings of the app, shared by every project. Each change saves at once.
+- The Settings button at the bottom of the sidebar opens the settings of the app, shared by every project. Its sidebar lists the sections, and the chosen section shows on the right. Each change saves at once.
 - Default models: the research model and the work model of every task left on Default, and the research model of the milestone chats. Claude Code default leaves the model to Claude Code.
 
 ### Review and chat

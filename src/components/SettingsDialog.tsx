@@ -1,7 +1,9 @@
 import { type JSX, useEffect, useState } from 'react';
+import { CpuIcon, type LucideIcon } from 'lucide-react';
 import { MODELS } from '../shared/types';
-import type { AppSettings, Model, ModelKind } from '../shared/types';
+import type { AppSettings, Model, ModelKind, TaskModels } from '../shared/types';
 import { errorMessage } from '@/lib/errors';
+import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
@@ -21,6 +23,25 @@ const KIND_LABELS: Record<ModelKind, { title: string; hint: string }> = {
   research: { title: 'Research model', hint: 'Research runs and chats' },
   work: { title: 'Work model', hint: 'Work runs' },
 };
+
+type SectionId = 'models';
+
+type Section = {
+  id: SectionId;
+  title: string;
+  description: string;
+  icon: LucideIcon;
+};
+
+/** The sections of the settings, in the order of the sidebar. */
+const SECTIONS: Section[] = [
+  {
+    id: 'models',
+    title: 'Models',
+    description: 'The models of every task whose model is Default. Shared by every project.',
+    icon: CpuIcon,
+  },
+];
 
 // The Select value of the Claude Code default, since Select values cannot be null.
 const CLAUDE_DEFAULT_VALUE = 'claude-default';
@@ -57,8 +78,27 @@ function ModelRow({ kind, model, onChange }: ModelRowProps): JSX.Element {
   );
 }
 
-// The settings of the app, shared by every project. Each change saves at once.
+type ModelsSectionProps = {
+  defaultModels: TaskModels;
+  onChange(kind: ModelKind, model: Model | null): void;
+};
+
+// The default model of each kind.
+function ModelsSection({ defaultModels, onChange }: ModelsSectionProps): JSX.Element {
+  const kinds: ModelKind[] = ['research', 'work'];
+
+  return (
+    <section className="grid gap-4">
+      {kinds.map((kind) => (
+        <ModelRow key={kind} kind={kind} model={defaultModels[kind]} onChange={onChange} />
+      ))}
+    </section>
+  );
+}
+
+// The settings of the app, shared by every project: the sections on the left, the chosen one on the right. Each change saves at once.
 export function SettingsDialog({ onClose }: SettingsDialogProps): JSX.Element {
+  const [sectionId, setSectionId] = useState<SectionId>('models');
   // Null while the settings load.
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,35 +131,56 @@ export function SettingsDialog({ onClose }: SettingsDialogProps): JSX.Element {
     }
   }
 
-  const kinds: ModelKind[] = ['research', 'work'];
+  function renderSection(): JSX.Element | null {
+    if (settings === null) {
+      return null;
+    }
+    switch (sectionId) {
+      case 'models':
+        return (
+          <ModelsSection defaultModels={settings.defaultModels} onChange={changeDefaultModel} />
+        );
+    }
+  }
+
+  const section = SECTIONS.find((candidate) => candidate.id === sectionId) ?? SECTIONS[0];
 
   return (
     <Dialog open onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>Shared by every project. Changes save at once.</DialogDescription>
-        </DialogHeader>
+      <DialogContent className="flex h-[28rem] gap-0 p-0 sm:max-w-2xl">
+        <nav className="flex w-44 shrink-0 flex-col gap-1 border-r bg-muted/40 p-2">
+          <DialogTitle className="px-2 py-1.5">Settings</DialogTitle>
+          {SECTIONS.map((candidate) => {
+            const Icon = candidate.icon;
+            const active = candidate.id === sectionId;
+            return (
+              <button
+                key={candidate.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent',
+                  active && 'bg-accent font-medium',
+                )}
+                onClick={() => setSectionId(candidate.id)}
+              >
+                <Icon className="size-4" />
+                {candidate.title}
+              </button>
+            );
+          })}
+        </nav>
 
-        <section className="grid gap-3">
-          <div>
-            <h3 className="text-xs font-medium text-muted-foreground uppercase">Default models</h3>
-            <p className="text-xs text-muted-foreground">
-              Used by every task whose model is Default.
-            </p>
-          </div>
-          {settings &&
-            kinds.map((kind) => (
-              <ModelRow
-                key={kind}
-                kind={kind}
-                model={settings.defaultModels[kind]}
-                onChange={changeDefaultModel}
-              />
-            ))}
-        </section>
+        <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
+          <DialogHeader>
+            <h2 className="text-base font-medium">{section.title}</h2>
+            <DialogDescription>{section.description}</DialogDescription>
+          </DialogHeader>
 
-        {error && <p className="text-xs text-destructive">{error}</p>}
+          {renderSection()}
+
+          {error && <p className="text-xs text-destructive">{error}</p>}
+        </div>
       </DialogContent>
     </Dialog>
   );
