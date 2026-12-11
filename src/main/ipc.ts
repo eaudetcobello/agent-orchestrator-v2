@@ -414,7 +414,9 @@ function handleOpenMilestonePr(
 
     const branch = milestoneBranch(milestone);
     if (!(await branchExists(project.path, branch))) {
-      throw new Error(`The branch ${branch} does not exist yet: no task of the milestone was started`);
+      throw new Error(
+        `The branch ${branch} does not exist yet: no task of the milestone was started`,
+      );
     }
 
     const base = (await currentBranch(project.path)) ?? 'HEAD';

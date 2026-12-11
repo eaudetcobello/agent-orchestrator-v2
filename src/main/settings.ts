@@ -41,7 +41,9 @@ export function getAppSettings(): AppSettings {
 /** How the board draws its arrows. Overlap allowed until a layout is chosen. */
 export function getGraphLayout(): GraphLayout {
   const value = getSetting(GRAPH_LAYOUT_KEY);
-  return (GRAPH_LAYOUTS as readonly string[]).includes(value ?? '') ? (value as GraphLayout) : 'overlap';
+  return (GRAPH_LAYOUTS as readonly string[]).includes(value ?? '')
+    ? (value as GraphLayout)
+    : 'overlap';
 }
 
 export function setGraphLayout(layout: GraphLayout): AppSettings {
