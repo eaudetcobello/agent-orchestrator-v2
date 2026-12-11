@@ -17,6 +17,7 @@ import { isDone, type BacklogTask, type Run, type Task } from '../shared/types';
 import { taskReadiness, type Readiness, type TaskChats } from '../shared/readiness';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
+import { Prerequisites } from './Prerequisites';
 import { ChatPanel } from './ChatPanel';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
@@ -342,28 +343,7 @@ export function PlanViewDialog({
           {/* The buttons sit under the scrolling plan, so they never cover its text. */}
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <div key={taskId} className="min-h-0 flex-1 overflow-y-auto pr-2 text-sm">
-              {prerequisites.length > 0 && (
-                <section className="mb-4 rounded-md bg-muted p-3">
-                  <h3 className="font-medium">Unfinished prerequisites</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Prerequisites set the order within a sequence. They don’t block individual runs.
-                  </p>
-                  <ul className="mt-2 space-y-1">
-                    {prerequisites.map((prerequisite) => (
-                      <li key={prerequisite.id}>
-                        <button
-                          type="button"
-                          className="cursor-pointer text-left wrap-anywhere underline underline-offset-2"
-                          disabled={saving}
-                          onClick={() => onOpenPrerequisite(prerequisite.id)}
-                        >
-                          {prerequisite.id} · {prerequisite.title}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+              <Prerequisites tasks={prerequisites} saving={saving} onOpen={onOpenPrerequisite} />
               {load.kind === 'loading' && <p className="text-muted-foreground">Loading...</p>}
               {load.kind === 'error' && (
                 <p className="text-destructive">Cannot load the task: {load.message}</p>
