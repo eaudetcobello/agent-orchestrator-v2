@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Ask, Run, RunKind, WorkLogCause } from '../shared/types';
@@ -33,13 +34,16 @@ export class RunConflictError extends Error {
   }
 }
 
-/** Thrown when a stop names a task that has no running agent. */
+/** Thrown when a stop names a task that has no running agent, or a run of it that is no longer the running one. */
 export class NoRunError extends Error {
   constructor(taskId: string) {
     super(`Task ${taskId} has no running agent`);
     this.name = 'NoRunError';
   }
 }
+
+/** How long a stopped agent may take to end before its run is marked stopped anyway. The SDK kills it within 7 s. */
+const STOP_TIMEOUT_MS = 10_000;
 
 type RunEntry = {
   run: Run;
@@ -111,10 +115,13 @@ export function startRun(request: RunRequest): Run {
   }
 
   const run: Run = {
+    id: randomUUID(),
     projectId,
     taskId,
     kind,
     state: 'running',
+    startedAt: new Date().toISOString(),
+    stopRequested: false,
     step: '',
     sessionId: null,
     error: null,
@@ -174,10 +181,10 @@ export function reserveTask(projectId: string, taskId: string): () => void {
   return release;
 }
 
-/** Stops the running agent of a task and returns the stopped run. Throws NoRunError when the task has none. */
-export function stopRun(projectId: string, taskId: string): Run {
+/** Asks the running agent of a task to stop and returns its run, still running until the agent ends. Throws NoRunError when the task has no running agent or its running run is not `runId`, so a late stop never reaches a retry. */
+export function stopRun(projectId: string, taskId: string, runId: string): Run {
   const entry = runsByProject.get(projectId)?.get(taskId);
-  if (!entry || entry.run.state !== 'running') {
+  if (!entry || entry.run.state !== 'running' || entry.run.id !== runId) {
     throw new NoRunError(taskId);
   }
 
@@ -214,10 +221,13 @@ export function restoreRun(projectId: string, taskId: string, branch: string): v
   }
 
   const run: Run = {
+    id: randomUUID(),
     projectId,
     taskId,
     kind: 'work',
     state: 'done',
+    startedAt: null,
+    stopRequested: false,
     step: '',
     sessionId: null,
     error: null,
@@ -267,9 +277,12 @@ async function consumeRun(
 
   try {
     for await (const message of messages) {
-      // A stopped run keeps its state: the messages that come after the stop are dropped.
+      // A run that ended keeps its state, and one asked to stop drops its messages until its agent ends.
       if (run.state !== 'running') {
         return;
+      }
+      if (run.stopRequested) {
+        continue;
       }
 
       let changed = false;
@@ -290,6 +303,11 @@ async function consumeRun(
 
       if (message.type === 'result') {
         const done = await finishRun(entry, message, check);
+        // A stop asked while the check ran wins over the result.
+        if (run.stopRequested) {
+          endStopped(entry);
+          return;
+        }
         if (done) {
           onDone?.({ ...run });
         }
@@ -310,7 +328,9 @@ async function consumeRun(
     return;
   }
 
-  if (run.state === 'running') {
+  if (run.state === 'running' && run.stopRequested) {
+    endStopped(entry);
+  } else if (run.state === 'running') {
     run.state = 'failed';
     run.error = 'The agent ended without a result';
     emit(entry);
@@ -341,8 +361,8 @@ async function finishRun(
     }
   }
 
-  // The run may have been stopped while the check ran.
-  if (run.state !== 'running') {
+  // The run may have been asked to stop, or the app quit, while the check ran.
+  if (run.state !== 'running' || run.stopRequested) {
     return false;
   }
   run.state = problem === null ? 'done' : 'failed';
@@ -359,12 +379,28 @@ function withAgentReply(problem: string, reply: string): string {
   return `${problem}. The agent said:\n\n${text}`;
 }
 
-/** Marks a run stopped, sends its event, then aborts its query. */
+/** Marks a run as asked to stop, sends its event, then aborts its query. The run becomes stopped when its agent ends, or after STOP_TIMEOUT_MS. A second stop does nothing. */
 function stopEntry(entry: RunEntry): void {
-  entry.run.state = 'stopped';
+  if (entry.run.stopRequested) {
+    return;
+  }
+
+  entry.run.stopRequested = true;
+  entry.run.ask = null;
   emit(entry);
+
   // The SDK closes the agent process: SIGTERM after 2 s if it is still alive, then SIGKILL 5 s later.
   entry.controller.abort();
+  setTimeout(() => endStopped(entry), STOP_TIMEOUT_MS).unref?.();
+}
+
+/** Ends a run asked to stop as stopped and sends its event. Does nothing once the run ended. */
+function endStopped(entry: RunEntry): void {
+  if (entry.run.state !== 'running') {
+    return;
+  }
+  entry.run.state = 'stopped';
+  emit(entry);
 }
 
 /** Fails a run because the app quits, sends its event, then aborts its query. */
@@ -377,7 +413,7 @@ function quitEntry(entry: RunEntry): void {
 
 /** Ends a run on a thrown error: stopped after an abort, failed otherwise. */
 function failRun(entry: RunEntry, error: unknown): void {
-  if (entry.controller.signal.aborted) {
+  if (entry.controller.signal.aborted || entry.run.stopRequested) {
     entry.run.state = 'stopped';
     return;
   }
@@ -398,11 +434,9 @@ function emit(entry: RunEntry): void {
   }
 
   entry.resolveEnded({ ...entry.run });
+  // The stop request of the user is logged by its own action, and the confirmed end here.
   if (!entry.endLogged) {
     entry.endLogged = true;
-    // The stop of the user is logged by its own action.
-    if (entry.run.state !== 'stopped') {
-      logRunEnded(entry.run, entry.cause);
-    }
+    logRunEnded(entry.run, entry.cause);
   }
 }

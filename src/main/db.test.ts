@@ -15,9 +15,12 @@ function databasePath(): string {
 
 function workRun(state: Run['state'], step: string): Run {
   return {
+    id: 'run-1',
     projectId: 'project-1',
     taskId: 'TASK-2',
     kind: 'work',
+    startedAt: null,
+    stopRequested: false,
     state,
     step,
     sessionId: 'session-1',

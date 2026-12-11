@@ -387,11 +387,15 @@ export default function App(): JSX.Element {
         }
       }
 
+      // A placeholder until the main process answers: its empty id matches no run, so Stop on it is refused.
       const run: Run = {
+        id: '',
         projectId,
         taskId,
         kind,
         state: 'running',
+        startedAt: new Date().toISOString(),
+        stopRequested: false,
         step: '',
         sessionId: null,
         error: null,
@@ -413,9 +417,9 @@ export default function App(): JSX.Element {
     }
 
     // The main process sends the stopped run before it answers, so the answer is not needed.
-    function stop(taskId: string): void {
+    function stop(taskId: string, runId: string): void {
       if (projectId !== null) {
-        window.electronAPI.stopRun(projectId, taskId).catch(console.error);
+        window.electronAPI.stopRun(projectId, taskId, runId).catch(console.error);
       }
     }
 

@@ -36,9 +36,12 @@ const task: BacklogTaskDetail = {
   finalSummary: null,
 };
 const done: Run = {
+  id: 'run-1',
   projectId: project.id,
   taskId: task.id,
   kind: 'work',
+  startedAt: null,
+  stopRequested: false,
   state: 'done',
   step: '',
   error: null,

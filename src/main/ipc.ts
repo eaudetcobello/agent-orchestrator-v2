@@ -544,9 +544,9 @@ const handlers: Handlers = {
   listRuns: handleListRuns,
   researchTask: (_event, projectId, taskId) => researchTask(getProject(projectId), taskId, 'user'),
   startTask: (_event, projectId, taskId) => workOnTask(getProject(projectId), taskId, 'user'),
-  stopRun: (_event, projectId, taskId) =>
-    logged(projectId, { action: 'stop', taskId, detail: 'Stopped the run' }, () =>
-      stopRun(getProject(projectId).id, taskId),
+  stopRun: (_event, projectId, taskId, runId) =>
+    logged(projectId, { action: 'stop', taskId, detail: 'Asked the run to stop' }, () =>
+      stopRun(getProject(projectId).id, taskId, runId),
     ),
   answerAsk: handleAnswerAsk,
   listConnectorGrants: (_event, projectId) => listConnectorGrants(getProject(projectId).id),

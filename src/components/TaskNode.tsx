@@ -226,7 +226,7 @@ function RunStatus({ task, run, showChangesOnly }: RunStatusProps): JSX.Element 
           className="nodrag nopan h-4 shrink-0 rounded-sm px-1.5 text-[10px]"
           onClick={(event) => {
             event.stopPropagation();
-            actions.stop(task.id);
+            actions.stop(task.id, run.id);
           }}
         >
           Stop

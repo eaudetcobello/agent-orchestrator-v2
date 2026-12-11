@@ -20,9 +20,12 @@ function task(fields: Partial<BacklogTask> = {}): BacklogTask {
 
 function run(fields: Partial<Run> = {}): Run {
   return {
+    id: 'run-1',
     projectId: 'project',
     taskId: 'TASK-1',
     kind: 'work',
+    startedAt: null,
+    stopRequested: false,
     state: 'done',
     step: '',
     sessionId: null,

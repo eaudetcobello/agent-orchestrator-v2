@@ -5,9 +5,12 @@ import type { Run, RunState, Sequence } from './shared/types';
 
 function run(taskId: string, state: RunState): Run {
   return {
+    id: `run-${taskId}`,
     projectId: 'p',
     taskId,
     kind: 'work',
+    startedAt: null,
+    stopRequested: false,
     state,
     step: '',
     sessionId: null,

@@ -217,10 +217,16 @@ export type RunState = 'running' | 'done' | 'failed' | 'stopped';
 
 /** One agent run on a task. The main process saves the last run of each task, so it survives an app restart. */
 export type Run = {
+  /** Names this attempt from its creation, so a stop meant for it never reaches a later run of the task. */
+  id: string;
   projectId: string;
   taskId: string;
   kind: RunKind;
   state: RunState;
+  /** When the run was created, as an ISO 8601 time. Null for runs saved before the app recorded it. */
+  startedAt: string | null;
+  /** True once the user asked a running run to stop. It stays running until its agent ends, then becomes stopped. */
+  stopRequested: boolean;
   /** The last tool call or text of the agent, empty until the first one. */
   step: string;
   /** The Agent SDK session id, null until the agent reports it. */

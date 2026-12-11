@@ -49,7 +49,7 @@ const MIN_OPACITY = 0.25;
 type ProgressCardProps = {
   /** The lines, in any order. */
   items: ProgressItem[];
-  onStopRun: (taskId: string) => void;
+  onStopRun: (taskId: string, runId: string) => void;
   /** Answers what a running agent asks. */
   onAnswerAsk: AnswerAsk;
   /** Opens the dialog that answers what the running agent of the task asks. */
@@ -177,7 +177,7 @@ export function ProgressCard({
           </span>
         </button>
         {running && (
-          <StopButton label={`Stop ${run.taskId}`} onStop={() => onStopRun(run.taskId)} />
+          <StopButton label={`Stop ${run.taskId}`} onStop={() => onStopRun(run.taskId, run.id)} />
         )}
         {asked?.kind === 'folder' && (
           <div className="flex basis-full items-start gap-2 pl-5">

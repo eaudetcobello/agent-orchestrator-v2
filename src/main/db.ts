@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import type {
   ApprovedFolder,
@@ -402,8 +403,11 @@ export function endedByAppError(reason: string, step: string): string {
   return lastStep === '' ? `${reason}.` : `${reason}. Last step: ${lastStep}`;
 }
 
-/** A running run failed because the app closed under it. */
+/** A running run failed because the app closed under it. One the user asked to stop counts as stopped. */
 function appClosedRun(run: Run): Run {
+  if (run.stopRequested) {
+    return { ...run, state: 'stopped', ask: null };
+  }
   const error = endedByAppError('The app closed while the agent was running', run.step);
   return { ...run, state: 'failed', error, ask: null };
 }
@@ -423,12 +427,17 @@ export function saveRun(run: Run): void {
 /** The saved last run of each task of a project. */
 export function listSavedRuns(projectId: string): Run[] {
   const rows = db.prepare('SELECT run FROM runs WHERE project_id = ?').all(projectId);
-  // Runs saved before agent questions have no ask, and those of the first folder requests an askedFolder.
+  // Runs saved before agent questions have no ask, those of the first folder requests an askedFolder, and those before run ids no id, start time or stop request.
   return rows.map((row) => {
-    const { askedFolder: _old, ...run } = JSON.parse(String(row.run)) as Run & {
-      askedFolder?: unknown;
+    const { askedFolder: _old, ...run } = JSON.parse(String(row.run)) as Partial<Run> &
+      Omit<Run, 'id' | 'startedAt' | 'stopRequested'> & { askedFolder?: unknown };
+    return {
+      ...run,
+      id: run.id ?? randomUUID(),
+      startedAt: run.startedAt ?? null,
+      stopRequested: run.stopRequested ?? false,
+      ask: run.ask ?? null,
     };
-    return { ...run, ask: run.ask ?? null };
   });
 }
 

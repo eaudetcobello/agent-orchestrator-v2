@@ -1,7 +1,7 @@
 import type { Project, Run, RunKind, RunState, Sequence } from '../shared/types';
 import type { SequenceStep } from './lifecycle';
 import { sequenceSteps } from './lifecycle';
-import { isRunning, stopRun, whenEnded } from './runs';
+import { getRun, isRunning, stopRun, whenEnded } from './runs';
 
 /** Thrown when a sequence starts while another one runs in the project. */
 export class SequenceBusyError extends Error {
@@ -142,8 +142,9 @@ function endSequence(
 }
 
 function stopTaskRun(projectId: string, taskId: string): void {
-  if (isRunning(projectId, taskId)) {
-    stopRun(projectId, taskId);
+  const run = getRun(projectId, taskId);
+  if (run !== null && isRunning(projectId, taskId)) {
+    stopRun(projectId, taskId, run.id);
   }
 }
 

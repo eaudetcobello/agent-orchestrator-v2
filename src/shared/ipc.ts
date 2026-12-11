@@ -60,7 +60,8 @@ export type Invokes = {
   listRuns(projectId: string): Promise<Run[]>;
   researchTask(projectId: string, taskId: string): Promise<Run>;
   startTask(projectId: string, taskId: string): Promise<Run>;
-  stopRun(projectId: string, taskId: string): Promise<Run>;
+  /** Asks the run `runId` of a task to stop. Rejects when that run is no longer the task's running one. */
+  stopRun(projectId: string, taskId: string, runId: string): Promise<Run>;
   /** Answers the ask `askId` of a running agent or answering chat. Rejects once the ask no longer waits, or for an answer of another kind. */
   answerAsk(askId: string, answer: AskAnswer): Promise<void>;
   /** Remembered operations across all chats and runs of a project. */

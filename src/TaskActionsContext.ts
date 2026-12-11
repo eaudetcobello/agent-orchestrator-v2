@@ -6,7 +6,8 @@ export type TaskActions = {
   research(taskId: string): void;
   review(taskId: string): void;
   start(taskId: string): void;
-  stop(taskId: string): void;
+  /** Asks the run `runId` of the task to stop. A run that already ended or was replaced keeps going. */
+  stop(taskId: string, runId: string): void;
   /** Answers what a running agent asks. */
   answerAsk(askId: string, answer: AskAnswer): void;
   /** Opens the dialog that answers what the running agent of the task asks. */
