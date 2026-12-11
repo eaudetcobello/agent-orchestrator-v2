@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { pendingBranch, taskReadiness, unfinishedPrerequisites } from './readiness';
+import {
+  pendingBranch,
+  primaryAction,
+  taskReadiness,
+  unfinishedPrerequisites,
+} from './readiness';
 import type { BacklogTask, Run } from './types';
 
 function task(fields: Partial<BacklogTask> = {}): BacklogTask {
@@ -150,5 +155,40 @@ describe('taskReadiness', () => {
     const unapproved = task({ planApproved: false });
     expect(taskReadiness(unapproved, null, { plan: true }).start?.reason).toBe('planChat');
     expect(taskReadiness(unapproved, null).start?.reason).toBe('approval');
+  });
+});
+
+describe('primaryAction', () => {
+  it('creates a plan when the task has none', () => {
+    expect(primaryAction(task({ hasPlan: false, planApproved: false }), null)).toBe('research');
+  });
+
+  it('reviews a plan that is not approved, even a disapproved one', () => {
+    expect(primaryAction(task({ planApproved: false }), null)).toBe('review');
+    expect(primaryAction(task({ planApproved: false, planDisapproved: true }), null)).toBe(
+      'review',
+    );
+  });
+
+  it('starts work once the plan is approved', () => {
+    expect(primaryAction(task(), null)).toBe('start');
+    expect(primaryAction(task(), run({ kind: 'research' }))).toBe('start');
+  });
+
+  it('stops a running agent and answers one that asks', () => {
+    expect(primaryAction(task(), run({ state: 'running' }))).toBe('stop');
+
+    const ask: Run['ask'] = { id: 'ask-1', kind: 'folder', path: '/tmp', reason: 'Read it' };
+    expect(primaryAction(task(), run({ state: 'running', ask }))).toBe('answer');
+  });
+
+  it('shows the changes of finished work before anything else', () => {
+    expect(primaryAction(task({ status: 'Done' }), run({ branch: 'task/TASK-1' }))).toBe(
+      'changes',
+    );
+  });
+
+  it('offers nothing once the task is Done', () => {
+    expect(primaryAction(task({ status: 'Done' }), run())).toBeNull();
   });
 });
