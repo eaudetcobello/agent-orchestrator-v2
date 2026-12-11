@@ -118,7 +118,8 @@ Run the unit tests with `npm test`.
 ### Canvas
 
 - The tasks are laid out left to right with dagre. An arrow goes from a task to each task that depends on it. The Graph layout setting chooses whether an arrow may cross other cards or follows the path dagre keeps around them.
-- A node shows the task id, its status (a dropdown that changes it), its title, the state of its agent run and the buttons Research, Review and Start. Done tasks and tasks with an unfinished dependency are dimmed. A disabled button names the reason in its tooltip.
+- A node shows the task id, its status (a dropdown that changes it), its title, the state of its agent run and the buttons Research, Review and Start. A green check next to the id marks a Done task. A disabled button names the reason in its tooltip.
+- In task details, click an unfinished prerequisite to open it, even when the graph hides it. Use **Back** to return to the previous task and resume a milestone review where you left off.
 - Right-click a node to chat about the task or its milestone, to archive the task, or to hide every task that depends on it. A folded node shows how many tasks it hides, and its menu shows them again.
 - Chat about this task opens a task chat in a modal. Its agent has its own session, separate from the plan chat, uses the task's research model (the default task chat model when Default), and keeps to that task. Chat about this milestone opens the milestone chat, and is disabled for a task without a milestone.
 - The Filter button shows all tasks or the tasks of one milestone, and Color by milestone gives the tasks of each milestone the same border color.

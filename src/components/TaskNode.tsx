@@ -4,6 +4,7 @@ import {
   ArchiveIcon,
   CheckCheckIcon,
   CheckIcon,
+  CircleCheckIcon,
   CpuIcon,
   EyeIcon,
   EyeOffIcon,
@@ -311,11 +312,11 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
     active,
   } = data;
   const models = data.models ?? { research: null, work: null };
-  const muted = isDone(task.status) || !task.isReady;
+  const done = isDone(task.status);
   const readiness = taskReadiness(task, run);
   // The work step looks done once a work run waits for Merge or the task is Done.
   const unmerged = readiness.merge === null;
-  const worked = unmerged || isDone(task.status);
+  const worked = unmerged || done;
   const folded = hiddenCount > 0;
 
   const actions = useContext(TaskActionsContext);
@@ -356,7 +357,6 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
           <Card
             className={cn(
               'cursor-pointer gap-1 rounded-md px-3 py-2 text-[13px] shadow-none',
-              muted && 'opacity-45',
               milestoneColor && 'ring-2',
               active && 'task-node--active ring-2 ring-blue-500',
               focused && 'task-node--focused ring-2 ring-blue-500',
@@ -364,6 +364,7 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
             style={{ width: NODE_WIDTH, height: NODE_HEIGHT, ...milestoneStyle }}
           >
             <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              {done && <CircleCheckIcon className="size-4 text-success" aria-label="Completed" />}
               <span className="font-semibold">{task.id}</span>
               {folded && (
                 <span
@@ -396,7 +397,7 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
             </div>
             <button
               type="button"
-              className="line-clamp-2 cursor-pointer text-left leading-tight hover:underline"
+              className="line-clamp-2 cursor-pointer text-left leading-4 font-medium wrap-anywhere hover:underline"
               title={task.title}
               onClick={handleReview}
             >

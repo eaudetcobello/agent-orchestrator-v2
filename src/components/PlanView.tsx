@@ -1,8 +1,10 @@
 import { type JSX, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import {
+  ArrowLeftIcon,
   CheckIcon,
   CheckSquareIcon,
+  CircleCheckIcon,
   HistoryIcon,
   LoaderCircleIcon,
   PanelRightCloseIcon,
@@ -11,7 +13,7 @@ import {
   ThumbsDownIcon,
   XIcon,
 } from 'lucide-react';
-import type { Run, Task } from '../shared/types';
+import { isDone, type BacklogTask, type Run, type Task } from '../shared/types';
 import { taskReadiness } from '../shared/readiness';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
@@ -28,6 +30,10 @@ export type ReviewWalk = {
 type PlanViewDialogProps = {
   projectId: string;
   taskId: string;
+  prerequisites: BacklogTask[];
+  onOpenPrerequisite(taskId: string): void;
+  previousTaskId?: string;
+  onBack(): void;
   /** The last run of the shown task, which decides whether Research is allowed. */
   run: Run | undefined;
   onClose(): void;
@@ -168,6 +174,10 @@ function ApprovalBar({
 export function PlanViewDialog({
   projectId,
   taskId,
+  prerequisites,
+  onOpenPrerequisite,
+  previousTaskId,
+  onBack,
   run,
   onClose,
   onResearch,
@@ -220,7 +230,7 @@ export function PlanViewDialog({
     }
   }
 
-  const task = load.kind === 'task' ? load.task : null;
+  const task = load.kind === 'task' && load.task.id === taskId ? load.task : null;
 
   async function approve(shown: Task): Promise<void> {
     setSaving(true);
@@ -261,10 +271,22 @@ export function PlanViewDialog({
       <DialogContent className="sm:max-w-6xl">
         <DialogHeader>
           <div className="flex items-start justify-between gap-3 pr-8">
-            <DialogTitle>
+            <DialogTitle className="min-w-0 leading-snug wrap-anywhere">
+              {isDone(task?.status) && (
+                <CircleCheckIcon
+                  className="mr-1 inline size-4 text-success"
+                  aria-label="Completed"
+                />
+              )}
               {taskId} {task?.title}
             </DialogTitle>
             <div className="flex shrink-0 items-center gap-2">
+              {previousTaskId && (
+                <Button variant="outline" size="sm" disabled={saving} onClick={onBack}>
+                  <ArrowLeftIcon />
+                  Back to {previousTaskId}
+                </Button>
+              )}
               {walk && (
                 <>
                   <span className="text-sm text-muted-foreground">
@@ -317,7 +339,29 @@ export function PlanViewDialog({
         <div className="flex h-[70vh] gap-4">
           {/* The buttons sit under the scrolling plan, so they never cover its text. */}
           <div className="flex min-w-0 flex-1 flex-col gap-3">
-            <div className="min-h-0 flex-1 overflow-y-auto pr-2 text-sm">
+            <div key={taskId} className="min-h-0 flex-1 overflow-y-auto pr-2 text-sm">
+              {prerequisites.length > 0 && (
+                <section className="mb-4 rounded-md bg-muted p-3">
+                  <h3 className="font-medium">Unfinished prerequisites</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Prerequisites set the order within a sequence. They don’t block individual runs.
+                  </p>
+                  <ul className="mt-2 space-y-1">
+                    {prerequisites.map((prerequisite) => (
+                      <li key={prerequisite.id}>
+                        <button
+                          type="button"
+                          className="cursor-pointer text-left wrap-anywhere underline underline-offset-2"
+                          disabled={saving}
+                          onClick={() => onOpenPrerequisite(prerequisite.id)}
+                        >
+                          {prerequisite.id} · {prerequisite.title}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {load.kind === 'loading' && <p className="text-muted-foreground">Loading...</p>}
               {load.kind === 'error' && (
                 <p className="text-destructive">Cannot load the task: {load.message}</p>

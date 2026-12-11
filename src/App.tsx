@@ -18,6 +18,7 @@ import {
   type TaskModels,
   type TaskStatus,
 } from './shared/types';
+import { unfinishedPrerequisites } from './shared/readiness';
 import { errorMessage } from './lib/errors';
 import { type CanvasFocus, type GraphView, TaskGraph } from './components/TaskGraph';
 import { ChangesViewDialog } from './components/ChangesView';
@@ -37,8 +38,8 @@ import { Button } from '@/components/ui/button';
 import { type TaskActions, TaskActionsContext } from './TaskActionsContext';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 
-/** The plan views that open in turn, and the position of the open one. */
-type Review = { queue: string[]; index: number };
+/** Following a prerequisite keeps the previous review and its position for Back. */
+type Review = { queue: string[]; index: number; previous?: Review };
 
 /** Counts the events of the selected project, so an older answer never replaces a newer event. */
 type EventCounts = {
@@ -557,6 +558,9 @@ export default function App(): JSX.Element {
 
   // The plan view and the changes view hold the plan chat and the changes chat of their task. Closing the view, or a review moving to the next plan, sends a chat that still answers to the progress card.
   const planTaskId = review === null ? null : (review.queue[review.index] ?? null);
+  const prerequisites = useMemo(() => {
+    return tasks && planTaskId ? unfinishedPrerequisites(tasks, planTaskId) : [];
+  }, [tasks, planTaskId]);
   const changesTaskId = changes?.taskId ?? null;
   useEffect(() => showEmbeddedChat('plan', planTaskId), [projectId, planTaskId]);
   useEffect(() => showEmbeddedChat('changes', changesTaskId), [projectId, changesTaskId]);
@@ -623,6 +627,12 @@ export default function App(): JSX.Element {
 
   function reviewAll(taskIds: string[]): void {
     setReview({ queue: taskIds, index: 0 });
+  }
+
+  function openPrerequisite(taskId: string): void {
+    if (review) {
+      setReview({ queue: [taskId], index: 0, previous: review });
+    }
   }
 
   function moveReview(step: number): void {
@@ -837,11 +847,15 @@ export default function App(): JSX.Element {
         </footer>
       </SidebarInset>
 
-      {review && projectId && (
+      {review && planTaskId && projectId && (
         <PlanViewDialog
           projectId={projectId}
-          taskId={review.queue[review.index]}
-          run={runs[review.queue[review.index]]}
+          taskId={planTaskId}
+          run={runs[planTaskId]}
+          prerequisites={prerequisites}
+          onOpenPrerequisite={openPrerequisite}
+          previousTaskId={review.previous?.queue[review.previous.index]}
+          onBack={() => setReview(review.previous ?? null)}
           onClose={() => setReview(null)}
           onResearch={actions.research}
           onShowHistory={setHistoryTaskId}

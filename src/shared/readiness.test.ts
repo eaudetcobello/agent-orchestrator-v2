@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { taskReadiness } from './readiness';
+import { taskReadiness, unfinishedPrerequisites } from './readiness';
 import type { BacklogTask, Run } from './types';
 
 function task(fields: Partial<BacklogTask> = {}): BacklogTask {
@@ -32,6 +32,30 @@ function run(fields: Partial<Run> = {}): Run {
     ...fields,
   };
 }
+
+describe('unfinishedPrerequisites', () => {
+  it('keeps direct unfinished tasks in dependency order across milestones', () => {
+    const organize = task({
+      dependencies: ['task-3', 'TASK-4', 'TASK-2'],
+      milestone: { id: 'm-1', title: 'Inbox' },
+    });
+    const rules = task({ id: 'TASK-2', title: 'Choose rules', dependencies: ['TASK-5'] });
+    const mail = task({ id: 'TASK-3', title: 'Review messages', status: 'In Progress' });
+    const done = task({ id: 'TASK-4', status: 'Done' });
+    const account = task({ id: 'TASK-5', title: 'Choose account' });
+
+    const tasks = [organize, rules, mail, done, account];
+
+    expect(unfinishedPrerequisites(tasks, organize.id)).toEqual([mail, rules]);
+    expect(unfinishedPrerequisites(tasks, rules.id)).toEqual([account]);
+    expect(unfinishedPrerequisites(tasks, mail.id)).toEqual([]);
+  });
+
+  it('never links a task to itself or to an unknown task', () => {
+    const current = task({ dependencies: ['TASK-1', 'TASK-99'] });
+    expect(unfinishedPrerequisites([current], current.id)).toEqual([]);
+  });
+});
 
 describe('taskReadiness', () => {
   it('allows research, review and start of a task with an approved plan and no run', () => {

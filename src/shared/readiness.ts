@@ -1,4 +1,24 @@
-import type { BacklogTask, Run } from './types';
+import { isDone, type BacklogTask, type Run } from './types';
+
+/** Resolve the open task's direct prerequisites across the whole project, in declared order. */
+export function unfinishedPrerequisites(tasks: BacklogTask[], taskId: string): BacklogTask[] {
+  const task = tasks.find((candidate) => candidate.id === taskId);
+  if (!task || task.dependencies.length === 0) {
+    return [];
+  }
+
+  const byId = new Map(tasks.map((task) => [task.id.toUpperCase(), task]));
+  const unfinished: BacklogTask[] = [];
+
+  for (const id of task.dependencies) {
+    const prerequisite = byId.get(id.toUpperCase());
+    if (prerequisite && prerequisite !== task && !isDone(prerequisite.status)) {
+      unfinished.push(prerequisite);
+    }
+  }
+
+  return unfinished;
+}
 
 /** The actions on a task that readiness decides. */
 export type TaskAction = 'research' | 'review' | 'start' | 'merge';
