@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  pendingBranch,
-  primaryAction,
-  taskReadiness,
-  unfinishedPrerequisites,
-} from './readiness';
+import { pendingBranch, primaryAction, taskReadiness, unfinishedPrerequisites } from './readiness';
 import type { BacklogTask, Run } from './types';
 
 function task(fields: Partial<BacklogTask> = {}): BacklogTask {
@@ -183,9 +178,7 @@ describe('primaryAction', () => {
   });
 
   it('shows the changes of finished work before anything else', () => {
-    expect(primaryAction(task({ status: 'Done' }), run({ branch: 'task/TASK-1' }))).toBe(
-      'changes',
-    );
+    expect(primaryAction(task({ status: 'Done' }), run({ branch: 'task/TASK-1' }))).toBe('changes');
   });
 
   it('offers nothing once the task is Done', () => {

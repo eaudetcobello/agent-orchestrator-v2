@@ -76,7 +76,10 @@ export function taskReadiness(
 export type PrimaryAction = 'research' | 'answer' | 'review' | 'start' | 'stop' | 'changes';
 
 /** The one action a task node offers for the task's current state, null once the task is Done. */
-export function primaryAction(task: BacklogTask, run: Run | null | undefined): PrimaryAction | null {
+export function primaryAction(
+  task: BacklogTask,
+  run: Run | null | undefined,
+): PrimaryAction | null {
   if (run?.state === 'running') {
     return run.ask ? 'answer' : 'stop';
   }
