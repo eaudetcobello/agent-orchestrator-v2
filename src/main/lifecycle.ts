@@ -253,7 +253,7 @@ export async function restoreRuns(project: Project): Promise<void> {
   }
 }
 
-/** The steps of each kind of sequence. Both skip a Done task. A work sequence merges each done run, so the next task's worktree starts from its code. */
+/** The steps of each kind of sequence. Both skip a Done task. A work sequence merges each done run, including one it did not start, so the next task's worktree starts from its code. */
 export const sequenceSteps: Record<RunKind, SequenceStep> = {
   research: {
     start: startResearchStep,
@@ -270,8 +270,20 @@ async function startResearchStep(project: Project, taskId: string): Promise<Run 
 }
 
 async function startWorkStep(project: Project, taskId: string): Promise<Run | null> {
+  await restoreRuns(project);
+
   const task = await getTask(project, taskId);
-  return isDone(task.status) ? null : workOnTask(project, task.id, 'sequence');
+  if (isDone(task.status)) {
+    return null;
+  }
+
+  // A done run that is not merged yet goes straight to finishWorkStep, which merges it.
+  const run = getRun(project.id, task.id);
+  if (taskReadiness(task, run).merge === null) {
+    return run;
+  }
+
+  return workOnTask(project, task.id, 'sequence');
 }
 
 async function finishWorkStep(project: Project, run: Run): Promise<void> {
