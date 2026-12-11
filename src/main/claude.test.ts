@@ -50,6 +50,27 @@ const everyAgent: [string, () => Options][] = [
   ['milestone PR chat', () => milestonePrOptions('/repo', null, null, asks)],
 ];
 
+describe('project connector requests', () => {
+  it('keeps external servers behind the approval tool in ordinary chats and runs', () => {
+    for (const options of [
+      researchOptions('/repo', null, asks),
+      chatOptions('/repo', null, null, asks),
+      projectChatOptions('/repo', null, null, asks),
+      workOptions('/repo', '/work', null, asks),
+    ]) {
+      expect(options.mcpServers?.connectors).toBe(asks.connectors);
+      expect(Object.keys(options.mcpServers ?? {}).sort()).toEqual([
+        'backlog',
+        'connectors',
+        'folders',
+        'loom',
+      ]);
+      expect(options.strictMcpConfig).toBe(true);
+      expect(options.settingSources).toEqual([]);
+    }
+  });
+});
+
 describe('the request_folder tool', () => {
   it.each(everyAgent)('is given to the %s, with the rule in its system prompt', (_name, build) => {
     const options = build();

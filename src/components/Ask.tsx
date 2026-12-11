@@ -34,6 +34,9 @@ export function folderName(path: string): string {
 
 /** The tooltip of an ask: the folder and the agent's reason, or each question. */
 export function askTitle(ask: Ask): string {
+  if (ask.kind === 'connector') {
+    return `${ask.connector} · ${ask.operation}\n${ask.reason}`;
+  }
   if (ask.kind === 'folder') {
     return `${ask.path}\n${ask.reason}`;
   }
@@ -195,6 +198,43 @@ type AskCardProps = {
 
 // What an agent asks, with the controls that answer it: a folder with its reason and Approve and Deny, or questions with their options.
 export function AskCard({ ask, onAnswer }: AskCardProps): JSX.Element {
+  if (ask.kind === 'connector') {
+    return (
+      <div className="grid min-w-0 gap-2 rounded-lg border bg-muted/40 p-3 text-sm wrap-anywhere">
+        <p className="font-medium">
+          {ask.connector} · {ask.operation}
+        </p>
+        <p>{ask.reason}</p>
+        <p className="text-xs text-muted-foreground">
+          {ask.account ?? 'Account unverified. Approval applies once.'}
+        </p>
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap text-xs">{ask.parameters}</pre>
+        <div className="flex flex-wrap gap-2">
+          <Button size="xs" onClick={() => onAnswer(ask.id, { kind: 'connector', answer: 'once' })}>
+            Allow once
+          </Button>
+          {ask.account && (
+            <Button
+              size="xs"
+              variant="outline"
+              title="Allow this operation with any arguments across this project"
+              onClick={() => onAnswer(ask.id, { kind: 'connector', answer: 'project' })}
+            >
+              Always allow for this project
+            </Button>
+          )}
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => onAnswer(ask.id, { kind: 'connector', answer: 'deny' })}
+          >
+            Deny
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (ask.kind === 'questions') {
     return (
       <div className="flex flex-col gap-2 self-stretch rounded-lg border bg-muted/40 px-3 py-2">

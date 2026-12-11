@@ -2,6 +2,7 @@ import type { TaskChats } from './readiness';
 import type {
   AppSettings,
   ApprovedFolder,
+  ConnectorGrant,
   AskAnswer,
   BacklogTask,
   ChangesReference,
@@ -62,6 +63,9 @@ export type Invokes = {
   stopRun(projectId: string, taskId: string): Promise<Run>;
   /** Answers the ask `askId` of a running agent or answering chat. Rejects once the ask no longer waits, or for an answer of another kind. */
   answerAsk(askId: string, answer: AskAnswer): Promise<void>;
+  /** Remembered operations across all chats and runs of a project. */
+  listConnectorGrants(projectId: string): Promise<ConnectorGrant[]>;
+  revokeConnector(projectId: string, grant: ConnectorGrant): Promise<ConnectorGrant[]>;
   /** The folders outside the project that the user approved for its agents, oldest first. */
   listApprovedFolders(projectId: string): Promise<ApprovedFolder[]>;
   /** Forgets an approved folder, so agents ask for it again, and resolves with the approved folders. */
@@ -177,6 +181,8 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   startTask: true,
   stopRun: true,
   answerAsk: true,
+  listConnectorGrants: true,
+  revokeConnector: true,
   listApprovedFolders: true,
   removeApprovedFolder: true,
   getTaskChanges: true,

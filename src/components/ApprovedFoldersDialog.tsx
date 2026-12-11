@@ -1,6 +1,6 @@
 import { type JSX, useEffect, useState } from 'react';
 import { FolderIcon } from 'lucide-react';
-import type { ApprovedFolder, Project } from '../shared/types';
+import type { ApprovedFolder, ConnectorGrant, Project } from '../shared/types';
 import { errorMessage } from '@/lib/errors';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -15,20 +15,61 @@ function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
-// The settings of one project: the folders outside it that its agents may use, each with Remove.
+type ConnectorApprovalsProps = {
+  grants: ConnectorGrant[];
+  revoke(grant: ConnectorGrant): void;
+};
+
+export function ConnectorApprovals({ grants, revoke }: ConnectorApprovalsProps): JSX.Element {
+  return (
+    <>
+      <h3 className="text-sm font-medium">Approved connector operations</h3>
+      {grants.length === 0 && (
+        <p className="text-sm text-muted-foreground">No remembered connector access.</p>
+      )}
+      {grants.map((grant) => (
+        <div key={JSON.stringify(grant)} className="flex items-center gap-2 text-sm">
+          <span className="min-w-0 flex-1 wrap-anywhere">
+            {grant.connector} · {grant.operation}
+            <br />
+            <span className="text-xs text-muted-foreground">{grant.account}</span>
+          </span>
+          <Button size="xs" variant="outline" onClick={() => revoke(grant)}>
+            Revoke
+          </Button>
+        </div>
+      ))}
+    </>
+  );
+}
+
+// Remembered access across all tasks and chats in one project.
 export function ApprovedFoldersDialog({
   project,
   onClose,
 }: ApprovedFoldersDialogProps): JSX.Element {
-  // Null while the folders load.
+  // Null while approvals load.
+  const [grants, setGrants] = useState<ConnectorGrant[] | null>(null);
   const [folders, setFolders] = useState<ApprovedFolder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    window.electronAPI
+      .listConnectorGrants(project.id)
+      .then(setGrants, (error: unknown) => setError(errorMessage(error)));
     window.electronAPI.listApprovedFolders(project.id).then(setFolders, (loadError: unknown) => {
       setError(errorMessage(loadError));
     });
   }, [project.id]);
+
+  async function revoke(grant: ConnectorGrant): Promise<void> {
+    try {
+      setError(null);
+      setGrants(await window.electronAPI.revokeConnector(project.id, grant));
+    } catch (error) {
+      setError(errorMessage(error));
+    }
+  }
 
   function remove(path: string): void {
     setError(null);
@@ -47,15 +88,15 @@ export function ApprovedFoldersDialog({
 
   return (
     <Dialog open onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Settings of {project.name}</DialogTitle>
-          <DialogDescription>
-            The folders outside the project that you let its agents use. An agent asks before it
-            uses another one. Remove a folder to be asked again.
-          </DialogDescription>
+          <DialogTitle>Access for {project.name}</DialogTitle>
+          <DialogDescription>Remove an approval to ask again next time.</DialogDescription>
         </DialogHeader>
 
+        {grants && <ConnectorApprovals grants={grants} revoke={revoke} />}
+
+        <h3 className="text-sm font-medium">Approved folders</h3>
         {folders !== null && folders.length === 0 && (
           <p className="text-sm text-muted-foreground">No folder is approved.</p>
         )}

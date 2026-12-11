@@ -22,6 +22,7 @@ export class AskCancelledError extends Error {
 /** An ask shown in the app, waiting for the user. */
 type Waiting = {
   request: AskRequest;
+  cleanup(): void;
   resolve: (answer: AskAnswer) => void;
   reject: (error: Error) => void;
 };
@@ -47,6 +48,7 @@ function end(id: string): Waiting | null {
   }
 
   waiting.delete(id);
+  entry.cleanup();
   show(entry.request.projectId, entry.request.asker, null);
   return entry;
 }
@@ -64,13 +66,26 @@ export function askUser(request: AskRequest, signal: AbortSignal): Promise<AskAn
       return;
     }
 
-    waiting.set(id, { request, resolve, reject });
-    show(request.projectId, request.asker, { ...request.body, id });
+    // A run or chat has room for one pending question. Never replace an unanswered approval.
+    for (const entry of waiting.values()) {
+      if (
+        entry.request.projectId === request.projectId &&
+        JSON.stringify(entry.request.asker) === JSON.stringify(request.asker)
+      ) {
+        reject(new Error('Wait for the pending question before asking again.'));
+        return;
+      }
+    }
 
     function cancel(): void {
       cancelAsk(id);
     }
+    function cleanup(): void {
+      signal.removeEventListener('abort', cancel);
+    }
+    waiting.set(id, { request, resolve, reject, cleanup });
     signal.addEventListener('abort', cancel, { once: true });
+    show(request.projectId, request.asker, { ...request.body, id });
   }
   return new Promise<AskAnswer>(wait);
 }

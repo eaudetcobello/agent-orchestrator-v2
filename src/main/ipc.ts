@@ -63,6 +63,8 @@ import {
   listWorkLog,
   saveProgress,
   setModel,
+  listConnectorGrants,
+  revokeConnector,
 } from './db';
 import { logged, onWorkLogEntry } from './worklog';
 import { dailyRecap } from './recap';
@@ -459,6 +461,9 @@ function handleStartSequence(
 
 /** Checks the shape of an answer from the renderer before it reaches the agent. */
 function checkedAnswer(answer: AskAnswer): AskAnswer {
+  if (answer?.kind === 'connector' && ['once', 'project', 'deny'].includes(answer.answer)) {
+    return { kind: 'connector', answer: answer.answer };
+  }
   if (answer?.kind === 'folder' && (answer.answer === 'approve' || answer.answer === 'deny')) {
     return { kind: 'folder', answer: answer.answer };
   }
@@ -544,6 +549,8 @@ const handlers: Handlers = {
       stopRun(getProject(projectId).id, taskId),
     ),
   answerAsk: handleAnswerAsk,
+  listConnectorGrants: (_event, projectId) => listConnectorGrants(getProject(projectId).id),
+  revokeConnector: (_event, projectId, grant) => revokeConnector(getProject(projectId).id, grant),
   listApprovedFolders: (_event, projectId) => folderAccess.list(getProject(projectId).id),
   removeApprovedFolder: handleRemoveApprovedFolder,
   getTaskChanges: (_event, projectId, taskId, mergeCommit) =>

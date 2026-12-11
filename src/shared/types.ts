@@ -32,8 +32,24 @@ export type AskQuestion = {
   multiSelect: boolean;
 };
 
+export type ConnectorGrant = {
+  connector: string;
+  account: string;
+  operation: string;
+};
+
+export type ConnectorChoice = 'once' | 'project' | 'deny';
+
 /** What an agent asks the user: a folder outside its project with its reason, or questions with choices. A folder is the top folder of a git repository, or the folder itself. */
 export type AskBody =
+  | {
+      kind: 'connector';
+      connector: string;
+      account: string | null;
+      operation: string;
+      reason: string;
+      parameters: string;
+    }
   | { kind: 'folder'; path: string; reason: string }
   | { kind: 'questions'; questions: AskQuestion[] };
 
@@ -48,6 +64,7 @@ export type QuestionsAsk = Extract<Ask, { kind: 'questions' }>;
 
 /** The user's answer to an ask, of the same kind. `answers` maps the text of each question to the labels picked, joined with ", ", or to the text the user typed. */
 export type AskAnswer =
+  | { kind: 'connector'; answer: ConnectorChoice }
   | { kind: 'folder'; answer: FolderAnswer }
   | { kind: 'questions'; answers: Record<string, string> };
 

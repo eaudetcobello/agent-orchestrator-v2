@@ -72,7 +72,7 @@ const SECTIONS: Section[] = [
     id: 'connectors',
     title: 'Connectors',
     description:
-      'The MCP servers the agent that opens a milestone PR can use. Add or remove servers with claude mcp add and claude mcp remove.',
+      'Enabled connectors are available to milestone pull requests. Other chats and runs request access per project. Add or remove servers with claude mcp add and claude mcp remove.',
     icon: PlugIcon,
   },
 ];

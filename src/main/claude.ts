@@ -176,21 +176,36 @@ function backlogServer(root: string): NonNullable<Options['mcpServers']>[string]
   return { command: backlogCommand(), args: ['mcp', 'start', '--cwd', root] };
 }
 
-/** The SDK options of a research run in the project at root: read and search tools, the backlog, Loom, request_folder and AskUserQuestion, nothing else. Read, Glob and Grep reach any path, so request_folder is a rule of the prompt, not a permission. The default permission mode sends AskUserQuestion to `asks.canUseTool`, which denies every other call that is not allowed (dontAsk would deny AskUserQuestion). A null model leaves the Claude Code default. */
+/** External connector calls go through the approval server even in bypassPermissions mode. */
+function taskConnectionOptions(
+  root: string,
+  asks: AskTools,
+): Pick<Options, 'mcpServers' | 'strictMcpConfig' | 'settingSources'> {
+  const mcpServers = {
+    backlog: backlogServer(root),
+    loom: { type: 'http', url: LOOM_MCP_URL },
+    [FOLDER_SERVER]: asks.folders,
+    connectors: asks.connectors,
+  } satisfies NonNullable<Options['mcpServers']>;
+
+  return { mcpServers, strictMcpConfig: true, settingSources: [] };
+}
+
+/** The SDK options of a research run in the project at root: read and search tools, the backlog, Loom, folder and connector requests, and AskUserQuestion. Read, Glob and Grep reach any path, so request_folder is a rule of the prompt, not a permission. The default permission mode sends AskUserQuestion to `asks.canUseTool`, which denies every other call that is not allowed (dontAsk would deny AskUserQuestion). A null model leaves the Claude Code default. */
 export function researchOptions(root: string, model: Model | null, asks: AskTools): Options {
   return {
     tools: [...RESEARCH_TOOLS, QUESTIONS_TOOL],
     cwd: root,
-    allowedTools: [...RESEARCH_TOOLS, ...RESEARCH_BACKLOG_TOOLS, 'mcp__loom', FOLDER_TOOL],
+    allowedTools: [
+      ...RESEARCH_TOOLS,
+      ...RESEARCH_BACKLOG_TOOLS,
+      'mcp__loom',
+      FOLDER_TOOL,
+      'mcp__connectors',
+    ],
     permissionMode: 'default',
     canUseTool: asks.canUseTool,
-    mcpServers: {
-      backlog: backlogServer(root),
-      loom: { type: 'http', url: LOOM_MCP_URL },
-      [FOLDER_SERVER]: asks.folders,
-    },
-    strictMcpConfig: true,
-    settingSources: [],
+    ...taskConnectionOptions(root, asks),
     systemPrompt: agentSystemPrompt(root),
     env: { ...process.env, PATH: agentPath(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
     ...claudeExecutable(),
@@ -228,13 +243,7 @@ export function projectChatOptions(
     allowDangerouslySkipPermissions: true,
     // AskUserQuestion reaches canUseTool even under bypassPermissions.
     canUseTool: asks.canUseTool,
-    mcpServers: {
-      backlog: backlogServer(root),
-      loom: { type: 'http', url: LOOM_MCP_URL },
-      [FOLDER_SERVER]: asks.folders,
-    },
-    strictMcpConfig: true,
-    settingSources: [],
+    ...taskConnectionOptions(root, asks),
     systemPrompt: agentSystemPrompt(root),
     env: { ...process.env, PATH: agentPath(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
     ...claudeExecutable(),
@@ -320,13 +329,7 @@ export function workOptions(
     allowDangerouslySkipPermissions: true,
     // AskUserQuestion reaches canUseTool even under bypassPermissions.
     canUseTool: asks.canUseTool,
-    mcpServers: {
-      backlog: backlogServer(root),
-      loom: { type: 'http', url: LOOM_MCP_URL },
-      [FOLDER_SERVER]: asks.folders,
-    },
-    strictMcpConfig: true,
-    settingSources: [],
+    ...taskConnectionOptions(root, asks),
     systemPrompt: agentSystemPrompt(worktree),
     env: {
       ...process.env,

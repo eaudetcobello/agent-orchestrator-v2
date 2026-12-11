@@ -146,7 +146,7 @@ export function ProgressCard({
 
     // Questions do not fit on the line: clicking it opens their dialog.
     function open(): void {
-      if (asked?.kind === 'questions') {
+      if (asked && asked.kind !== 'folder') {
         onOpenAsk(run.taskId);
         return;
       }

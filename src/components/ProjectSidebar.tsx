@@ -115,7 +115,7 @@ export function ProjectSidebar({
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => onShowFolders(project)}>
                         <FolderLockIcon />
-                        Approved folders
+                        Folders and connectors
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => onRemove(project)}>
                         <XIcon />

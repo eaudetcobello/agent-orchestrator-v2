@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import type {
   ApprovedFolder,
+  ConnectorGrant,
   ChatMessage,
   ChatSubject,
   Model,
@@ -161,6 +162,14 @@ function createSchema(): void {
       subject_id TEXT NOT NULL,
       model TEXT NOT NULL,
       PRIMARY KEY (project_id, kind, subject_id)
+    ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS project_connectors(
+      project_id TEXT NOT NULL,
+      connector TEXT NOT NULL,
+      account TEXT NOT NULL,
+      operation TEXT NOT NULL,
+      PRIMARY KEY (project_id, connector, account, operation)
     ) STRICT;
 
     CREATE TABLE IF NOT EXISTS project_folders(
@@ -338,6 +347,7 @@ export function deleteProject(projectId: string): void {
     'progress',
     'runs',
     'project_folders',
+    'project_connectors',
   ];
   for (const table of tables) {
     const column = table === 'projects' ? 'id' : 'project_id';
@@ -402,7 +412,12 @@ function appClosedRun(run: Run): Run {
 export function saveRun(run: Run): void {
   const query = `INSERT INTO runs (project_id, task_id, run, updated_at) VALUES (?, ?, ?, ?)
     ON CONFLICT (project_id, task_id) DO UPDATE SET run = excluded.run, updated_at = excluded.updated_at`;
-  db.prepare(query).run(run.projectId, run.taskId, JSON.stringify(run), new Date().toISOString());
+  db.prepare(query).run(
+    run.projectId,
+    run.taskId,
+    JSON.stringify(run.ask?.kind === 'connector' ? { ...run, ask: null } : run),
+    new Date().toISOString(),
+  );
 }
 
 /** The saved last run of each task of a project. */
@@ -866,4 +881,30 @@ export function addProjectFolder(projectId: string, path: string): void {
 
 export function removeProjectFolder(projectId: string, path: string): void {
   db.prepare('DELETE FROM project_folders WHERE project_id = ? AND path = ?').run(projectId, path);
+}
+
+export function listConnectorGrants(projectId: string): ConnectorGrant[] {
+  const rows = db
+    .prepare(
+      'SELECT connector, account, operation FROM project_connectors WHERE project_id = ? ORDER BY connector, account, operation',
+    )
+    .all(projectId);
+  return rows.map((row) => ({
+    connector: String(row.connector),
+    account: String(row.account),
+    operation: String(row.operation),
+  }));
+}
+
+export function rememberConnector(projectId: string, grant: ConnectorGrant): void {
+  db.prepare(
+    'INSERT INTO project_connectors (project_id, connector, account, operation) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING',
+  ).run(projectId, grant.connector, grant.account, grant.operation);
+}
+
+export function revokeConnector(projectId: string, grant: ConnectorGrant): ConnectorGrant[] {
+  db.prepare(
+    'DELETE FROM project_connectors WHERE project_id = ? AND connector = ? AND account = ? AND operation = ?',
+  ).run(projectId, grant.connector, grant.account, grant.operation);
+  return listConnectorGrants(projectId);
 }
