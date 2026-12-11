@@ -30,6 +30,7 @@ const chat = {
   label: 'Task · One',
   activity: null,
   target: { subject: { kind: 'task' as const, id: 'T-1' }, title: 'One' },
+  asking: false,
 };
 
 describe('followProgress', () => {
@@ -72,6 +73,15 @@ describe('followProgress', () => {
 
     items = followProgress(items, live({}));
     expect(items[0]).toMatchObject({ answering: false, activity: null });
+  });
+
+  it('follows a chat that asks the user and stops asking once its answer ends', () => {
+    let items = followProgress([], live({ chats: [chat] }));
+    items = followProgress(items, live({ chats: [{ ...chat, asking: true }] }));
+    expect(items[0]).toMatchObject({ answering: true, asking: true });
+
+    items = followProgress(items, live({}));
+    expect(items[0]).toMatchObject({ answering: false, asking: false });
   });
 
   it('keeps the lines that still run when cleared', () => {

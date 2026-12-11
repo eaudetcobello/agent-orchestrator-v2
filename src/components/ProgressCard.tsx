@@ -3,6 +3,7 @@ import {
   CheckIcon,
   CircleSlashIcon,
   LoaderCircleIcon,
+  MessageCircleQuestionIcon,
   MessageSquareIcon,
   XIcon,
 } from 'lucide-react';
@@ -51,6 +52,8 @@ type ProgressCardProps = {
   onStopRun: (taskId: string) => void;
   /** Answers what a running agent asks. */
   onAnswerAsk: AnswerAsk;
+  /** Opens the dialog that answers what the running agent of the task asks. */
+  onOpenAsk: (taskId: string) => void;
   onStopSequence: () => void;
   /** Shows the task and its milestone on the canvas. */
   onGoToTask: (taskId: string) => void;
@@ -59,11 +62,12 @@ type ProgressCardProps = {
   onClear: () => void;
 };
 
-/** A floating card with the sequences, runs and answering chats whose dialog was closed, newest first. A run that asks for a folder shows it with the agent's reason, and Approve and Deny. The newest line is fully opaque and each older line fades more, by its place in the list. A Clear button at the top drops the lines that no longer run. Clicking a run or sequence line goes to its task on the canvas; clicking a chat line opens its chat again. Nothing renders without lines. */
+/** A floating card with the sequences, runs and answering chats whose dialog was closed, newest first. A line whose agent asks the user something shows a question icon and never fades: a run that asks for a folder shows it with the agent's reason, and Approve and Deny, and clicking a run with questions opens the dialog that answers them. Otherwise the newest line is fully opaque and each older line fades more, by its place in the list. A Clear button at the top drops the lines that no longer run. Clicking a run or sequence line goes to its task on the canvas; clicking a chat line opens its chat again. Nothing renders without lines. */
 export function ProgressCard({
   items,
   onStopRun,
   onAnswerAsk,
+  onOpenAsk,
   onStopSequence,
   onGoToTask,
   onOpenChat,
@@ -76,7 +80,10 @@ export function ProgressCard({
   const lines = newestFirst(items);
   const finished = lines.some((item) => !isBusy(item));
 
-  function opacity(index: number): number {
+  function opacity(item: ProgressItem, index: number): number {
+    if (isAsking(item)) {
+      return 1;
+    }
     return 1 - (index / lines.length) * (1 - MIN_OPACITY);
   }
 
@@ -90,7 +97,7 @@ export function ProgressCard({
     if (item.kind === 'run') {
       return renderRun(item.run);
     }
-    return renderChat(item.label, item.activity, item.answering, item.target);
+    return renderChat(item.label, item.activity, item.answering, item.asking === true, item.target);
   }
 
   function renderSequence(status: ProgressStatus, stopped: boolean): JSX.Element {
@@ -137,9 +144,20 @@ export function ProgressCard({
       outcome = askSummary(asked);
     }
 
+    // Questions do not fit on the line: clicking it opens their dialog.
+    function open(): void {
+      if (asked?.kind === 'questions') {
+        onOpenAsk(run.taskId);
+        return;
+      }
+      onGoToTask(run.taskId);
+    }
+
     return (
       <>
-        {running ? (
+        {asked ? (
+          <MessageCircleQuestionIcon className="size-3 shrink-0 text-primary" />
+        ) : running ? (
           <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
         ) : (
           <StateIcon failed={failed} stopped={run.state === 'stopped'} />
@@ -148,7 +166,7 @@ export function ProgressCard({
           type="button"
           className="min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left hover:underline"
           title={(asked ? askTitle(asked) : failed ? run.error : run.step) || undefined}
-          onClick={() => onGoToTask(run.taskId)}
+          onClick={open}
         >
           <span className="font-medium">
             {running ? DOING[run.kind] : DID[run.kind]} {run.taskId}
@@ -179,11 +197,14 @@ export function ProgressCard({
     label: string,
     activity: string | null,
     answering: boolean,
+    asking: boolean,
     target: ChatTarget,
   ): JSX.Element {
     return (
       <>
-        {answering ? (
+        {answering && asking ? (
+          <MessageCircleQuestionIcon className="size-3 shrink-0 text-primary" />
+        ) : answering ? (
           <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
         ) : (
           <MessageSquareIcon className="size-3 shrink-0 text-muted-foreground" />
@@ -230,7 +251,7 @@ export function ProgressCard({
           <li
             key={item.key}
             className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] transition-opacity"
-            style={{ opacity: opacity(index) }}
+            style={{ opacity: opacity(item, index) }}
           >
             {renderLine(item)}
           </li>
@@ -238,6 +259,17 @@ export function ProgressCard({
       </ul>
     </section>
   );
+}
+
+/** True while the agent of the line waits for the user to answer what it asks. */
+function isAsking(item: ProgressItem): boolean {
+  if (item.kind === 'run') {
+    return item.run.state === 'running' && Boolean(item.run.ask);
+  }
+  if (item.kind === 'chat') {
+    return item.answering && item.asking === true;
+  }
+  return false;
 }
 
 type StateIconProps = {

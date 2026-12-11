@@ -30,6 +30,7 @@ import { ProjectSidebar } from './components/ProjectSidebar';
 import { WorkLogDialog } from './components/WorkLogDialog';
 import { SettingsDialog } from './components/SettingsDialog';
 import { ApprovedFoldersDialog } from './components/ApprovedFoldersDialog';
+import { AskDialog } from './components/Ask';
 import { SlackImportDialog } from './components/SlackImportDialog';
 import { HistoryIcon, SparklesIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -69,13 +70,15 @@ type BackgroundChat = {
   projectId: string;
   target: ChatTarget;
   activity: string | null;
+  /** True while its agent waits for the user to answer what it asks. */
+  asking: boolean;
 };
 
 function isChat(chat: BackgroundChat, projectId: string, subject: ChatSubject): boolean {
   return chat.projectId === projectId && sameSubject(chat.target.subject, subject);
 }
 
-/** Follows a chat event: the end of an answer drops its chat, a new activity replaces the one shown. */
+/** Follows a chat event: the end of an answer drops its chat, a new activity or ask replaces the one shown. */
 function followChatEvent(chats: BackgroundChat[], event: ChatEvent): BackgroundChat[] {
   const index = chats.findIndex((chat) => isChat(chat, event.projectId, event.subject));
   if (index === -1) {
@@ -87,6 +90,9 @@ function followChatEvent(chats: BackgroundChat[], event: ChatEvent): BackgroundC
   }
   if (event.kind === 'activity') {
     return chats.with(index, { ...chats[index], activity: event.activity });
+  }
+  if (event.kind === 'ask') {
+    return chats.with(index, { ...chats[index], asking: event.ask !== null });
   }
   return chats;
 }
@@ -101,6 +107,7 @@ function liveChats(chats: BackgroundChat[], projectId: string | null): LiveChat[
       label: `${CHAT_KINDS[subject.kind].label} · ${title}`,
       activity: background.activity,
       target: background.target,
+      asking: background.asking,
     };
   });
 }
@@ -137,6 +144,8 @@ export default function App(): JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The project whose approved folders are shown, null when the dialog is closed.
   const [foldersProject, setFoldersProject] = useState<Project | null>(null);
+  // The task whose run's ask shows in a dialog, until the ask is answered or ends.
+  const [askTaskId, setAskTaskId] = useState<string | null>(null);
   // How the board draws its arrows, from the settings.
   const [graphLayout, setGraphLayout] = useState<GraphLayout>('overlap');
   // The task or milestone the canvas was last asked to show.
@@ -385,6 +394,10 @@ export default function App(): JSX.Element {
         .catch((error: unknown) => showError('Cannot answer the agent', error));
     }
 
+    function openAsk(taskId: string): void {
+      setAskTaskId(taskId);
+    }
+
     // Merge also comes here: the changes view merges.
     function showChanges(taskId: string): void {
       setChanges({ taskId, mergeCommit: null });
@@ -447,6 +460,7 @@ export default function App(): JSX.Element {
       start,
       stop,
       answerAsk,
+      openAsk,
       showChanges,
       showHistory,
       setStatus,
@@ -458,6 +472,14 @@ export default function App(): JSX.Element {
       chatAboutMilestone: ignore,
     };
   }, [projectId]);
+
+  // The ask of the run whose dialog is open. The dialog closes once the ask ends, so a later ask does not open it again.
+  const shownAsk = askTaskId === null ? null : (runs[askTaskId]?.ask ?? null);
+  useEffect(() => {
+    if (askTaskId !== null && shownAsk === null) {
+      setAskTaskId(null);
+    }
+  }, [askTaskId, shownAsk]);
 
   /** Opens a chat dialog. Its chats leave the progress card, since the dialog shows them. */
   function openChat(target: ChatTarget): void {
@@ -507,6 +529,7 @@ export default function App(): JSX.Element {
       projectId: chatProjectId,
       target,
       activity: conversation.activity,
+      asking: conversation.ask !== null,
     };
     setBackgroundChats((current) => {
       const others = current.filter(
@@ -823,6 +846,14 @@ export default function App(): JSX.Element {
         <SettingsDialog
           onClose={() => setSettingsOpen(false)}
           onSettingsChange={(settings) => setGraphLayout(settings.graphLayout)}
+        />
+      )}
+      {askTaskId !== null && shownAsk && (
+        <AskDialog
+          taskId={askTaskId}
+          ask={shownAsk}
+          onAnswer={actions.answerAsk}
+          onClose={() => setAskTaskId(null)}
         />
       )}
       {foldersProject && (

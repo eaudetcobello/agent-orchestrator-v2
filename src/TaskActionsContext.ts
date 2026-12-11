@@ -9,6 +9,8 @@ export type TaskActions = {
   stop(taskId: string): void;
   /** Answers what a running agent asks. */
   answerAsk(askId: string, answer: AskAnswer): void;
+  /** Opens the dialog that answers what the running agent of the task asks. */
+  openAsk(taskId: string): void;
   /** Shows the changes of the task branch: before Merge, from which the user merges it, or after its last merge. */
   showChanges(taskId: string): void;
   /** Shows the user's actions on the task and the merges of its branch. */
@@ -33,6 +35,7 @@ export const TaskActionsContext = createContext<TaskActions>({
   start: ignore,
   stop: ignore,
   answerAsk: ignore,
+  openAsk: ignore,
   showChanges: ignore,
   showHistory: ignore,
   setStatus: ignore,

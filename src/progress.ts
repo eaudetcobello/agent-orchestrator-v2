@@ -6,6 +6,8 @@ export type LiveChat = {
   label: string;
   activity: string | null;
   target: ChatTarget;
+  /** True while the agent waits for the user to answer what it asks. */
+  asking: boolean;
 };
 
 /** What runs now in a project: its last sequence, its runs and its answering chats whose dialog was closed. */
@@ -105,12 +107,17 @@ function followChat(items: ProgressItem[], chat: LiveChat): ProgressItem[] {
     activity: chat.activity,
     target: chat.target,
     answering: true,
+    asking: chat.asking,
   };
 
   if (existing?.kind !== 'chat' || !existing.answering) {
     return addOnTop(items, line);
   }
-  if (existing.activity !== chat.activity || existing.label !== chat.label) {
+  const changed =
+    existing.activity !== chat.activity ||
+    existing.label !== chat.label ||
+    existing.asking !== chat.asking;
+  if (changed) {
     return replace(items, { ...line, order: existing.order });
   }
   return items;
@@ -127,7 +134,7 @@ function endChats(items: ProgressItem[], chats: LiveChat[]): ProgressItem[] {
 
   return items.map((item) => {
     if (item.kind === 'chat' && item.answering && !liveKeys.has(item.key)) {
-      return { ...item, answering: false, activity: null };
+      return { ...item, answering: false, activity: null, asking: false };
     }
     return item;
   });

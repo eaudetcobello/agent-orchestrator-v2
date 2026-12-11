@@ -518,6 +518,7 @@ export function TaskGraph({
                 items={progress}
                 onStopRun={actions.stop}
                 onAnswerAsk={actions.answerAsk}
+                onOpenAsk={actions.openAsk}
                 onStopSequence={onStopSequence}
                 onGoToTask={goToTask}
                 onOpenChat={onChat}

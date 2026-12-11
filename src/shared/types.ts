@@ -269,6 +269,8 @@ export type ProgressItem =
       target: ChatTarget;
       /** False once the answer ended or the chat dialog opened again. */
       answering: boolean;
+      /** True while the agent waits for the user to answer what it asks. Absent in lines saved before asks. */
+      asking?: boolean;
     };
 
 /** True when both subjects name the same task or the same milestone. */

@@ -13,6 +13,7 @@ import {
   GitMergeIcon,
   HistoryIcon,
   LoaderCircleIcon,
+  MessageCircleQuestionIcon,
   MessageSquareIcon,
   OctagonX,
   TriangleAlertIcon,
@@ -30,6 +31,7 @@ import {
 } from '../shared/types';
 import { milestoneBranch } from '../shared/branches';
 import { askTitle, FolderAnswerButtons, folderName } from './Ask';
+import { askSummary } from '../shared/asks';
 import { taskReadiness } from '../shared/readiness';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -128,7 +130,7 @@ type RunStatusProps = {
   run: Run;
 };
 
-// The status line of a node: the folder a running agent asks for, its last step, or how the last run ended.
+// The status line of a node: what a running agent asks, its last step, or how the last run ended.
 function RunStatus({ task, run }: RunStatusProps): JSX.Element {
   const actions = useContext(TaskActionsContext);
   const name = RUN_NAMES[run.kind];
@@ -145,6 +147,28 @@ function RunStatus({ task, run }: RunStatusProps): JSX.Element {
           onAnswer={actions.answerAsk}
           buttonClassName="nodrag nopan h-4 rounded-sm px-1.5 text-[10px]"
         />
+      </>
+    );
+  }
+
+  if (run.state === 'running' && run.ask?.kind === 'questions') {
+    const asked = run.ask;
+    return (
+      <>
+        <MessageCircleQuestionIcon className="size-3 shrink-0 text-primary" />
+        <span className="min-w-0 flex-1 cursor-help truncate" title={askTitle(asked)}>
+          {askSummary(asked)}
+        </span>
+        <Button
+          size="xs"
+          className="nodrag nopan h-4 shrink-0 rounded-sm px-1.5 text-[10px]"
+          onClick={(event) => {
+            event.stopPropagation();
+            actions.openAsk(task.id);
+          }}
+        >
+          Answer
+        </Button>
       </>
     );
   }

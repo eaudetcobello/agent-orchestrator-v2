@@ -385,9 +385,7 @@ export function ChatPanel({
             activity={conversation?.activity ?? null}
           />
         ))}
-        {conversation?.ask?.kind === 'folder' && (
-          <AskCard ask={conversation.ask} onAnswer={answerAsk} />
-        )}
+        {conversation?.ask && <AskCard ask={conversation.ask} onAnswer={answerAsk} />}
       </div>
 
       <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
