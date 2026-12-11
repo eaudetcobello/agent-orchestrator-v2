@@ -140,7 +140,9 @@ export function ProgressCard({
     const failed = run.state === 'failed';
     const asked = running ? run.ask : null;
     let outcome = run.state === 'running' ? run.step || 'Starting...' : ENDED[run.state];
-    if (asked) {
+    if (running && run.stopRequested) {
+      outcome = 'Stopping...';
+    } else if (asked) {
       outcome = askSummary(asked);
     }
 
@@ -176,7 +178,7 @@ export function ProgressCard({
             · {outcome}
           </span>
         </button>
-        {running && (
+        {running && !run.stopRequested && (
           <StopButton label={`Stop ${run.taskId}`} onStop={() => onStopRun(run.taskId, run.id)} />
         )}
         {asked?.kind === 'folder' && (

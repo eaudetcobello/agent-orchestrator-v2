@@ -214,11 +214,25 @@ function RunStatus({ task, run, showChangesOnly }: RunStatusProps): JSX.Element 
     );
   }
 
+  if (run.state === 'running' && run.stopRequested) {
+    return (
+      <>
+        <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-muted-foreground" />
+        <span
+          className="min-w-0 flex-1 truncate text-muted-foreground"
+          title="The agent is ending. Changes made so far stay in place."
+        >
+          Stopping {name.toLowerCase()}...
+        </span>
+      </>
+    );
+  }
+
   if (run.state === 'running') {
     return (
       <>
         <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />
-        <span className="shimmer min-w-0 flex-1 truncate" title={run.step || undefined}>
+        <span className="shimmer min-w-0 flex-1 truncate" title={runningTitle(run)}>
           {run.step || 'Starting...'}
         </span>
         <Button
@@ -287,6 +301,22 @@ function RunStatus({ task, run, showChangesOnly }: RunStatusProps): JSX.Element 
       )}
     </>
   );
+}
+
+/** The hover text of a running status line: when the run started, then its last step. */
+function runningTitle(run: Run): string | undefined {
+  const lines: string[] = [];
+  if (run.startedAt !== null) {
+    const time = new Date(run.startedAt).toLocaleTimeString(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    lines.push(`${RUN_NAMES[run.kind]} started at ${time}`);
+  }
+  if (run.step !== '') {
+    lines.push(run.step);
+  }
+  return lines.length === 0 ? undefined : lines.join('\n');
 }
 
 /** Where Merge brings a task: its milestone branch, otherwise the project's current branch. */
