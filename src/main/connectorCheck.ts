@@ -30,6 +30,7 @@ export async function checkConnectors(): Promise<ConnectorStatus[]> {
   });
 
   // The session needs a prompt stream to start; this one sends nothing and ends with the check, so no model turn runs.
+  // oxlint-disable-next-line require-yield
   async function* noMessages(): AsyncGenerator<SDKUserMessage> {
     await finished;
   }
