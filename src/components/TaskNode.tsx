@@ -172,7 +172,7 @@ type RunStatusProps = {
 };
 
 // The status line of a node: what a running agent asks, its last step, or how the last run ended.
-function RunStatus({ task, run, showChangesOnly }: RunStatusProps): JSX.Element {
+export function RunStatus({ task, run, showChangesOnly }: RunStatusProps): JSX.Element {
   const actions = useContext(TaskActionsContext);
   const name = RUN_NAMES[run.kind];
 

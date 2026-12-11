@@ -106,6 +106,13 @@ describe('taskReadiness', () => {
     expect(readiness.merge).not.toBeNull();
   });
 
+  it('keeps research and start refused while a stop is pending', () => {
+    const readiness = taskReadiness(task(), run({ state: 'running', stopRequested: true }));
+
+    expect(readiness.research?.reason).toBe('running');
+    expect(readiness.start?.reason).toBe('running');
+  });
+
   it('allows merge of a done work run with a branch, and refuses research until it is merged', () => {
     const readiness = taskReadiness(task(), run({ branch: 'TASK-1-a-task' }));
 
