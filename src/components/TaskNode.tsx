@@ -331,7 +331,7 @@ type TaskMenuProps = {
 };
 
 // The overflow menu of a node: every agent action, available or not, and the research and work models.
-function TaskMenu({ task, models, readiness }: TaskMenuProps): JSX.Element {
+export function TaskMenu({ task, models, readiness }: TaskMenuProps): JSX.Element {
   const actions = useContext(TaskActionsContext);
   const kinds: ModelKind[] = ['research', 'work'];
 

@@ -27,7 +27,7 @@ See [Design behind the task experience](docs/task-design.md) for the proposed mo
 
 ### Task cards
 
-- [ ] Show one primary action for the current state. Move model selection and less common actions into the overflow menu. — [Readiness and recommendations](docs/task-design.md#readiness-and-recommendations)
+- [x] Show one primary action for the current state. Move model selection and less common actions into the overflow menu. — [Readiness and recommendations](docs/task-design.md#readiness-and-recommendations)
 
 | Task state | Primary action |
 | --- | --- |
