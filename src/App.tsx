@@ -74,6 +74,10 @@ type BackgroundChat = {
   asking: boolean;
 };
 
+function chatKey(projectId: string, subject: ChatSubject): string {
+  return `${projectId}:${subject.kind}:${subject.id}`;
+}
+
 function isChat(chat: BackgroundChat, projectId: string, subject: ChatSubject): boolean {
   return chat.projectId === projectId && sameSubject(chat.target.subject, subject);
 }
@@ -481,18 +485,31 @@ export default function App(): JSX.Element {
     }
   }, [askTaskId, shownAsk]);
 
+  // The chats a dialog shows now, by chatKey. A chat closed and shown again before its answer loads stays out of the progress card.
+  const shownChats = useRef(new Set<string>());
+
+  /** A dialog shows the chat: it leaves the progress card. */
+  function showChat(chatProjectId: string, target: ChatTarget): void {
+    shownChats.current.add(chatKey(chatProjectId, target.subject));
+    setBackgroundChats((current) =>
+      current.filter((background) => !isChat(background, chatProjectId, target.subject)),
+    );
+  }
+
+  /** No dialog shows the chat anymore: it goes to the progress card while its agent answers. */
+  function hideChat(chatProjectId: string, target: ChatTarget): void {
+    shownChats.current.delete(chatKey(chatProjectId, target.subject));
+    keepIfAnswering(chatProjectId, target).catch(console.error);
+  }
+
   /** Opens a chat dialog. Its chats leave the progress card, since the dialog shows them. */
   function openChat(target: ChatTarget): void {
     if (project === null) {
       return;
     }
-    const panels = chatPanels(project.id, project.name, target);
-    const openedId = project.id;
-    setBackgroundChats((current) =>
-      current.filter(
-        (background) => !panels.some((panel) => isChat(background, openedId, panel.subject)),
-      ),
-    );
+    for (const panel of chatPanels(project.id, project.name, target)) {
+      showChat(project.id, panel);
+    }
     setChat(target);
   }
 
@@ -510,9 +527,8 @@ export default function App(): JSX.Element {
   /** Closes the chat dialog. Its chats that still answer go to the progress card. */
   function closeChat(): void {
     if (chat !== null && project !== null) {
-      const panels = chatPanels(project.id, project.name, chat);
-      for (const panel of panels) {
-        keepIfAnswering(project.id, panel).catch(console.error);
+      for (const panel of chatPanels(project.id, project.name, chat)) {
+        hideChat(project.id, panel);
       }
     }
     setChat(null);
@@ -521,7 +537,7 @@ export default function App(): JSX.Element {
   // An answer that ends before the conversation loads sends its end event after it, so the chat never stays in the list.
   async function keepIfAnswering(chatProjectId: string, target: ChatTarget): Promise<void> {
     const conversation = await window.electronAPI.getChat(chatProjectId, target.subject);
-    if (!conversation.answering) {
+    if (!conversation.answering || shownChats.current.has(chatKey(chatProjectId, target.subject))) {
       return;
     }
 
@@ -537,6 +553,34 @@ export default function App(): JSX.Element {
       );
       return [...others, kept];
     });
+  }
+
+  // The plan view and the changes view hold the plan chat and the changes chat of their task. Closing the view, or a review moving to the next plan, sends a chat that still answers to the progress card.
+  const planTaskId = review === null ? null : (review.queue[review.index] ?? null);
+  const changesTaskId = changes?.taskId ?? null;
+  useEffect(() => showEmbeddedChat('plan', planTaskId), [projectId, planTaskId]);
+  useEffect(() => showEmbeddedChat('changes', changesTaskId), [projectId, changesTaskId]);
+
+  /** Shows the chat of a view while the view is open. Returns the effect cleanup that hides it. */
+  function showEmbeddedChat(
+    kind: 'plan' | 'changes',
+    taskId: string | null,
+  ): (() => void) | undefined {
+    if (projectId === null || taskId === null) {
+      return undefined;
+    }
+
+    const viewProjectId = projectId;
+    const target: ChatTarget = {
+      subject: { kind, id: taskId },
+      title: taskTitle(taskId) ?? taskId,
+    };
+    showChat(viewProjectId, target);
+
+    function hide(): void {
+      hideChat(viewProjectId, target);
+    }
+    return hide;
   }
 
   /** The progress card rows of the selected project's answering chats whose dialog was closed. */
