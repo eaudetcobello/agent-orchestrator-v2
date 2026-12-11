@@ -31,8 +31,8 @@ import {
   saveChatSession,
   setChatModel as saveChatModel,
 } from './db';
-import type { FolderServer } from './folders';
-import { folderServer } from './folders';
+import type { AskTools } from './askTools';
+import { askTools } from './askTools';
 import { chatDefaultModel, chatModel } from './settings';
 import { isBusy, RunConflictError } from './runs';
 
@@ -138,7 +138,7 @@ function chatSetup(
   project: Project,
   subject: ChatSubject,
   changes: ChangesContext | null,
-  folders: FolderServer,
+  asks: AskTools,
 ): Options {
   const model = chatModel(project.id, subject);
   switch (subject.kind) {
@@ -146,24 +146,19 @@ function chatSetup(
       const sessionId = hasOwnPlanSession(project.id, subject.id)
         ? getChatSession(project.id, subject)
         : (getTaskSession(project.id, subject.id)?.sessionId ?? null);
-      return chatOptions(project.path, sessionId, model, folders);
+      return chatOptions(project.path, sessionId, model, asks);
     }
     case 'changes':
       // The cwd stays the project root, as in a read-only answer, so the session resumes once the worktree is gone.
       if (changes?.editable) {
-        return projectChatOptions(
-          project.path,
-          getChatSession(project.id, subject),
-          model,
-          folders,
-        );
+        return projectChatOptions(project.path, getChatSession(project.id, subject), model, asks);
       }
-      return chatOptions(project.path, getChatSession(project.id, subject), model, folders);
+      return chatOptions(project.path, getChatSession(project.id, subject), model, asks);
     case 'task':
     case 'milestone':
-      return chatOptions(project.path, getChatSession(project.id, subject), model, folders);
+      return chatOptions(project.path, getChatSession(project.id, subject), model, asks);
     case 'project':
-      return projectChatOptions(project.path, getChatSession(project.id, subject), model, folders);
+      return projectChatOptions(project.path, getChatSession(project.id, subject), model, asks);
   }
 }
 
@@ -208,8 +203,8 @@ export function sendChatMessage(
     throw new RunConflictError(subject.id);
   }
 
-  function setup(folders: FolderServer): Options {
-    return chatSetup(project, subject, changes, folders);
+  function setup(asks: AskTools): Options {
+    return chatSetup(project, subject, changes, asks);
   }
   return startAnswer(
     project,
@@ -229,21 +224,21 @@ export function sendMilestonePrMessage(
 ): Conversation {
   const subject: ChatSubject = { kind: 'milestone', id: milestoneId };
 
-  function setup(folders: FolderServer): Options {
+  function setup(asks: AskTools): Options {
     const model = chatModel(project.id, subject);
-    return milestonePrOptions(project.path, getChatSession(project.id, subject), model, folders);
+    return milestonePrOptions(project.path, getChatSession(project.id, subject), model, asks);
   }
   const prompt = milestonePrPrompt({ milestoneId, branch, root: project.path, base });
   return startAnswer(project, subject, `Open the pull request of ${branch}`, prompt, setup);
 }
 
-/** Adds the user message `shown` and an empty answer to a conversation, then streams the agent's answer to `prompt`, with the options `setup` gives once the chat's model is pinned. Its request_folder tool asks in this chat. Throws ChatBusyError while the agent answers. */
+/** Adds the user message `shown` and an empty answer to a conversation, then streams the agent's answer to `prompt`, with the options `setup` gives once the chat's model is pinned. Its request_folder and AskUserQuestion ask in this chat. Throws ChatBusyError while the agent answers. */
 function startAnswer(
   project: Project,
   subject: ChatSubject,
   shown: string,
   prompt: string,
-  setup: (folders: FolderServer) => Options,
+  setup: (asks: AskTools) => Options,
 ): Conversation {
   const entry = chatEntry(project.id, subject);
   const { conversation } = entry;
@@ -281,8 +276,8 @@ function startAnswer(
     asks.abort();
   }
   controller.signal.addEventListener('abort', endAsks, { once: true });
-  const folders = folderServer(project.id, { kind: 'chat', subject }, asks.signal);
-  const options = setup(folders);
+  const tools = askTools(project.id, { kind: 'chat', subject }, asks.signal);
+  const options = setup(tools);
 
   let stream: AsyncIterable<SDKMessage> | undefined;
   try {

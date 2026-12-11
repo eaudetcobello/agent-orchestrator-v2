@@ -12,7 +12,9 @@ import {
   workOptions,
 } from './claude';
 import { open } from './db';
-import { FOLDER_SERVER, FOLDER_TOOL, folderServer } from './folders';
+import { askTools } from './askTools';
+import { FOLDER_SERVER, FOLDER_TOOL } from './folders';
+import { QUESTIONS_TOOL } from './questions';
 
 // The milestone PR options read the connector settings from the database.
 let folder: string;
@@ -28,11 +30,7 @@ afterAll(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-const folders = folderServer(
-  'project-1',
-  { kind: 'run', taskId: 'TASK-1' },
-  new AbortController().signal,
-);
+const asks = askTools('project-1', { kind: 'run', taskId: 'TASK-1' }, new AbortController().signal);
 
 /** The text the options append to the system prompt. */
 function appended(options: Options): string {
@@ -45,28 +43,41 @@ function appended(options: Options): string {
 
 /** The options of each kind of agent that works on a project. */
 const everyAgent: [string, () => Options][] = [
-  ['research run', () => researchOptions('/repo', null, folders)],
-  ['work run', () => workOptions('/repo', '/repo/.worktrees/task-1', null, folders)],
-  ['plan, task, changes and milestone chat', () => chatOptions('/repo', null, null, folders)],
-  ['project chat', () => projectChatOptions('/repo', null, null, folders)],
-  ['milestone PR chat', () => milestonePrOptions('/repo', null, null, folders)],
+  ['research run', () => researchOptions('/repo', null, asks)],
+  ['work run', () => workOptions('/repo', '/repo/.worktrees/task-1', null, asks)],
+  ['plan, task, changes and milestone chat', () => chatOptions('/repo', null, null, asks)],
+  ['project chat', () => projectChatOptions('/repo', null, null, asks)],
+  ['milestone PR chat', () => milestonePrOptions('/repo', null, null, asks)],
 ];
 
 describe('the request_folder tool', () => {
   it.each(everyAgent)('is given to the %s, with the rule in its system prompt', (_name, build) => {
     const options = build();
-    expect(options.mcpServers?.[FOLDER_SERVER]).toBe(folders);
+    expect(options.mcpServers?.[FOLDER_SERVER]).toBe(asks.folders);
     expect(appended(options)).toContain('request_folder');
   });
 
-  it('is allowed in the dontAsk research runs and chats', () => {
-    expect(researchOptions('/repo', null, folders).allowedTools).toContain(FOLDER_TOOL);
-    expect(chatOptions('/repo', null, null, folders).allowedTools).toContain(FOLDER_TOOL);
+  it('is allowed in the research runs and read-only chats', () => {
+    expect(researchOptions('/repo', null, asks).allowedTools).toContain(FOLDER_TOOL);
+    expect(chatOptions('/repo', null, null, asks).allowedTools).toContain(FOLDER_TOOL);
   });
 
   it('leaves work runs on bypassPermissions', () => {
-    expect(workOptions('/repo', '/repo/.worktrees/task-1', null, folders).permissionMode).toBe(
+    expect(workOptions('/repo', '/repo/.worktrees/task-1', null, asks).permissionMode).toBe(
       'bypassPermissions',
     );
+  });
+});
+
+describe('AskUserQuestion', () => {
+  it.each(everyAgent)('reaches the canUseTool of the ask tools in the %s', (_name, build) => {
+    const options = build();
+    expect(options.canUseTool).toBe(asks.canUseTool);
+    expect(options.permissionMode).not.toBe('dontAsk');
+  });
+
+  it('is a tool of the research runs and read-only chats', () => {
+    expect(researchOptions('/repo', null, asks).tools).toContain(QUESTIONS_TOOL);
+    expect(chatOptions('/repo', null, null, asks).tools).toContain(QUESTIONS_TOOL);
   });
 });

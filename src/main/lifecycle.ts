@@ -6,7 +6,7 @@ import { getTask, listTasks, setTaskStatus } from './backlog';
 import { isAnswering } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
 import { findMerge, lastMerge, saveMerge, saveResearch } from './db';
-import { folderServer } from './folders';
+import { askTools } from './askTools';
 import { taskModel } from './settings';
 import { getRun, markMerged, reserveTask, restoreRun, startRun } from './runs';
 import { createTaskBranches } from './taskBranches';
@@ -99,9 +99,9 @@ async function startResearch(project: Project, taskId: string, cause: WorkLogCau
     }
   }
 
-  // Stopping the run also cancels a folder request waiting for the user.
+  // Stopping the run also cancels an ask waiting for the user.
   const controller = new AbortController();
-  const folders = folderServer(project.id, { kind: 'run', taskId: task.id }, controller.signal);
+  const asks = askTools(project.id, { kind: 'run', taskId: task.id }, controller.signal);
 
   return startRun({
     projectId: project.id,
@@ -109,7 +109,7 @@ async function startResearch(project: Project, taskId: string, cause: WorkLogCau
     kind: 'research',
     cause,
     prompt: researchPrompt(task.id),
-    options: { ...researchOptions(project.path, model, folders), abortController: controller },
+    options: { ...researchOptions(project.path, model, asks), abortController: controller },
     check: checkNewPlan,
     onDone: saveSession,
   });
@@ -157,9 +157,9 @@ async function startWork(project: Project, taskId: string, cause: WorkLogCause):
   });
   const model = taskModel(project.id, task.id, 'work');
 
-  // Stopping the run also cancels a folder request waiting for the user.
+  // Stopping the run also cancels an ask waiting for the user.
   const controller = new AbortController();
-  const folders = folderServer(project.id, { kind: 'run', taskId: task.id }, controller.signal);
+  const asks = askTools(project.id, { kind: 'run', taskId: task.id }, controller.signal);
 
   return startRun({
     projectId: project.id,
@@ -168,7 +168,7 @@ async function startWork(project: Project, taskId: string, cause: WorkLogCause):
     cause,
     prompt,
     options: {
-      ...workOptions(project.path, worktree.path, model, folders),
+      ...workOptions(project.path, worktree.path, model, asks),
       abortController: controller,
     },
     check: checkFinished,

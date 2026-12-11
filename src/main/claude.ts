@@ -6,8 +6,9 @@ import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
 import { agentPath, backlogCommand, claudeBinary } from './binaries';
 import { connectorMcpOptions } from './connectors';
-import type { FolderServer } from './folders';
+import type { AskTools } from './askTools';
 import { FOLDER_SERVER, FOLDER_TOOL } from './folders';
+import { QUESTIONS_TOOL } from './questions';
 import folderAccessPromptRaw from './prompts/folder-access.md?raw';
 import researchPromptRaw from './prompts/research.md?raw';
 import planChatPromptRaw from './prompts/plan-chat.md?raw';
@@ -175,17 +176,18 @@ function backlogServer(root: string): NonNullable<Options['mcpServers']>[string]
   return { command: backlogCommand(), args: ['mcp', 'start', '--cwd', root] };
 }
 
-/** The SDK options of a research run in the project at root: read and search tools, the backlog, Loom and request_folder, nothing else. Read, Glob and Grep reach any path, so request_folder is a rule of the prompt, not a permission. A null model leaves the Claude Code default. */
-export function researchOptions(root: string, model: Model | null, folders: FolderServer): Options {
+/** The SDK options of a research run in the project at root: read and search tools, the backlog, Loom, request_folder and AskUserQuestion, nothing else. Read, Glob and Grep reach any path, so request_folder is a rule of the prompt, not a permission. The default permission mode sends AskUserQuestion to `asks.canUseTool`, which denies every other call that is not allowed (dontAsk would deny AskUserQuestion). A null model leaves the Claude Code default. */
+export function researchOptions(root: string, model: Model | null, asks: AskTools): Options {
   return {
-    tools: RESEARCH_TOOLS,
+    tools: [...RESEARCH_TOOLS, QUESTIONS_TOOL],
     cwd: root,
     allowedTools: [...RESEARCH_TOOLS, ...RESEARCH_BACKLOG_TOOLS, 'mcp__loom', FOLDER_TOOL],
-    permissionMode: 'dontAsk',
+    permissionMode: 'default',
+    canUseTool: asks.canUseTool,
     mcpServers: {
       backlog: backlogServer(root),
       loom: { type: 'http', url: LOOM_MCP_URL },
-      [FOLDER_SERVER]: folders,
+      [FOLDER_SERVER]: asks.folders,
     },
     strictMcpConfig: true,
     settingSources: [],
@@ -201,9 +203,9 @@ export function chatOptions(
   root: string,
   sessionId: string | null,
   model: Model | null,
-  folders: FolderServer,
+  asks: AskTools,
 ): Options {
-  const options = researchOptions(root, model, folders);
+  const options = researchOptions(root, model, asks);
   return {
     ...options,
     allowedTools: [...(options.allowedTools ?? []), ...CHAT_BACKLOG_TOOLS],
@@ -217,17 +219,19 @@ export function projectChatOptions(
   root: string,
   sessionId: string | null,
   model: Model | null,
-  folders: FolderServer,
+  asks: AskTools,
 ): Options {
   return {
     cwd: root,
     tools: { type: 'preset', preset: 'claude_code' },
     permissionMode: 'bypassPermissions',
     allowDangerouslySkipPermissions: true,
+    // AskUserQuestion reaches canUseTool even under bypassPermissions.
+    canUseTool: asks.canUseTool,
     mcpServers: {
       backlog: backlogServer(root),
       loom: { type: 'http', url: LOOM_MCP_URL },
-      [FOLDER_SERVER]: folders,
+      [FOLDER_SERVER]: asks.folders,
     },
     strictMcpConfig: true,
     settingSources: [],
@@ -245,9 +249,9 @@ export function milestonePrOptions(
   root: string,
   sessionId: string | null,
   model: Model | null,
-  folders: FolderServer,
+  asks: AskTools,
 ): Options {
-  const options = projectChatOptions(root, sessionId, model, folders);
+  const options = projectChatOptions(root, sessionId, model, asks);
   const connectors = connectorMcpOptions();
   return {
     ...options,
@@ -307,17 +311,19 @@ export function workOptions(
   root: string,
   worktree: string,
   model: Model | null,
-  folders: FolderServer,
+  asks: AskTools,
 ): Options {
   return {
     cwd: worktree,
     tools: { type: 'preset', preset: 'claude_code' },
     permissionMode: 'bypassPermissions',
     allowDangerouslySkipPermissions: true,
+    // AskUserQuestion reaches canUseTool even under bypassPermissions.
+    canUseTool: asks.canUseTool,
     mcpServers: {
       backlog: backlogServer(root),
       loom: { type: 'http', url: LOOM_MCP_URL },
-      [FOLDER_SERVER]: folders,
+      [FOLDER_SERVER]: asks.folders,
     },
     strictMcpConfig: true,
     settingSources: [],
