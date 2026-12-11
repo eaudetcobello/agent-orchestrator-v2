@@ -3,11 +3,13 @@ import { type CSSProperties, type JSX, type MouseEvent, useContext, type ReactNo
 import {
   ArchiveIcon,
   CheckCheckIcon,
-  CheckIcon,
   CircleCheckIcon,
+  ClipboardCheckIcon,
   CpuIcon,
+  EllipsisIcon,
   EyeIcon,
   EyeOffIcon,
+  FileSearchIcon,
   FlagIcon,
   FocusIcon,
   FolderLockIcon,
@@ -18,6 +20,7 @@ import {
   MessageCircleQuestionIcon,
   MessageSquareIcon,
   OctagonX,
+  PlayIcon,
   TriangleAlertIcon,
   XIcon,
 } from 'lucide-react';
@@ -34,7 +37,14 @@ import {
 import { milestoneBranch } from '../shared/branches';
 import { askTitle, FolderAnswerButtons, folderName } from './Ask';
 import { askSummary } from '../shared/asks';
-import { pendingBranch, taskReadiness, type Refusal, type TaskChats } from '../shared/readiness';
+import {
+  pendingBranch,
+  primaryAction,
+  type Readiness,
+  type Refusal,
+  type TaskChats,
+  taskReadiness,
+} from '../shared/readiness';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';
 import { Card } from '@/components/ui/card';
@@ -56,10 +66,13 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuLabel,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
@@ -98,42 +111,14 @@ function modelName(model: Model | null): string {
   return model ? MODEL_NAMES[model] : 'Default';
 }
 
-// One letter per model on the button, a dash for the default.
-function modelLetter(model: Model | null): string {
-  return model ? MODEL_NAMES[model][0] : '–';
-}
-
 function stopPropagation(event: MouseEvent): void {
   event.stopPropagation();
-}
-
-// The hint of an allowed Review button: where the plan stands.
-function reviewTitle(task: BacklogTask): string {
-  if (task.planApproved) {
-    return 'The plan is approved. Click to read it again.';
-  }
-  if (task.planDisapproved) {
-    return 'The plan is disapproved. Click to read it again.';
-  }
-  return 'Read the plan, then approve it';
-}
-
-// The hint of an allowed Start button: whether the work is done, waiting for Merge, or not started.
-function startTitle(task: BacklogTask, unmerged: boolean): string | undefined {
-  if (isDone(task.status)) {
-    return 'The task is Done. Click to work on it again.';
-  }
-  if (unmerged) {
-    return 'The work is done. Merge it, or click to work on it again.';
-  }
-  return undefined;
 }
 
 type TaskButtonProps = {
   label: string;
   refusal: Refusal | null;
   className: string;
-  title?: string;
   children: ReactNode;
   onClick(event: MouseEvent): void;
 };
@@ -142,7 +127,6 @@ function TaskButton({
   label,
   refusal,
   className,
-  title,
   children,
   onClick,
 }: TaskButtonProps): JSX.Element {
@@ -152,7 +136,6 @@ function TaskButton({
       size="xs"
       className={className}
       disabled={refusal !== null}
-      title={refusal ? undefined : title}
       onClick={onClick}
     >
       {children}
@@ -311,53 +294,79 @@ function mergeTargetName(task: BacklogTask): string {
   return task.milestone === null ? 'the current branch' : milestoneBranch(task.milestone);
 }
 
-type ModelMenuProps = {
-  taskId: string;
+type TaskMenuProps = {
+  task: BacklogTask;
   models: TaskModels;
+  readiness: Readiness;
 };
 
-// The model button of a node: shows the research and work models, and chooses them.
-function ModelMenu({ taskId, models }: ModelMenuProps): JSX.Element {
+// The overflow menu of a node: every agent action, available or not, and the research and work models.
+function TaskMenu({ task, models, readiness }: TaskMenuProps): JSX.Element {
   const actions = useContext(TaskActionsContext);
   const kinds: ModelKind[] = ['research', 'work'];
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {/* Stays enabled during a run: a change applies to the next run. */}
         <Button
           variant="ghost"
-          size="xs"
-          className="nodrag nopan ml-auto h-6 gap-0.5 px-1 text-[11px] text-muted-foreground"
-          aria-label="Models"
-          title={`Research model: ${modelName(models.research)}\nWork model: ${modelName(models.work)}`}
+          size="icon-xs"
+          className="nodrag nopan ml-auto text-muted-foreground"
+          aria-label="More actions"
+          title="More actions"
           onClick={stopPropagation}
         >
-          <CpuIcon className="size-3" />
-          {modelLetter(models.research)}/{modelLetter(models.work)}
+          <EllipsisIcon />
         </Button>
       </DropdownMenuTrigger>
       {/* The portal still bubbles React events up to the node. */}
-      <DropdownMenuContent align="end" className="min-w-40" onClick={stopPropagation}>
-        {kinds.map((kind, index) => (
-          <div key={kind}>
-            {index > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel>{KIND_NAMES[kind]} model</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={models[kind] ?? DEFAULT_VALUE}
-              onValueChange={(value) => {
-                const model = value === DEFAULT_VALUE ? null : (value as Model);
-                actions.setModel(taskId, kind, model);
-              }}
-            >
-              <DropdownMenuRadioItem value={DEFAULT_VALUE}>Default</DropdownMenuRadioItem>
-              {MODELS.map((model) => (
-                <DropdownMenuRadioItem key={model} value={model}>
-                  {MODEL_NAMES[model]}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </div>
+      <DropdownMenuContent align="end" className="min-w-44" onClick={stopPropagation}>
+        <DropdownMenuItem
+          disabled={readiness.research !== null}
+          onSelect={() => actions.research(task.id)}
+        >
+          <FileSearchIcon />
+          {task.hasPlan ? 'Research again' : 'Create plan'}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={readiness.review !== null}
+          onSelect={() => actions.review(task.id)}
+        >
+          <ClipboardCheckIcon />
+          Review plan
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={readiness.start !== null}
+          onSelect={() => actions.start(task.id)}
+        >
+          <PlayIcon />
+          Start work
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {kinds.map((kind) => (
+          <DropdownMenuSub key={kind}>
+            <DropdownMenuSubTrigger>
+              <CpuIcon />
+              {KIND_NAMES[kind]} model: {modelName(models[kind])}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent onClick={stopPropagation}>
+              {/* Stays enabled during a run: a change applies to the next run. */}
+              <DropdownMenuRadioGroup
+                value={models[kind] ?? DEFAULT_VALUE}
+                onValueChange={(value) => {
+                  const model = value === DEFAULT_VALUE ? null : (value as Model);
+                  actions.setModel(task.id, kind, model);
+                }}
+              >
+                <DropdownMenuRadioItem value={DEFAULT_VALUE}>Default</DropdownMenuRadioItem>
+                {MODELS.map((model) => (
+                  <DropdownMenuRadioItem key={model} value={model}>
+                    {MODEL_NAMES[model]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -378,9 +387,8 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
   const models = data.models ?? { research: null, work: null };
   const done = isDone(task.status);
   const readiness = taskReadiness(task, run, data.chats);
-  // The work step looks done once a work run waits for Merge or the task is Done.
+  const primary = primaryAction(task, run);
   const unmerged = pendingBranch(run) !== null;
-  const worked = unmerged || done;
   const folded = hiddenCount > 0;
 
   const actions = useContext(TaskActionsContext);
@@ -480,46 +488,44 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
               className="nodrag nopan mt-auto flex cursor-default gap-1"
               onClick={stopPropagation}
             >
+              {/* Stop, Answer and the changes stay in the status line, so the row shows only the plan and work steps. */}
               <TooltipProvider delayDuration={200}>
-                {/* With a plan the step looks done but stays clickable, to research again. */}
-                <TaskButton
-                  label="Research"
-                  refusal={readiness.research}
-                  className={cn(
-                    'h-6 px-2 text-[11px]',
-                    task.hasPlan && 'gap-1 text-muted-foreground',
-                  )}
-                  title={
-                    task.hasPlan ? 'The task has a plan. Click to research it again.' : undefined
-                  }
-                  onClick={handleResearch}
-                >
-                  {task.hasPlan && <CheckIcon className="size-3 text-success" />}
-                </TaskButton>
-                <TaskButton
-                  label="Review"
-                  refusal={readiness.review}
-                  className={cn(
-                    'h-6 px-2 text-[11px]',
-                    (task.planApproved || task.planDisapproved) && 'gap-1 text-muted-foreground',
-                  )}
-                  title={reviewTitle(task)}
-                  onClick={handleReview}
-                >
-                  {task.planApproved && <CheckIcon className="size-3 text-success" />}
-                  {task.planDisapproved && <XIcon className="size-3 text-destructive" />}
-                </TaskButton>
-                <TaskButton
-                  label="Start"
-                  refusal={readiness.start}
-                  className={cn('h-6 px-2 text-[11px]', worked && 'gap-1 text-muted-foreground')}
-                  title={startTitle(task, unmerged)}
-                  onClick={handleStart}
-                >
-                  {worked && <CheckIcon className="size-3 text-success" />}
-                </TaskButton>
+                {primary === 'research' && (
+                  <TaskButton
+                    label="Create plan"
+                    refusal={readiness.research}
+                    className="h-6 gap-1 px-2 text-[11px]"
+                    onClick={handleResearch}
+                  >
+                    <FileSearchIcon className="size-3" />
+                  </TaskButton>
+                )}
+                {primary === 'review' && (
+                  <TaskButton
+                    label="Review plan"
+                    refusal={readiness.review}
+                    className="h-6 gap-1 px-2 text-[11px]"
+                    onClick={handleReview}
+                  >
+                    {task.planDisapproved ? (
+                      <XIcon className="size-3 text-destructive" aria-label="Disapproved" />
+                    ) : (
+                      <ClipboardCheckIcon className="size-3" />
+                    )}
+                  </TaskButton>
+                )}
+                {primary === 'start' && (
+                  <TaskButton
+                    label="Start work"
+                    refusal={readiness.start}
+                    className="h-6 gap-1 px-2 text-[11px]"
+                    onClick={handleStart}
+                  >
+                    <PlayIcon className="size-3" />
+                  </TaskButton>
+                )}
               </TooltipProvider>
-              <ModelMenu taskId={task.id} models={models} />
+              <TaskMenu task={task} models={models} readiness={readiness} />
             </div>
           </Card>
         </ContextMenuTrigger>
