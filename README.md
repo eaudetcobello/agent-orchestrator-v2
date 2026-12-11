@@ -118,7 +118,7 @@ Run the unit tests with `npm test`.
 ### Canvas
 
 - The tasks are laid out left to right with dagre. An arrow goes from a task to each task that depends on it. The Graph layout setting chooses whether an arrow may cross other cards or follows the path dagre keeps around them.
-- A node shows the task id, its status (a dropdown that changes it), its title, the state of its agent run and the buttons Research, Review and Start. A green check next to the id marks a Done task. Hover over a disabled action or focus it with the keyboard to see why it’s unavailable.
+- A node shows the task id, its status (a dropdown that changes it), its title, the state of its agent run and one button for the next step: Create plan, Review plan or Start work. Stop, Answer and the changes of finished work show in the run's status line instead, and a Done task shows no button. The overflow menu (`...`) holds every action and the models. A green check next to the id marks a Done task. Hover over a disabled button or focus it with the keyboard to see why it’s unavailable.
 - In task details, click an unfinished prerequisite to open it, even when the graph hides it. Use **Back** to return to the previous task and resume a milestone review where you left off.
 - Right-click a node to chat about the task or its milestone, to archive the task, or to hide every task that depends on it. A folded node shows how many tasks it hides, and its menu shows them again.
 - Chat about this task opens a task chat in a modal. Its agent has its own session, separate from the plan chat, uses the task's research model (the default task chat model when Default), and keeps to that task. Chat about this milestone opens the milestone chat, and is disabled for a task without a milestone.
@@ -164,7 +164,7 @@ Run the unit tests with `npm test`.
 
 ### Models
 
-- The model button of a node (for example `O/–`) chooses the research model and the work model of the task: Default, Opus, Sonnet or Haiku. The research model is also used by the task's chats. Default uses the default models of the settings.
+- The overflow menu of a node chooses the research model and the work model of the task: Default, Opus, Sonnet or Haiku. The research model is also used by the task's chats. Default uses the default models of the settings.
 - A change applies to the next run. The choices are saved per project.
 
 ### Settings
