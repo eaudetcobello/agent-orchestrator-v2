@@ -60,7 +60,8 @@ Main process modules (`src/main/`):
 - `changes.ts`: the label and agent context of a changes chat message, rebuilt with `gitdiff-parser` from the diff of the changes the renderer names.
 - `worklog.ts`, `taskEvent.ts` and `recap.ts`: the work log of what happened to the tasks, from the user or a sequence, and its AI daily recap. `lifecycle.ts` logs research, start and merge itself, with their cause and, for a merge, its commit.
 - `claude.ts` and `prompts/`: the Agent SDK options and prompts of each kind of agent.
-- `folderAccess.ts`: FolderAccess, which decides whether an agent of a project may use a folder outside it, and keeps the approved folders of each project. `folders.ts` gives every run and chat the `request_folder` tool built on it, and `folderQuestions.ts` shows each question on its run or chat until the user answers.
+- `asks.ts`: the ask layer, which holds every question an agent waits on the user for, of any kind, shows it on its run or chat and settles it on the user's answer, or when the run stops or the chat answer ends. `askTools.ts` gives every run and chat the two ways to ask built on it: the `request_folder` tool of `folders.ts` and the AskUserQuestion handler of `questions.ts`.
+- `folderAccess.ts`: FolderAccess, which decides whether an agent of a project may use a folder outside it, and keeps the approved folders of each project.
 
 ## Getting started
 
@@ -127,7 +128,7 @@ Run the unit tests with `npm test`.
 
 ![The changes view of a done work run, before its merge](docs/screenshots/changes.png)
 
-- Research starts a research run: the agent reads the project (Read, Glob, Grep), the backlog and Loom, and writes the implementation plan into the task. It has no shell and cannot edit files. A run that ends without a new plan fails. Research is refused while a done work run of the task is not merged.
+- Research starts a research run: the agent reads the project (Read, Glob, Grep), the backlog and Loom, can ask you questions (see Agent questions), and writes the implementation plan into the task. It has no shell and cannot edit files. A run that ends without a new plan fails. Research is refused while a done work run of the task is not merged.
 - Start is enabled once the task's plan is approved. Unfinished dependencies do not block it: they only set the order of sequences. It starts a work run in the git worktree `<project>/.worktrees/<task id>` on the branch `<task id>-<title slug>`. A task in a milestone starts from its milestone branch, `<milestone id>-<title slug>`, which is created from the current `HEAD` when it does not exist. A task without a milestone starts from the current `HEAD`. The agent has every tool with no permission prompts, commits in the worktree and writes the task's final summary, leaving it In Progress. Backlog edits go to the main checkout, so the canvas shows them live. A run that leaves uncommitted changes or no new final summary fails. Once the work is done, or the task is Done, Start shows a check and stays clickable to work on the task again. Before it adds a worktree, the app adds `.worktrees/` to the project's `.gitignore` unless git already ignores it.
 - While a run is active, the node shows the last step of the agent and a Stop button. A finished run shows done, failed (with the error) or stopped.
 - A done work run with an unmerged branch shows Merge. It opens the changes view: the commits of the task branch and the diff of every file it changed since it left its merge target, side by side or in one column. The Merge button of the view merges the task branch into its merge target, sets the task Done, then removes the worktree and the branch. The merge target of a task in a milestone is its milestone branch, so each milestone collects its tasks for one pull request; the target of a task without a milestone is the project's current branch. Hovering Merge shows the target, and the view's description and the node's Merge button name it. A merge into a milestone branch runs where that branch is checked out: the project root when it has it, otherwise the worktree `<project>/.worktrees/milestones/<branch>`, created on the first merge and kept for the next ones, so the root checkout never changes. A failed merge shows its error in the view. Merge stays available after an app restart: the app saves the last run of each task.
@@ -140,10 +141,18 @@ Run the unit tests with `npm test`.
 
 - Research runs, work runs and every chat have the tool `request_folder({ path, reason })`. Their system prompt (`prompts/folder-access.md`) tells the agent to call it before it reads, searches or changes files outside its folder, and to stop and say what it needed when it is denied.
 - The tool resolves the path to the top folder of its git repository, or to the folder itself outside a repository. A folder of the project, or inside a folder approved before, is allowed at once. Any other folder is asked to the user, and the agent waits for the answer as long as it takes, up to one day.
-- A run shows the request on the task node status line (Asks for `<folder>`, with the folder and the reason as tooltip) and on its line of the progress card, with the reason, each with Approve and Deny. A chat shows a card under the agent's last message with the folder, the reason, Approve and Deny, and the progress card line of a closed chat reads Asks for `<folder>`.
-- Approve saves the folder for the project, so later requests of any agent of the project for it are allowed without asking, and the agent goes on. Deny saves nothing: the agent stops and says what it needed. Stopping the run ends a waiting request with it. Closing the chat ends its waiting request, and the agent reads it as a deny.
+- The request is an agent question (see Agent questions). A run shows it on the task node status line (Asks for `<folder>`, with the folder and the reason as tooltip) and on its line of the progress card, with the reason, each with Approve and Deny. A chat shows a card under the agent's last message with the folder, the reason, Approve and Deny.
+- Approve saves the folder for the project, so later requests of any agent of the project for it are allowed without asking, and the agent goes on. Deny saves nothing: the agent stops and says what it needed.
 - Approved folders of a project, in the ⋯ menu of the project, lists the approved folders with their date, each with Remove.
 - This is not a sandbox. The read tools of research runs and chats reach any path, and work runs and the project chat run every tool with no permission prompts, so an agent that ignores the rule can still use any folder. An approved folder is used as it is: a work run gets no branch or worktree in it.
+
+### Agent questions
+
+- An agent asks you something in two ways: `request_folder` for a folder outside the project (see Folders outside the project), and the built-in AskUserQuestion tool, with one to four questions of two to four options each. Research runs, work runs and every chat have both. The agent waits for your answer as long as it takes.
+- A chat shows the questions under the agent's last message: each with its options, one at a time or several for a multi select question, and a field for another answer. Send is enabled once every question has an answer.
+- A run shows Asks: `<question>` on the task node status line with an Answer button, which opens the questions in a dialog. The dialog closes once you answer or the question ends.
+- Every question of a run, and of a chat whose dialog is closed, shows on its progress card line with a question icon, and that line never fades. Clicking the line of a run with questions opens their dialog; clicking a chat line opens the chat. A folder request keeps Approve and Deny on the line.
+- Stopping the run, or the end of the chat answer, ends a waiting question, and the agent stops and says what it needed. Closing a chat dialog keeps its question waiting in the progress card.
 
 ### Models
 

@@ -12,4 +12,6 @@ Domain terms of the app. Code, UI text and docs use these words with these meani
 
 **Task branch**: the git branch a work run changes for a task, checked out in the task's worktree under `.worktrees/`. It starts from the task's milestone branch, or from the project's `HEAD` without a milestone, and Merge merges it back there, then removes it. TaskBranches (`src/main/taskBranches.ts`) owns these rules. Not to be confused with a checkout, the folder where a branch is checked out.
 
+**Ask**: a question an agent waits on the user to answer: a folder request from `request_folder`, or the questions of AskUserQuestion. Each ask belongs to the run or chat of its agent, shows there and in the progress card, and ends with the user's answer, the stop of the run, or the end of the chat answer. The ask layer (`src/main/asks.ts`) holds every waiting ask.
+
 **Approved folder**: a folder outside a project that the user let the agents of that project use, after an agent asked for it with `request_folder`. It is the top folder of a git repository, or a folder that is not in one, and it covers everything inside it. Approvals are saved per project until removed in Approved folders; a deny is never saved. FolderAccess (`src/main/folderAccess.ts`) owns these rules.
