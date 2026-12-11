@@ -20,7 +20,7 @@ See [Design behind the task experience](docs/task-design.md) for the proposed mo
 
 - [x] Always show a result after **Check connections**, even when the list is empty or unchanged. Include the last check time, counts, and a next step for sign-in, timeout, failure, or no connectors found. — [Connection checks](docs/task-design.md#connection-checks)
 - [x] Let agents request connector operations inline. Remember verified approvals per project and operation, ask each time for unverified accounts, and let users revoke access from the project menu. — [Agent access](docs/task-design.md#agent-access)
-- [ ] Mark chats and runs that can edit files or run commands with an icon, without explanatory text. Show it only where that access applies: project chat, changes chat on an unmerged branch, and work runs. Read-only chats and research get no marker. — [Agent access](docs/task-design.md#agent-access)
+- [ ] *(Postponed)* Mark chats and runs that can edit files or run commands with an icon, without explanatory text. Show it only where that access applies: project chat, changes chat on an unmerged branch, and work runs. Read-only chats and research get no marker. — [Agent access](docs/task-design.md#agent-access)
 - [ ] Show when work starts, what it's doing, and how to stop it. After completion, failure, or cancellation, summarize what changed, what remains, and what the user can do next. Distinguish stopping from undoing. — [Run history](docs/task-design.md#run-history)
 
 ## P1 — Make each decision easier
