@@ -122,7 +122,7 @@ Run the unit tests with `npm test`.
 - Right-click a node to chat about the task or its milestone, to archive the task, or to hide every task that depends on it. A folded node shows how many tasks it hides, and its menu shows them again.
 - Chat about this task opens a task chat in a modal. Its agent has its own session, separate from the plan chat, uses the task's research model (the default task chat model when Default), and keeps to that task. Chat about this milestone opens the milestone chat, and is disabled for a task without a milestone.
 - The Filter button shows all tasks or the tasks of one milestone, and Color by milestone gives the tasks of each milestone the same border color.
-- Clicking a task shows the tasks of its milestone and fits the view to them. Clicking a task without a milestone changes nothing. Double-clicking a task opens its plan view.
+- Click a task to open its details, even before it has a plan. Close the dialog to return to the same spot in the graph. In **All tasks**, right-click a task and choose **Focus milestone** to show and fit that milestone's tasks.
 
 ### Agent runs
 

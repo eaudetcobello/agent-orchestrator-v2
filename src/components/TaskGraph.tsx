@@ -94,7 +94,7 @@ type TaskGraphProps = {
   focus: CanvasFocus | null;
 };
 
-/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. A task with a running run, or with an answering chat whose dialog was closed, has a blue border with a light running around it. Clicking a task shows its milestone and fits the view to it; double-clicking a task opens its plan view. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone, can research, review or work on its tasks in order, and can open the pull request of the milestone branch, and two buttons on its right focus the previous and next milestone. A card at the top right lists the sequences, runs and answering chats whose dialog was closed, newest first, with past lines fading; a running line has a Stop button. Clicking a run line shows the milestone of its task and centers the task, clicking a chat line opens the chat again. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
+/** The canvas of a project's tasks. A task can be folded from its context menu, which hides every task that depends on it; the same menu opens a chat about the task or its milestone. The filter menu shows all tasks or the tasks of one milestone, and can color the border of each task by its milestone. Hovering a task with a milestone, or a link between two tasks of one milestone, fades the tasks of other milestones and makes the tasks of its milestone glow blue. A task with a running run, or with an answering chat whose dialog was closed, has a blue border with a light running around it. Clicking a task opens its details in place. Focus milestone in the context menu filters the graph and fits the view to that milestone. The action bar always shows at the bottom. With all tasks shown its only button opens the project chat. With a milestone chosen it opens a chat about the milestone, can research, review or work on its tasks in order, and can open the pull request of the milestone branch, and two buttons on its right focus the previous and next milestone. A card at the top right lists the sequences, runs and answering chats whose dialog was closed, newest first, with past lines fading; a running line has a Stop button. Clicking a run line shows the milestone of its task and centers the task, clicking a chat line opens the chat again. On unmount it hands its view (viewport, filter, folds) to `onSaveView`; a mount with `savedView` shows that view again. */
 export function TaskGraph({
   tasks,
   graphLayout,
@@ -363,15 +363,7 @@ export function TaskGraph({
     }
   });
 
-  // A task without a milestone keeps the current view.
   function handleNodeClick(_event: unknown, node: TaskNodeType): void {
-    const milestoneId = node.data.task.milestone?.id;
-    if (milestoneId !== undefined) {
-      focusMilestone(milestoneId);
-    }
-  }
-
-  function handleNodeDoubleClick(_event: unknown, node: TaskNodeType): void {
     parentActions.review(node.id);
   }
 
@@ -414,12 +406,13 @@ export function TaskGraph({
 
     return {
       ...parentActions,
+      focusMilestone: shownMilestone ? undefined : handleMilestone,
       hideDependents,
       showDependents,
       chatAboutTask,
       chatAboutMilestone,
     };
-  }, [parentActions, dependents, onChat]);
+  }, [parentActions, dependents, onChat, shownMilestone]);
 
   function milestoneChat(chosen: Milestone): ChatTarget {
     return {
@@ -485,12 +478,10 @@ export function TaskGraph({
         nodesDraggable={false}
         nodesConnectable={false}
         minZoom={0.1}
-        // A double-click on a task opens its plan view, so it must not zoom too.
         zoomOnDoubleClick={false}
         onInit={setFlow}
         className={cn(faded && 'faded')}
         onNodeClick={handleNodeClick}
-        onNodeDoubleClick={handleNodeDoubleClick}
         onNodeMouseEnter={handleNodeMouseEnter}
         onNodeMouseLeave={handleMouseLeave}
         onEdgeMouseEnter={handleEdgeMouseEnter}

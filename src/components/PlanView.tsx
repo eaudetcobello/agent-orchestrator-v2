@@ -309,7 +309,9 @@ export function PlanViewDialog({
               </Button>
             </div>
           </div>
-          <DialogDescription>Implementation plan{generatedBy}</DialogDescription>
+          <DialogDescription>
+            {task?.hasPlan ? `Implementation plan${generatedBy}` : 'Task details'}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="flex h-[70vh] gap-4">

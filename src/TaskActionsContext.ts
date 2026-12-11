@@ -18,6 +18,8 @@ export type TaskActions = {
   setStatus(taskId: string, status: TaskStatus): void;
   archive(taskId: string): void;
   setModel(taskId: string, kind: ModelKind, model: Model | null): void;
+  /** Available in the all-tasks view. Filters the graph to one milestone. */
+  focusMilestone?(milestoneId: string): void;
   /** Hides every task that depends on this one. */
   hideDependents(taskId: string): void;
   showDependents(taskId: string): void;

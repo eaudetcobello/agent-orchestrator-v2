@@ -8,6 +8,7 @@ import {
   EyeIcon,
   EyeOffIcon,
   FlagIcon,
+  FocusIcon,
   FolderLockIcon,
   GitCompareIcon,
   GitMergeIcon,
@@ -329,6 +330,12 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
     actions.review(task.id);
   }
 
+  function handleFocusMilestone(): void {
+    if (task.milestone) {
+      actions.focusMilestone?.(task.milestone.id);
+    }
+  }
+
   function handleStart(event: MouseEvent): void {
     event.stopPropagation();
     actions.start(task.id);
@@ -348,7 +355,7 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
         <ContextMenuTrigger>
           <Card
             className={cn(
-              'gap-1 rounded-md px-3 py-2 text-[13px] shadow-none',
+              'cursor-pointer gap-1 rounded-md px-3 py-2 text-[13px] shadow-none',
               muted && 'opacity-45',
               milestoneColor && 'ring-2',
               active && 'task-node--active ring-2 ring-blue-500',
@@ -387,16 +394,25 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
                 </SelectContent>
               </Select>
             </div>
-            <div className="line-clamp-2 leading-tight" title={task.title}>
+            <button
+              type="button"
+              className="line-clamp-2 cursor-pointer text-left leading-tight hover:underline"
+              title={task.title}
+              onClick={handleReview}
+            >
               {task.title}
-            </div>
+            </button>
             <div
               className="flex h-4 min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground"
               role="status"
             >
               {run && <RunStatus task={task} run={run} />}
             </div>
-            <div className="nodrag nopan mt-auto flex gap-1">
+            {/* Disabled buttons pass clicks through to this row. Keep them off the card. */}
+            <div
+              className="nodrag nopan mt-auto flex cursor-default gap-1"
+              onClick={stopPropagation}
+            >
               {/* With a plan the step looks done but stays clickable, to research again. */}
               <Button
                 variant="outline"
@@ -445,7 +461,7 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
             </div>
           </Card>
         </ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent onClick={stopPropagation}>
           <ContextMenuGroup>
             <ContextMenuItem
               disabled={task.milestone === null}
@@ -492,6 +508,12 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
           </ContextMenuGroup>
           <ContextMenuSeparator />
           <ContextMenuGroup>
+            {task.milestone && actions.focusMilestone && (
+              <ContextMenuItem onSelect={handleFocusMilestone}>
+                <FocusIcon />
+                Focus milestone
+              </ContextMenuItem>
+            )}
             {folded ? (
               <ContextMenuItem
                 onClick={(event) => {
