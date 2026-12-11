@@ -115,7 +115,7 @@ async function startResearch(project: Project, taskId: string, cause: WorkLogCau
   });
 }
 
-/** Starts a work run on a task in its git worktree and logs it with its cause. A done work run leaves a clean worktree and a new final summary, with the task still In Progress: Merge sets it Done. Throws RunRefusedError when the task's readiness refuses Start, and WorktreeError when git cannot prepare the worktree. Unfinished dependencies do not refuse it. */
+/** Starts a work run on a task in its git worktree and logs it with its cause. A done work run leaves a clean worktree and a final summary, with the task still In Progress: Merge sets it Done. Throws RunRefusedError when the task's readiness refuses Start, and WorktreeError when git cannot prepare the worktree. Unfinished dependencies do not refuse it. */
 export function workOnTask(project: Project, taskId: string, cause: WorkLogCause): Promise<Run> {
   const event = { kind: 'start' as const, taskId, cause };
   return loggedTaskEvent(project.id, event, () => startWork(project, taskId, cause), noCommit);
@@ -141,10 +141,10 @@ async function startWork(project: Project, taskId: string, cause: WorkLogCause):
     if (uncommitted !== null) {
       return uncommitted;
     }
+    // Only checks that a summary exists: a summary from an earlier attempt that the agent keeps is still valid.
     const after = await getTask(project, task.id);
-    const summary = after.finalSummary?.trim() ?? '';
-    if (summary === '' || summary === (task.finalSummary?.trim() ?? '')) {
-      return 'The agent ended without writing a new final summary';
+    if ((after.finalSummary?.trim() ?? '') === '') {
+      return 'The agent ended without writing a final summary';
     }
     return null;
   }
