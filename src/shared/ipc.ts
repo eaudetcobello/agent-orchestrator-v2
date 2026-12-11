@@ -8,7 +8,7 @@ import type {
   ChatEvent,
   ChatSubject,
   Connector,
-  ConnectorStatus,
+  ConnectorReport,
   Conversation,
   DefaultModelKind,
   GraphLayout,
@@ -124,8 +124,10 @@ export type Invokes = {
   listConnectors(): Promise<Connector[]>;
   /** Turns a connector on or off and resolves with the connectors. */
   setConnectorEnabled(name: string, enabled: boolean): Promise<Connector[]>;
-  /** Connects to the connectors turned on, without sending a message, and resolves with how each server answered. */
-  checkConnectors(): Promise<ConnectorStatus[]>;
+  /** Connects to the connectors turned on, without sending a message, and resolves with the report of the check. */
+  checkConnectors(): Promise<ConnectorReport>;
+  /** The report of the last check, null before the first one. Never starts a check. */
+  getConnectorReport(): Promise<ConnectorReport | null>;
 };
 
 /** The events the main process sends to every window, each with its payload. The event name is its IPC channel. */
@@ -201,6 +203,7 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   listConnectors: true,
   setConnectorEnabled: true,
   checkConnectors: true,
+  getConnectorReport: true,
 };
 
 const EVENT_KEYS: Record<EventName, true> = {

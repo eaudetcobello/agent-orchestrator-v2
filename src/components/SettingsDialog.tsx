@@ -1,9 +1,16 @@
 import { type JSX, useEffect, useState } from 'react';
 import { CpuIcon, type LucideIcon, PlugIcon, SlidersHorizontalIcon } from 'lucide-react';
-import { DEFAULT_MODEL_KINDS, FALLBACK_MODELS, GRAPH_LAYOUTS, MODELS } from '../shared/types';
+import {
+  CLAUDE_AI_CONNECTORS,
+  DEFAULT_MODEL_KINDS,
+  FALLBACK_MODELS,
+  GRAPH_LAYOUTS,
+  MODELS,
+} from '../shared/types';
 import type {
   AppSettings,
   Connector,
+  ConnectorReport,
   ConnectorStatus,
   DefaultModelKind,
   GraphLayout,
@@ -173,20 +180,20 @@ const STATUS_LABELS: Record<ConnectorStatus['status'], { text: string; className
   failed: { text: 'Failed', className: 'text-destructive' },
   pending: { text: 'No answer', className: 'text-muted-foreground' },
   disabled: { text: 'Disabled', className: 'text-muted-foreground' },
+  missing: { text: 'Not found', className: 'text-amber-600' },
+  timeout: { text: 'Timed out', className: 'text-amber-600' },
 };
 
 type StatusTextProps = {
   status: ConnectorStatus;
 };
 
-// How a server answered the check: its state, its tool count once connected, and how to fix it otherwise.
+// How a server answered the check: its state, then its tool count once connected or its error otherwise.
 function StatusText({ status }: StatusTextProps): JSX.Element {
   const label = STATUS_LABELS[status.status];
   let hint = '';
   if (status.status === 'connected') {
     hint = `${status.tools} ${status.tools === 1 ? 'tool' : 'tools'}`;
-  } else if (status.status === 'needs-auth') {
-    hint = 'Sign in with /mcp in Claude Code';
   } else if (status.error) {
     hint = status.error;
   }
@@ -197,6 +204,18 @@ function StatusText({ status }: StatusTextProps): JSX.Element {
       {hint && <span className="text-muted-foreground"> · {hint}</span>}
     </span>
   );
+}
+
+type ActionTextProps = {
+  status: ConnectorStatus | undefined;
+};
+
+// The next step for a connector that did not connect, under its row.
+function ActionText({ status }: ActionTextProps): JSX.Element | null {
+  if (!status?.action) {
+    return null;
+  }
+  return <div className="text-xs text-muted-foreground">{status.action}</div>;
 }
 
 type ConnectorRowProps = {
@@ -232,7 +251,51 @@ function ConnectorRow({ connector, status, children, onToggle }: ConnectorRowPro
         </div>
       </div>
 
+      <ActionText status={status} />
       {children && children.length > 0 && <div className="grid gap-1 pl-4">{children}</div>}
+    </div>
+  );
+}
+
+/** The non-zero counts of a report, such as "2 connected · 1 timed out". */
+function countsText(report: ConnectorReport): string {
+  const parts: string[] = [];
+  for (const [status, count] of Object.entries(report.counts)) {
+    if (count > 0) {
+      const label = STATUS_LABELS[status as ConnectorStatus['status']].text.toLowerCase();
+      parts.push(`${count} ${label}`);
+    }
+  }
+  return parts.join(' · ');
+}
+
+type ReportSummaryProps = {
+  /** Null before the first check. */
+  report: ConnectorReport | null;
+};
+
+// When the last check ended, its counts, and what to do next. A new time shows that a check ran even when nothing else changed.
+export function ReportSummary({ report }: ReportSummaryProps): JSX.Element {
+  if (report === null) {
+    return (
+      <p className="text-xs text-muted-foreground" aria-live="polite">
+        Not checked yet.
+      </p>
+    );
+  }
+
+  const time = new Date(report.checkedAt).toLocaleTimeString();
+  const counts = countsText(report);
+  return (
+    <div className="grid gap-1 text-xs" aria-live="polite">
+      <p>
+        Last checked at {time}
+        {counts && <span className="text-muted-foreground"> · {counts}</span>}
+      </p>
+      {report.nextStep && <p className="text-muted-foreground">{report.nextStep}</p>}
+      {report.stale && (
+        <p className="text-amber-600">Connectors changed since this check. Check again.</p>
+      )}
     </div>
   );
 }
@@ -246,18 +309,29 @@ function ConnectorsSection({ onError }: ConnectorsSectionProps): JSX.Element {
   // Null while the connectors load.
   const [connectors, setConnectors] = useState<Connector[] | null>(null);
   // Null until the first check ends.
-  const [statuses, setStatuses] = useState<ConnectorStatus[] | null>(null);
+  const [report, setReport] = useState<ConnectorReport | null>(null);
   const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     window.electronAPI.listConnectors().then(setConnectors, (error: unknown) => {
       onError(errorMessage(error));
     });
+    window.electronAPI.getConnectorReport().then(setReport, (error: unknown) => {
+      onError(errorMessage(error));
+    });
   }, [onError]);
+
+  // Shows the new connectors, then the last report, which a change makes stale.
+  function showToggled(saved: Connector[]): void {
+    setConnectors(saved);
+    window.electronAPI.getConnectorReport().then(setReport, (error: unknown) => {
+      onError(errorMessage(error));
+    });
+  }
 
   function toggle(name: string, enabled: boolean): void {
     onError(null);
-    window.electronAPI.setConnectorEnabled(name, enabled).then(setConnectors, (error: unknown) => {
+    window.electronAPI.setConnectorEnabled(name, enabled).then(showToggled, (error: unknown) => {
       onError(errorMessage(error));
     });
   }
@@ -267,20 +341,33 @@ function ConnectorsSection({ onError }: ConnectorsSectionProps): JSX.Element {
     setChecking(true);
     window.electronAPI
       .checkConnectors()
-      .then(setStatuses, (error: unknown) => onError(errorMessage(error)))
+      .then(setReport, (error: unknown) => onError(errorMessage(error)))
       .finally(() => setChecking(false));
   }
 
   function userStatus(name: string): ConnectorStatus | undefined {
-    return statuses?.find((status) => status.name === name && status.scope !== 'claudeai');
+    return report?.statuses.find((status) => status.name === name && status.scope !== 'claudeai');
+  }
+
+  // The claude.ai row's own status: only present when the account showed no connectors.
+  function claudeAiStatus(): ConnectorStatus | undefined {
+    return report?.statuses.find(
+      (status) => status.name === CLAUDE_AI_CONNECTORS && status.scope === 'claudeai',
+    );
   }
 
   function claudeAiRows(): JSX.Element[] {
-    const rows = statuses?.filter((status) => status.scope === 'claudeai') ?? [];
+    const rows =
+      report?.statuses.filter(
+        (status) => status.scope === 'claudeai' && status.name !== CLAUDE_AI_CONNECTORS,
+      ) ?? [];
     return rows.map((status) => (
-      <div key={status.name} className="flex items-center justify-between gap-4 text-xs">
-        <span className="truncate">{status.name}</span>
-        <StatusText status={status} />
+      <div key={status.name} className="grid gap-0.5">
+        <div className="flex items-center justify-between gap-4 text-xs">
+          <span className="truncate">{status.name}</span>
+          <StatusText status={status} />
+        </div>
+        <ActionText status={status} />
       </div>
     ));
   }
@@ -296,7 +383,7 @@ function ConnectorsSection({ onError }: ConnectorsSectionProps): JSX.Element {
           <ConnectorRow
             key={connector.name}
             connector={connector}
-            status={undefined}
+            status={claudeAiStatus()}
             onToggle={toggle}
           >
             {claudeAiRows()}
@@ -311,10 +398,13 @@ function ConnectorsSection({ onError }: ConnectorsSectionProps): JSX.Element {
         ),
       )}
 
-      <div>
-        <Button size="sm" variant="outline" disabled={checking} onClick={check}>
-          {checking ? 'Checking...' : 'Check connections'}
-        </Button>
+      <div className="grid gap-2">
+        <div>
+          <Button size="sm" variant="outline" disabled={checking} onClick={check}>
+            {checking ? 'Checking...' : 'Check connections'}
+          </Button>
+        </div>
+        <ReportSummary report={report} />
       </div>
     </section>
   );

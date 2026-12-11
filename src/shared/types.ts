@@ -168,14 +168,29 @@ export type Connector = {
   enabled: boolean;
 };
 
-/** How one MCP server answered a connection check. A claude.ai connector has the scope `claudeai`. */
+/** How one MCP server answered a connection check. A claude.ai connector has the scope `claudeai`. `missing` is a connector turned on that the check never saw, `timeout` one still connecting at the deadline. */
 export type ConnectorStatus = {
   name: string;
   scope: string | null;
-  status: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled';
+  status: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled' | 'missing' | 'timeout';
   /** How many tools the server offers once connected. */
   tools: number;
   error: string | null;
+  /** What the user can do to fix the connector, null once connected. */
+  action: string | null;
+};
+
+/** The result of one Check connections: `none-enabled` when no connector is turned on, `no-results` when the check saw none of them. */
+export type ConnectorReport = {
+  /** When the check ended, as an ISO time. Each check gets a later time than the one before. */
+  checkedAt: string;
+  outcome: 'checked' | 'none-enabled' | 'no-results';
+  statuses: ConnectorStatus[];
+  counts: Record<ConnectorStatus['status'], number>;
+  /** What the user can do next when the outcome is not `checked`, null otherwise. */
+  nextStep: string | null;
+  /** True when the connectors turned on, or their configuration, changed since the check. */
+  stale: boolean;
 };
 
 /** What a run does on its task: write the plan or implement it. */

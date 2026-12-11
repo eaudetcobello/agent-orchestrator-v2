@@ -81,7 +81,7 @@ import { forgetRuns, listRuns, onRunChanged, showRunAsk, stopRun } from './runs'
 import { importFromSlack } from './slackImport';
 import { getAppSettings, setDefaultModel, setGraphLayout } from './settings';
 import { listConnectors, setConnectorEnabled } from './connectors';
-import { checkConnectors } from './connectorCheck';
+import { checkConnectors, getConnectorReport } from './connectorCheck';
 import {
   forgetSequence,
   getSequence,
@@ -586,6 +586,7 @@ const handlers: Handlers = {
   setConnectorEnabled: (_event, name, enabled) =>
     setConnectorEnabled(String(name), enabled === true),
   checkConnectors: () => checkConnectors(),
+  getConnectorReport: () => getConnectorReport(),
 };
 
 /** Registers every handler the renderer calls through window.electronAPI, forwards the run, chat and sequence changes to the renderer, and shows agent asks on their run or chat. */
