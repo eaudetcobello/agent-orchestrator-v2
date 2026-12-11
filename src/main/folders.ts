@@ -1,17 +1,43 @@
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { FolderAsker } from './folderAccess';
+import type { FolderAnswer } from '../shared/types';
+import type { Asker } from './asks';
+import { AskCancelledError, askUser } from './asks';
+import type { FolderQuestion } from './folderAccess';
 import {
   createFolderAccess,
   FolderDeniedError,
   FolderPathError,
   FolderRequestCancelledError,
 } from './folderAccess';
-import { askInApp } from './folderQuestions';
+
+/** Puts a folder question to the user through the ask layer, in the run or chat of the agent. */
+async function askFolderInApp(
+  question: FolderQuestion,
+  signal: AbortSignal,
+): Promise<FolderAnswer> {
+  const body = { kind: 'folder' as const, path: question.path, reason: question.reason };
+
+  try {
+    const answer = await askUser(
+      { projectId: question.projectId, asker: question.asker, body },
+      signal,
+    );
+    if (answer.kind !== 'folder') {
+      throw new Error(`A folder question got a ${answer.kind} answer`);
+    }
+    return answer.answer;
+  } catch (error) {
+    if (error instanceof AskCancelledError) {
+      throw new FolderRequestCancelledError(question.path);
+    }
+    throw error;
+  }
+}
 
 /** The folder access of the app: it asks the user in the run or chat of the agent. */
-export const folderAccess = createFolderAccess(askInApp);
+export const folderAccess = createFolderAccess(askFolderInApp);
 
 /** The MCP server that gives an agent the request_folder tool. */
 export type FolderServer = McpSdkServerConfigWithInstance;
@@ -54,11 +80,7 @@ function refusal(error: unknown): ToolAnswer {
 }
 
 /** The request_folder server of one agent of a project. A request waits until the user answers or the signal aborts (the run stops or the chat answer ends). */
-export function folderServer(
-  projectId: string,
-  asker: FolderAsker,
-  signal: AbortSignal,
-): FolderServer {
+export function folderServer(projectId: string, asker: Asker, signal: AbortSignal): FolderServer {
   async function requestFolder(args: { path: string; reason: string }): Promise<ToolAnswer> {
     try {
       const folder = await folderAccess.obtain({ projectId, asker, ...args }, signal);

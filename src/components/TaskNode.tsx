@@ -29,7 +29,7 @@ import {
   TaskStatus,
 } from '../shared/types';
 import { milestoneBranch } from '../shared/branches';
-import { askedFolderTitle, FolderAnswerButtons, folderName } from './AskedFolder';
+import { askTitle, FolderAnswerButtons, folderName } from './Ask';
 import { taskReadiness } from '../shared/readiness';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -133,19 +133,16 @@ function RunStatus({ task, run }: RunStatusProps): JSX.Element {
   const actions = useContext(TaskActionsContext);
   const name = RUN_NAMES[run.kind];
 
-  if (run.state === 'running' && run.askedFolder) {
+  if (run.state === 'running' && run.ask?.kind === 'folder') {
     return (
       <>
         <FolderLockIcon className="size-3 shrink-0 text-primary" />
-        <span
-          className="min-w-0 flex-1 cursor-help truncate"
-          title={askedFolderTitle(run.askedFolder)}
-        >
-          Asks for {folderName(run.askedFolder.path)}
+        <span className="min-w-0 flex-1 cursor-help truncate" title={askTitle(run.ask)}>
+          Asks for {folderName(run.ask.path)}
         </span>
         <FolderAnswerButtons
-          asked={run.askedFolder}
-          onAnswer={actions.answerFolder}
+          ask={run.ask}
+          onAnswer={actions.answerAsk}
           buttonClassName="nodrag nopan h-4 rounded-sm px-1.5 text-[10px]"
         />
       </>

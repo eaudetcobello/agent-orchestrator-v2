@@ -13,7 +13,7 @@ function run(taskId: string, state: RunState): Run {
     sessionId: null,
     error: null,
     branch: null,
-    askedFolder: null,
+    ask: null,
   };
 }
 

@@ -28,7 +28,7 @@ function run(fields: Partial<Run> = {}): Run {
     sessionId: null,
     error: null,
     branch: null,
-    askedFolder: null,
+    ask: null,
     ...fields,
   };
 }

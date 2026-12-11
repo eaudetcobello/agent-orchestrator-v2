@@ -38,7 +38,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         ...conversation,
         answering: false,
         activity: null,
-        askedFolder: null,
+        ask: null,
         messages: [],
       },
     };
@@ -48,8 +48,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     return { ...state, conversation: { ...conversation, activity: event.activity } };
   }
 
-  if (event.kind === 'askedFolder') {
-    return { ...state, conversation: { ...conversation, askedFolder: event.askedFolder } };
+  if (event.kind === 'ask') {
+    return { ...state, conversation: { ...conversation, ask: event.ask } };
   }
 
   const { messages } = conversation;
@@ -99,7 +99,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       ...conversation,
       answering: false,
       activity: null,
-      askedFolder: null,
+      ask: null,
       messages: next,
     },
   };

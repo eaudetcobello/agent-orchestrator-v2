@@ -1,8 +1,9 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, SDKAssistantMessage, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path';
+import { askSummary } from '../shared/asks';
 import type {
-  AskedFolder,
+  Ask,
   ChatEvent,
   ChatMessage,
   ChatSubject,
@@ -50,8 +51,8 @@ type ChatEntry = {
   conversation: StoredConversation;
   /** Aborts the answer being written, null when the agent is idle. */
   controller: AbortController | null;
-  /** Ends the folder requests of the answer being written: when it ends or is aborted. */
-  folderRequests: AbortController | null;
+  /** Ends the asks of the answer being written: when it ends or is aborted. */
+  asks: AbortController | null;
   /** The session id the agent reported for the answer being written. */
   sessionId: string | null;
 };
@@ -113,10 +114,10 @@ function chatEntry(projectId: string, subject: ChatSubject): ChatEntry {
         answering: false,
         activity: null,
         messages,
-        askedFolder: null,
+        ask: null,
       },
       controller: null,
-      folderRequests: null,
+      asks: null,
       sessionId: null,
     };
     chats.set(key, entry);
@@ -273,14 +274,14 @@ function startAnswer(
   emit({ kind: 'message', projectId: project.id, subject, message: { ...answer } });
 
   pinChatModel(project.id, subject);
-  // The end or the abort of the answer also cancels a folder request waiting for the user.
-  const folderRequests = new AbortController();
-  entry.folderRequests = folderRequests;
-  function endFolderRequests(): void {
-    folderRequests.abort();
+  // The end or the abort of the answer also cancels an ask waiting for the user.
+  const asks = new AbortController();
+  entry.asks = asks;
+  function endAsks(): void {
+    asks.abort();
   }
-  controller.signal.addEventListener('abort', endFolderRequests, { once: true });
-  const folders = folderServer(project.id, { kind: 'chat', subject }, folderRequests.signal);
+  controller.signal.addEventListener('abort', endAsks, { once: true });
+  const folders = folderServer(project.id, { kind: 'chat', subject }, asks.signal);
   const options = setup(folders);
 
   let stream: AsyncIterable<SDKMessage> | undefined;
@@ -300,22 +301,18 @@ function startAnswer(
   return result;
 }
 
-/** Shows the folder the answering agent of a chat asks for, or hides it (null). Its activity says it waits for the user. Does nothing once the answer ended. */
-export function showAskedFolder(
-  projectId: string,
-  subject: ChatSubject,
-  asked: AskedFolder | null,
-): void {
+/** Shows what the answering agent of a chat asks the user, or hides it (null). Its activity says it waits for the user. Does nothing once the answer ended. */
+export function showChatAsk(projectId: string, subject: ChatSubject, ask: Ask | null): void {
   const entry = chatsByProject.get(projectId)?.get(subjectKey(subject));
   if (!entry || !entry.conversation.answering) {
     return;
   }
 
   const { conversation } = entry;
-  conversation.askedFolder = asked;
-  emit({ kind: 'askedFolder', projectId, subject, askedFolder: asked });
+  conversation.ask = ask;
+  emit({ kind: 'ask', projectId, subject, ask });
 
-  conversation.activity = asked === null ? null : `Asks for ${asked.path}`;
+  conversation.activity = ask === null ? null : askSummary(ask);
   emit({ kind: 'activity', projectId, subject, activity: conversation.activity });
 }
 
@@ -481,10 +478,10 @@ function endAnswer(entry: ChatEntry, answer: ChatMessage, error: string | null):
   answer.error = error;
   conversation.answering = false;
   conversation.activity = null;
-  conversation.askedFolder = null;
-  // A folder request the agent left waiting ends with the answer.
-  entry.folderRequests?.abort();
-  entry.folderRequests = null;
+  conversation.ask = null;
+  // An ask the agent left waiting ends with the answer.
+  entry.asks?.abort();
+  entry.asks = null;
   entry.controller = null;
 
   // The project may have been removed while the agent answered: then nothing is saved.

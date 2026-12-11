@@ -1,6 +1,7 @@
 import type {
   AppSettings,
   ApprovedFolder,
+  AskAnswer,
   BacklogTask,
   ChangesReference,
   ChatEvent,
@@ -9,7 +10,6 @@ import type {
   ConnectorStatus,
   Conversation,
   DefaultModelKind,
-  FolderAnswer,
   GraphLayout,
   ImportResult,
   Model,
@@ -59,10 +59,8 @@ export type Invokes = {
   researchTask(projectId: string, taskId: string): Promise<Run>;
   startTask(projectId: string, taskId: string): Promise<Run>;
   stopRun(projectId: string, taskId: string): Promise<Run>;
-  /** Answers the folder request `requestId` of a running agent. Rejects once the request no longer waits. */
-  answerFolderRequest(requestId: string, answer: FolderAnswer): Promise<void>;
-  /** Ends a folder request without an answer, as when its chat closes. The agent reads it as a deny. */
-  cancelFolderRequest(requestId: string): Promise<void>;
+  /** Answers the ask `askId` of a running agent or answering chat. Rejects once the ask no longer waits, or for an answer of another kind. */
+  answerAsk(askId: string, answer: AskAnswer): Promise<void>;
   /** The folders outside the project that the user approved for its agents, oldest first. */
   listApprovedFolders(projectId: string): Promise<ApprovedFolder[]>;
   /** Forgets an approved folder, so agents ask for it again, and resolves with the approved folders. */
@@ -174,8 +172,7 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   researchTask: true,
   startTask: true,
   stopRun: true,
-  answerFolderRequest: true,
-  cancelFolderRequest: true,
+  answerAsk: true,
   listApprovedFolders: true,
   removeApprovedFolder: true,
   getTaskChanges: true,

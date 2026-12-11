@@ -5,14 +5,14 @@ import { DEFAULT_MODEL_KINDS, GRAPH_LAYOUTS, MODELS } from '../shared/types';
 import type {
   AppSettings,
   ApprovedFolder,
-  AskedFolder,
+  Ask,
+  AskAnswer,
   BacklogTask,
   ChangesPick,
   ChangesReference,
   ChatSubject,
   Conversation,
   DefaultModelKind,
-  FolderAnswer,
   GraphLayout,
   ImportResult,
   LineRange,
@@ -46,10 +46,10 @@ import {
   sendChatMessage,
   sendMilestonePrMessage,
   setChatModel,
-  showAskedFolder as showChatAskedFolder,
+  showChatAsk,
 } from './chat';
-import type { FolderAsker } from './folderAccess';
-import { answerFolderQuestion, cancelFolderQuestion, onFolderQuestion } from './folderQuestions';
+import type { Asker } from './asks';
+import { answerAsk, onAsk } from './asks';
 import { folderAccess } from './folders';
 import { milestoneBranch } from '../shared/branches';
 import { branchExists, currentBranch } from './worktree';
@@ -76,13 +76,7 @@ import {
   removeProject,
   setSelectedProjectId,
 } from './projects';
-import {
-  forgetRuns,
-  listRuns,
-  onRunChanged,
-  showAskedFolder as showRunAskedFolder,
-  stopRun,
-} from './runs';
+import { forgetRuns, listRuns, onRunChanged, showRunAsk, stopRun } from './runs';
 import { importFromSlack } from './slackImport';
 import { getAppSettings, setDefaultModel, setGraphLayout } from './settings';
 import { listConnectors, setConnectorEnabled } from './connectors';
@@ -460,15 +454,29 @@ function handleStartSequence(
   return logged(projectId, { action: 'startSequence', taskId: null, detail }, start);
 }
 
-function handleAnswerFolderRequest(
-  _event: IpcMainInvokeEvent,
-  requestId: string,
-  answer: FolderAnswer,
-): void {
-  if (answer !== 'approve' && answer !== 'deny') {
-    throw new Error(`Unknown answer to a folder request: ${answer}`);
+/** Checks the shape of an answer from the renderer before it reaches the agent. */
+function checkedAnswer(answer: AskAnswer): AskAnswer {
+  if (answer?.kind === 'folder' && (answer.answer === 'approve' || answer.answer === 'deny')) {
+    return { kind: 'folder', answer: answer.answer };
   }
-  answerFolderQuestion(String(requestId), answer);
+
+  if (
+    answer?.kind === 'questions' &&
+    typeof answer.answers === 'object' &&
+    answer.answers !== null
+  ) {
+    const answers: Record<string, string> = {};
+    for (const [question, text] of Object.entries(answer.answers)) {
+      answers[question] = String(text);
+    }
+    return { kind: 'questions', answers };
+  }
+
+  throw new Error('Unknown answer to an agent question');
+}
+
+function handleAnswerAsk(_event: IpcMainInvokeEvent, askId: string, answer: AskAnswer): void {
+  answerAsk(String(askId), checkedAnswer(answer));
 }
 
 function handleRemoveApprovedFolder(
@@ -481,13 +489,13 @@ function handleRemoveApprovedFolder(
   return folderAccess.list(project.id);
 }
 
-/** Shows a folder request on the run or the chat of the agent that asks, or hides it (null). */
-function showAskedFolder(projectId: string, asker: FolderAsker, asked: AskedFolder | null): void {
+/** Shows an ask on the run or the chat of the agent that asks, or hides it (null). */
+function showAsk(projectId: string, asker: Asker, ask: Ask | null): void {
   if (asker.kind === 'run') {
-    showRunAskedFolder(projectId, asker.taskId, asked);
+    showRunAsk(projectId, asker.taskId, ask);
     return;
   }
-  showChatAskedFolder(projectId, asker.subject, asked);
+  showChatAsk(projectId, asker.subject, ask);
 }
 
 const handleSaveProgress: Handlers['saveProgress'] = (_event, projectId, items) => {
@@ -532,8 +540,7 @@ const handlers: Handlers = {
     logged(projectId, { action: 'stop', taskId, detail: 'Stopped the run' }, () =>
       stopRun(getProject(projectId).id, taskId),
     ),
-  answerFolderRequest: handleAnswerFolderRequest,
-  cancelFolderRequest: (_event, requestId) => cancelFolderQuestion(String(requestId)),
+  answerAsk: handleAnswerAsk,
   listApprovedFolders: (_event, projectId) => folderAccess.list(getProject(projectId).id),
   removeApprovedFolder: handleRemoveApprovedFolder,
   getTaskChanges: (_event, projectId, taskId, mergeCommit) =>
@@ -577,9 +584,9 @@ const handlers: Handlers = {
   checkConnectors: () => checkConnectors(),
 };
 
-/** Registers every handler the renderer calls through window.electronAPI, forwards the run, chat and sequence changes to the renderer, and shows folder requests on their run or chat. */
+/** Registers every handler the renderer calls through window.electronAPI, forwards the run, chat and sequence changes to the renderer, and shows agent asks on their run or chat. */
 export function registerIpcHandlers(): void {
-  onFolderQuestion(showAskedFolder);
+  onAsk(showAsk);
   onRunChanged((run) => sendToAllWindows('runChanged', run));
   onChatEvent((event) => sendToAllWindows('chatEvent', event));
   onSequenceChanged((sequence) => sendToAllWindows('sequenceChanged', sequence));

@@ -10,30 +10,22 @@ import {
   useState,
 } from 'react';
 import Markdown from 'react-markdown';
+import { CpuIcon, FileDiffIcon, LoaderCircleIcon, SendHorizontalIcon, XIcon } from 'lucide-react';
 import {
-  CpuIcon,
-  FileDiffIcon,
-  FolderLockIcon,
-  LoaderCircleIcon,
-  SendHorizontalIcon,
-  XIcon,
-} from 'lucide-react';
-import {
-  type AskedFolder,
+  type AskAnswer,
   type ChangesPick,
   type ChangesReference,
   type ChangesSource,
   type ChatMessage,
   type ChatSubject,
   type Conversation,
-  type FolderAnswer,
   type Model,
   MODEL_NAMES,
   MODELS,
   sameSubject,
 } from '../shared/types';
 import { chatReducer, initialChatState } from '../chat';
-import { FolderAnswerButtons } from './AskedFolder';
+import { AskCard } from './Ask';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
 import {
@@ -204,28 +196,6 @@ function MessageBubble({ message, thinking, activity }: MessageBubbleProps): JSX
   );
 }
 
-type AskedFolderCardProps = {
-  asked: AskedFolder;
-  onAnswer(requestId: string, answer: FolderAnswer): void;
-};
-
-// The folder the agent asks for, under its last message: the folder, its reason, and Approve and Deny.
-function AskedFolderCard({ asked, onAnswer }: AskedFolderCardProps): JSX.Element {
-  return (
-    <div className="flex flex-col gap-2 self-start rounded-lg border bg-muted/40 px-3 py-2">
-      <p className="flex items-center gap-1.5 font-medium">
-        <FolderLockIcon className="size-4 shrink-0 text-primary" />
-        The agent asks to use a folder outside the project
-      </p>
-      <p className="font-mono text-xs break-all">{asked.path}</p>
-      <p className="text-muted-foreground">{asked.reason}</p>
-      <div className="flex gap-2">
-        <FolderAnswerButtons asked={asked} onAnswer={onAnswer} />
-      </div>
-    </div>
-  );
-}
-
 // Vertical chat column: the conversation of its subject on top, updated as the agent answers, and a text box at the bottom.
 export function ChatPanel({
   projectId,
@@ -293,25 +263,10 @@ export function ChatPanel({
 
   const disabled = !conversation || conversation.answering || sending;
 
-  // Closing the chat ends a folder request it shows, so the agent does not wait for an answer nobody can give.
-  const askedId = useRef<string | null>(null);
-  useEffect(() => {
-    askedId.current = conversation?.askedFolder?.id ?? null;
-  }, [conversation?.askedFolder?.id]);
-
-  useEffect(() => {
-    function cancelAsked(): void {
-      if (askedId.current !== null) {
-        window.electronAPI.cancelFolderRequest(askedId.current).catch(console.error);
-      }
-    }
-    return cancelAsked;
-  }, []);
-
-  // The main process sends the event that hides the request before it answers.
-  function answerFolder(requestId: string, answer: FolderAnswer): void {
+  // The main process sends the event that hides the ask before it answers. Closing the chat keeps the ask: the progress card shows it.
+  function answerAsk(askId: string, answer: AskAnswer): void {
     setSendError(null);
-    window.electronAPI.answerFolderRequest(requestId, answer).catch((error: unknown) => {
+    window.electronAPI.answerAsk(askId, answer).catch((error: unknown) => {
       setSendError(errorMessage(error));
     });
   }
@@ -430,8 +385,8 @@ export function ChatPanel({
             activity={conversation?.activity ?? null}
           />
         ))}
-        {conversation?.askedFolder && (
-          <AskedFolderCard asked={conversation.askedFolder} onAnswer={answerFolder} />
+        {conversation?.ask?.kind === 'folder' && (
+          <AskCard ask={conversation.ask} onAnswer={answerAsk} />
         )}
       </div>
 

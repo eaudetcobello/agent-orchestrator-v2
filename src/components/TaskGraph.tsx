@@ -517,7 +517,7 @@ export function TaskGraph({
               <ProgressCard
                 items={progress}
                 onStopRun={actions.stop}
-                onAnswerFolder={actions.answerFolder}
+                onAnswerAsk={actions.answerAsk}
                 onStopSequence={onStopSequence}
                 onGoToTask={goToTask}
                 onOpenChat={onChat}

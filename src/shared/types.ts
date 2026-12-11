@@ -13,18 +13,43 @@ export type ApprovedFolder = {
   addedAt: string;
 };
 
-/** A folder an agent asks to use, shown to the user with Approve and Deny until they answer. */
-export type AskedFolder = {
-  /** The id the answer names. */
-  id: string;
-  /** The folder the approval gives: the top folder of a git repository, or the folder itself. */
-  path: string;
-  /** Why the agent needs it, in its words. */
-  reason: string;
-};
-
 /** The user's answer to a folder an agent asks for. */
 export type FolderAnswer = 'approve' | 'deny';
+
+/** One choice of an agent question. */
+export type AskOption = {
+  label: string;
+  /** What picking it means, in the agent's words. */
+  description: string;
+};
+
+/** One question of the AskUserQuestion tool. The user picks one option, several when `multiSelect`, or types an answer. */
+export type AskQuestion = {
+  question: string;
+  /** A short label of the question, such as "Library". */
+  header: string;
+  options: AskOption[];
+  multiSelect: boolean;
+};
+
+/** What an agent asks the user: a folder outside its project with its reason, or questions with choices. A folder is the top folder of a git repository, or the folder itself. */
+export type AskBody =
+  | { kind: 'folder'; path: string; reason: string }
+  | { kind: 'questions'; questions: AskQuestion[] };
+
+/** A question an agent waits on, shown to the user until they answer. The answer names its `id`. */
+export type Ask = AskBody & { id: string };
+
+/** A folder request of an agent. */
+export type FolderAsk = Extract<Ask, { kind: 'folder' }>;
+
+/** The questions of an AskUserQuestion call. */
+export type QuestionsAsk = Extract<Ask, { kind: 'questions' }>;
+
+/** The user's answer to an ask, of the same kind. `answers` maps the text of each question to the labels picked, joined with ", ", or to the text the user typed. */
+export type AskAnswer =
+  | { kind: 'folder'; answer: FolderAnswer }
+  | { kind: 'questions'; answers: Record<string, string> };
 
 /** What importing a folder gives: the project, an error to show, or null when the user cancelled the dialog. */
 export type ImportResult = { project: Project } | { error: string } | null;
@@ -172,8 +197,8 @@ export type Run = {
   error: string | null;
   /** The task branch of a work run that is not merged yet, null otherwise. */
   branch: string | null;
-  /** The folder the running agent waits for the user to approve, null otherwise. */
-  askedFolder: AskedFolder | null;
+  /** What the running agent waits for the user to answer, null otherwise. */
+  ask: Ask | null;
 };
 
 /** A merge of a task branch that the app made, kept so its changes can be read later. */
@@ -290,8 +315,8 @@ export type Conversation = {
   model: Model | null;
   /** The model the default resolves to: the task's research model or the settings, null for the Claude Code default. */
   defaultModel: Model | null;
-  /** The folder the answering agent waits for the user to approve, null otherwise. */
-  askedFolder: AskedFolder | null;
+  /** What the answering agent waits for the user to answer, null otherwise. */
+  ask: Ask | null;
 };
 
 /** A change of a conversation, streamed to the renderer while the agent answers. */
@@ -319,13 +344,8 @@ export type ChatEvent =
   | { kind: 'cleared'; projectId: string; subject: ChatSubject }
   /** The chat chose another model, null for the default. */
   | { kind: 'model'; projectId: string; subject: ChatSubject; model: Model | null }
-  /** The agent asks for a folder, or the request ended (null). */
-  | {
-      kind: 'askedFolder';
-      projectId: string;
-      subject: ChatSubject;
-      askedFolder: AskedFolder | null;
-    };
+  /** The agent asks the user something, or the ask ended (null). */
+  | { kind: 'ask'; projectId: string; subject: ChatSubject; ask: Ask | null };
 
 /** The kinds of task event the work log records. */
 export type WorkLogAction =

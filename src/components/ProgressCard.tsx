@@ -6,15 +6,9 @@ import {
   MessageSquareIcon,
   XIcon,
 } from 'lucide-react';
-import type {
-  ChatTarget,
-  FolderAnswer,
-  ProgressItem,
-  Run,
-  RunKind,
-  RunState,
-} from '../shared/types';
-import { askedFolderTitle, FolderAnswerButtons } from './AskedFolder';
+import type { ChatTarget, ProgressItem, Run, RunKind, RunState } from '../shared/types';
+import { type AnswerAsk, askTitle, FolderAnswerButtons } from './Ask';
+import { askSummary } from '../shared/asks';
 import { isBusy, newestFirst } from '../progress';
 import { sequenceStatus } from './milestoneActions';
 import { Button } from '@/components/ui/button';
@@ -55,8 +49,8 @@ type ProgressCardProps = {
   /** The lines, in any order. */
   items: ProgressItem[];
   onStopRun: (taskId: string) => void;
-  /** Answers the folder a running agent asks for. */
-  onAnswerFolder: (requestId: string, answer: FolderAnswer) => void;
+  /** Answers what a running agent asks. */
+  onAnswerAsk: AnswerAsk;
   onStopSequence: () => void;
   /** Shows the task and its milestone on the canvas. */
   onGoToTask: (taskId: string) => void;
@@ -69,7 +63,7 @@ type ProgressCardProps = {
 export function ProgressCard({
   items,
   onStopRun,
-  onAnswerFolder,
+  onAnswerAsk,
   onStopSequence,
   onGoToTask,
   onOpenChat,
@@ -137,10 +131,10 @@ export function ProgressCard({
   function renderRun(run: Run): JSX.Element {
     const running = run.state === 'running';
     const failed = run.state === 'failed';
-    const asked = running ? run.askedFolder : null;
+    const asked = running ? run.ask : null;
     let outcome = run.state === 'running' ? run.step || 'Starting...' : ENDED[run.state];
     if (asked) {
-      outcome = `Asks for ${asked.path}`;
+      outcome = askSummary(asked);
     }
 
     return (
@@ -153,7 +147,7 @@ export function ProgressCard({
         <button
           type="button"
           className="min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left hover:underline"
-          title={(asked ? askedFolderTitle(asked) : failed ? run.error : run.step) || undefined}
+          title={(asked ? askTitle(asked) : failed ? run.error : run.step) || undefined}
           onClick={() => onGoToTask(run.taskId)}
         >
           <span className="font-medium">
@@ -167,12 +161,12 @@ export function ProgressCard({
         {running && (
           <StopButton label={`Stop ${run.taskId}`} onStop={() => onStopRun(run.taskId)} />
         )}
-        {asked && (
+        {asked?.kind === 'folder' && (
           <div className="flex basis-full items-start gap-2 pl-5">
             <span className="min-w-0 flex-1 text-xs text-muted-foreground">{asked.reason}</span>
             <FolderAnswerButtons
-              asked={asked}
-              onAnswer={onAnswerFolder}
+              ask={asked}
+              onAnswer={onAnswerAsk}
               buttonClassName="h-6 px-2 text-[11px]"
             />
           </div>

@@ -3,20 +3,18 @@ import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import { promisify } from 'node:util';
-import type { ApprovedFolder, ChatSubject, FolderAnswer } from '../shared/types';
+import type { ApprovedFolder, FolderAnswer } from '../shared/types';
+import type { Asker } from './asks';
 import { addProjectFolder, findProject, listProjectFolders, removeProjectFolder } from './db';
 
 const run = promisify(execFile);
-
-/** The agent that asks for a folder: the run of a task, or a chat. It says where the question shows. */
-export type FolderAsker = { kind: 'run'; taskId: string } | { kind: 'chat'; subject: ChatSubject };
 
 /** What an agent asks for: a folder or a file in it, and why it needs it. */
 export type FolderRequest = {
   projectId: string;
   path: string;
   reason: string;
-  asker: FolderAsker;
+  asker: Asker;
 };
 
 /** The question to the user: the resolved folder instead of the path the agent gave. */

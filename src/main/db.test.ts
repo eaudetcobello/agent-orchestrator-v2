@@ -23,7 +23,7 @@ function workRun(state: Run['state'], step: string): Run {
     sessionId: 'session-1',
     error: null,
     branch: 'task-2-branch',
-    askedFolder: null,
+    ask: null,
   };
 }
 

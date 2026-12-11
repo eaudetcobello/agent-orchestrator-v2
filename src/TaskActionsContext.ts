@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import type { BacklogTask, FolderAnswer, Model, ModelKind, TaskStatus } from './shared/types';
+import type { AskAnswer, BacklogTask, Model, ModelKind, TaskStatus } from './shared/types';
 
 /** What a task node can ask the app to do. App provides it; task nodes call it. */
 export type TaskActions = {
@@ -7,8 +7,8 @@ export type TaskActions = {
   review(taskId: string): void;
   start(taskId: string): void;
   stop(taskId: string): void;
-  /** Answers the folder a running agent asks for. */
-  answerFolder(requestId: string, answer: FolderAnswer): void;
+  /** Answers what a running agent asks. */
+  answerAsk(askId: string, answer: AskAnswer): void;
   /** Shows the changes of the task branch: before Merge, from which the user merges it, or after its last merge. */
   showChanges(taskId: string): void;
   /** Shows the user's actions on the task and the merges of its branch. */
@@ -32,7 +32,7 @@ export const TaskActionsContext = createContext<TaskActions>({
   review: ignore,
   start: ignore,
   stop: ignore,
-  answerFolder: ignore,
+  answerAsk: ignore,
   showChanges: ignore,
   showHistory: ignore,
   setStatus: ignore,

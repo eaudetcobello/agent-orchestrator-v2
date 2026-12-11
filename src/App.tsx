@@ -5,7 +5,7 @@ import {
   type BacklogTask,
   type ChatEvent,
   type ChatSubject,
-  type FolderAnswer,
+  type AskAnswer,
   type GraphLayout,
   type ImportResult,
   type Model,
@@ -355,7 +355,7 @@ export default function App(): JSX.Element {
         sessionId: null,
         error: null,
         branch: null,
-        askedFolder: null,
+        ask: null,
       };
       apply(run);
       begin(taskId).then(apply, (error: unknown) => {
@@ -378,11 +378,11 @@ export default function App(): JSX.Element {
       }
     }
 
-    // The main process sends the run without its request before it answers, so the answer is not needed.
-    function answerFolder(requestId: string, answer: FolderAnswer): void {
+    // The main process sends the run without its ask before it answers, so the answer is not needed.
+    function answerAsk(askId: string, answer: AskAnswer): void {
       window.electronAPI
-        .answerFolderRequest(requestId, answer)
-        .catch((error: unknown) => showError('Cannot answer the folder request', error));
+        .answerAsk(askId, answer)
+        .catch((error: unknown) => showError('Cannot answer the agent', error));
     }
 
     // Merge also comes here: the changes view merges.
@@ -446,7 +446,7 @@ export default function App(): JSX.Element {
       review: reviewTask,
       start,
       stop,
-      answerFolder,
+      answerAsk,
       showChanges,
       showHistory,
       setStatus,
