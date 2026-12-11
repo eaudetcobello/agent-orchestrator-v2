@@ -1,3 +1,4 @@
+import type { TaskChats } from './readiness';
 import type {
   AppSettings,
   ApprovedFolder,
@@ -65,7 +66,7 @@ export type Invokes = {
   listApprovedFolders(projectId: string): Promise<ApprovedFolder[]>;
   /** Forgets an approved folder, so agents ask for it again, and resolves with the approved folders. */
   removeApprovedFolder(projectId: string, path: string): Promise<ApprovedFolder[]>;
-  /** The commits and diff of a task branch: those of the recorded merge `mergeCommit`, or with null, before Merge while it is allowed, otherwise those of the task's last merge. */
+  /** The commits and diff of a task branch: those of the recorded merge `mergeCommit`, or with null, the pending branch when present, otherwise those of the task's last merge. */
   getTaskChanges(
     projectId: string,
     taskId: string,
@@ -84,6 +85,7 @@ export type Invokes = {
     model: Model | null,
   ): Promise<TaskModels>;
 
+  listTaskChats(projectId: string): Promise<Record<string, TaskChats>>;
   getChat(projectId: string, subject: ChatSubject): Promise<Conversation>;
   /** Sends a message and resolves at once. The answer streams through onChatEvent. A changes chat message names its changes, which the agent gets with it. */
   sendChatMessage(
@@ -180,6 +182,7 @@ const INVOKE_KEYS: Record<InvokeName, true> = {
   mergeTask: true,
   listModels: true,
   setModel: true,
+  listTaskChats: true,
   getChat: true,
   sendChatMessage: true,
   openMilestonePr: true,

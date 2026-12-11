@@ -18,7 +18,7 @@ import {
   type TaskModels,
   type TaskStatus,
 } from './shared/types';
-import { unfinishedPrerequisites } from './shared/readiness';
+import { taskReadiness, unfinishedPrerequisites, type TaskChats } from './shared/readiness';
 import { errorMessage } from './lib/errors';
 import { type CanvasFocus, type GraphView, TaskGraph } from './components/TaskGraph';
 import { ChangesViewDialog } from './components/ChangesView';
@@ -131,6 +131,7 @@ export default function App(): JSX.Element {
   // Null while the tasks of the selected project load.
   const [tasks, setTasks] = useState<BacklogTask[] | null>(null);
   const [tasksError, setTasksError] = useState<string | null>(null);
+  const [taskChats, setTaskChats] = useState<Record<string, TaskChats>>({});
   const [runs, setRuns] = useState<Record<string, Run>>({});
   const [models, setModels] = useState<Record<string, TaskModels>>({});
   const [sequence, setSequence] = useState<Sequence | null>(null);
@@ -248,6 +249,7 @@ export default function App(): JSX.Element {
     setTasks(null);
     setTasksError(null);
     setRuns({});
+    setTaskChats({});
     setModels({});
     setSequence(null);
     setReview(null);
@@ -277,6 +279,30 @@ export default function App(): JSX.Element {
         setRuns((current) => ({ ...current, [run.taskId]: run }));
       }
     });
+
+    // The progress card omits open chats. Readiness needs them even after a reload.
+    let chatRevision = 0;
+    function refreshTaskChats(id: string): void {
+      const revision = ++chatRevision;
+      window.electronAPI.listTaskChats(id).then((active) => {
+        if (!ignore && revision === chatRevision) {
+          setTaskChats(active);
+        }
+      }, console.error);
+    }
+
+    const stopChats = window.electronAPI.onChatEvent((event) => {
+      const kind = event.subject.kind;
+      if (event.projectId !== projectId || (kind !== 'plan' && kind !== 'changes')) {
+        return;
+      }
+      const started = event.kind === 'message' && event.message.role === 'assistant';
+      if (started || event.kind === 'end' || event.kind === 'cleared') {
+        refreshTaskChats(projectId);
+      }
+    });
+    refreshTaskChats(projectId);
+
     const stopSequence = window.electronAPI.onSequenceChanged((next) => {
       if (next.projectId === projectId) {
         counts.sequence += 1;
@@ -340,6 +366,7 @@ export default function App(): JSX.Element {
       ignore = true;
       stopTasks();
       stopRuns();
+      stopChats();
       stopSequence();
     };
   }, [projectId, projectPath]);
@@ -670,6 +697,14 @@ export default function App(): JSX.Element {
     return tasks?.find((task) => task.id === taskId)?.title ?? null;
   }
 
+  function mergeRefusal(taskId: string): string | null {
+    const task = tasks?.find((candidate) => candidate.id === taskId);
+    if (!task) {
+      return 'The task is unavailable.';
+    }
+    return taskReadiness(task, runs[taskId], taskChats[taskId]).merge?.message ?? null;
+  }
+
   async function importProject(): Promise<void> {
     setImportError(null);
     await showImported(await window.electronAPI.importProject());
@@ -754,6 +789,7 @@ export default function App(): JSX.Element {
         tasks={tasks}
         graphLayout={graphLayout}
         runs={runs}
+        taskChats={taskChats}
         models={models}
         sequence={sequence}
         onSequence={runSequence}
@@ -852,6 +888,7 @@ export default function App(): JSX.Element {
           projectId={projectId}
           taskId={planTaskId}
           run={runs[planTaskId]}
+          chats={taskChats[planTaskId]}
           prerequisites={prerequisites}
           onOpenPrerequisite={openPrerequisite}
           previousTaskId={review.previous?.queue[review.previous.index]}
@@ -895,6 +932,7 @@ export default function App(): JSX.Element {
           projectId={projectId}
           taskId={changes.taskId}
           mergeCommit={changes.mergeCommit}
+          mergeRefusal={mergeRefusal(changes.taskId)}
           title={taskTitle(changes.taskId)}
           onClose={() => setChanges(null)}
         />

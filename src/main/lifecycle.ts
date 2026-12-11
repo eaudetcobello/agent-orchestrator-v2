@@ -1,9 +1,9 @@
-import { taskReadiness } from '../shared/readiness';
+import { pendingBranch, taskReadiness, type Refusal } from '../shared/readiness';
 import type { Project, Run, RunKind, TaskChanges, TaskMerge, WorkLogCause } from '../shared/types';
 import { isDone } from '../shared/types';
 import { TaskStatus } from '../shared/types';
 import { getTask, listTasks, setTaskStatus } from './backlog';
-import { isAnswering } from './chat';
+import { taskChats } from './chat';
 import { researchOptions, researchPrompt, workOptions, workPrompt } from './claude';
 import { findMerge, lastMerge, saveMerge, saveResearch } from './db';
 import { askTools } from './askTools';
@@ -50,24 +50,9 @@ export type SequenceStep = {
   finish?: (project: Project, run: Run) => Promise<void>;
 };
 
-/** Throws RunRefusedError with a refusal from the task's readiness, and does nothing when the action is allowed. */
-function refuseUnless(refusal: string | null, action: string, taskId: string): void {
+function refuseUnless(refusal: Refusal | null, action: string): void {
   if (refusal !== null) {
-    throw new RunRefusedError(`Cannot ${action} ${taskId}. ${refusal}`);
-  }
-}
-
-/** Refuses a run while the plan chat of the task answers, since both use the task's session. */
-function refuseWhileAnswering(project: Project, taskId: string): void {
-  if (isAnswering(project.id, { kind: 'plan', id: taskId })) {
-    throw new RunRefusedError(`Task ${taskId} is answering a chat message`);
-  }
-}
-
-/** Refuses a work run or a merge while the changes chat of the task answers, since it may edit and commit in the task worktree. */
-function refuseWhileEditing(project: Project, taskId: string): void {
-  if (isAnswering(project.id, { kind: 'changes', id: taskId })) {
-    throw new RunRefusedError(`The changes chat of ${taskId} is answering a message`);
+    throw new RunRefusedError(`Cannot ${action} ${refusal.taskId}. ${refusal.message}`);
   }
 }
 
@@ -79,8 +64,9 @@ export function researchTask(project: Project, taskId: string, cause: WorkLogCau
 
 async function startResearch(project: Project, taskId: string, cause: WorkLogCause): Promise<Run> {
   const task = await getTask(project, taskId);
-  refuseUnless(taskReadiness(task, getRun(project.id, task.id)).research, 'research', task.id);
-  refuseWhileAnswering(project, task.id);
+  const run = getRun(project.id, task.id);
+  const readiness = taskReadiness(task, run, taskChats(project.id, task.id));
+  refuseUnless(readiness.research, 'research');
 
   const model = taskModel(project.id, task.id, 'research');
 
@@ -123,9 +109,10 @@ export function workOnTask(project: Project, taskId: string, cause: WorkLogCause
 
 async function startWork(project: Project, taskId: string, cause: WorkLogCause): Promise<Run> {
   const task = await getTask(project, taskId);
-  refuseUnless(taskReadiness(task, getRun(project.id, task.id)).start, 'start', task.id);
-  refuseWhileAnswering(project, task.id);
-  refuseWhileEditing(project, task.id);
+  const run = getRun(project.id, task.id);
+  const readiness = taskReadiness(task, run, taskChats(project.id, task.id));
+  refuseUnless(readiness.start, 'start');
+
   // Reserved before git, so a double click or a chat message cannot start while the worktree is prepared.
   const release = reserveTask(project.id, task.id);
   let worktree: Worktree;
@@ -181,10 +168,20 @@ export async function mergeTask(
   project: Project,
   taskId: string,
   cause: WorkLogCause,
+  expectedBranch?: string,
 ): Promise<string> {
   async function merge(): Promise<TaskMerge> {
-    const branch = await mergeableBranch(project, taskId);
-    return mergeBranch(project, taskId, branch);
+    await restoreRuns(project);
+    const task = await getTask(project, taskId);
+    const run = getRun(project.id, task.id);
+    const readiness = taskReadiness(task, run, taskChats(project.id, task.id));
+    refuseUnless(readiness.merge, 'merge');
+
+    const branch = pendingBranch(run);
+    if (branch === null || (expectedBranch !== undefined && branch !== expectedBranch)) {
+      throw new RunRefusedError(`The pending branch of ${task.id} changed before merge.`);
+    }
+    return taskBranches.merge(project, task, branch);
   }
 
   const event = { kind: 'merge' as const, taskId, cause };
@@ -201,7 +198,7 @@ function mergeCommit(merge: TaskMerge): string {
   return merge.commit;
 }
 
-/** The commits and diff of a task. With a merge commit, what that recorded merge brought. Without, what Merge would bring when it is allowed, otherwise what the task's last merge brought. Throws RunRefusedError when there is none, or the commit is not a merge of the task, and WorktreeError when the merge commit is no longer in the repository. */
+/** The commits and diff of a task. With a merge commit, what that recorded merge brought. Without, the pending changes when present, otherwise what the task's last merge brought. Throws RunRefusedError when there is none, or the commit is not a merge of the task, and WorktreeError when the merge commit is no longer in the repository. */
 export async function taskChanges(
   project: Project,
   taskId: string,
@@ -218,9 +215,9 @@ export async function taskChanges(
     return taskBranches.mergedChanges(project, merge);
   }
 
-  const run = getRun(project.id, task.id);
-  if (taskReadiness(task, run).merge === null && run?.branch) {
-    return taskBranches.pendingChanges(project, task, run.branch);
+  const branch = pendingBranch(getRun(project.id, task.id));
+  if (branch !== null) {
+    return taskBranches.pendingChanges(project, task, branch);
   }
 
   const merge = lastMerge(project.id, task.id);
@@ -228,22 +225,6 @@ export async function taskChanges(
     throw new RunRefusedError(`${task.id} has no changes to show: the app never merged it.`);
   }
   return taskBranches.mergedChanges(project, merge);
-}
-
-/** The branch of the done work run of a task. Throws RunRefusedError when the task's readiness refuses Merge. */
-async function mergeableBranch(project: Project, taskId: string): Promise<string> {
-  await restoreRuns(project);
-
-  const task = await getTask(project, taskId);
-  const run = getRun(project.id, task.id);
-  refuseUnless(taskReadiness(task, run).merge, 'merge', task.id);
-  refuseWhileEditing(project, task.id);
-  const branch = run?.branch ?? null;
-  if (branch === null) {
-    throw new Error(`Readiness allowed merging ${task.id} without a branch`);
-  }
-
-  return branch;
 }
 
 /** Adds a done work run for each task worktree on disk whose task is Done and that has no run in memory, so Merge survives an app restart. */
@@ -279,7 +260,7 @@ async function startWorkStep(project: Project, taskId: string): Promise<Run | nu
 
   // A done run that is not merged yet goes straight to finishWorkStep, which merges it.
   const run = getRun(project.id, task.id);
-  if (taskReadiness(task, run).merge === null) {
+  if (pendingBranch(run) !== null) {
     return run;
   }
 
@@ -287,22 +268,7 @@ async function startWorkStep(project: Project, taskId: string): Promise<Run | nu
 }
 
 async function finishWorkStep(project: Project, run: Run): Promise<void> {
-  const branch = run.branch;
-  if (branch === null) {
-    return;
+  if (run.branch !== null) {
+    await mergeTask(project, run.taskId, 'sequence', run.branch);
   }
-
-  const event = { kind: 'merge' as const, taskId: run.taskId, cause: 'sequence' as const };
-  await loggedTaskEvent(
-    project.id,
-    event,
-    () => mergeBranch(project, run.taskId, branch),
-    mergeCommit,
-  );
-}
-
-/** Merges a task branch through TaskBranches, which queues the merges of a repo, and resolves with the recorded merge. */
-async function mergeBranch(project: Project, taskId: string, branch: string): Promise<TaskMerge> {
-  const task = await getTask(project, taskId);
-  return taskBranches.merge(project, task, branch);
 }

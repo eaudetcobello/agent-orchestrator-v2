@@ -14,7 +14,7 @@ import {
   XIcon,
 } from 'lucide-react';
 import { isDone, type BacklogTask, type Run, type Task } from '../shared/types';
-import { taskReadiness } from '../shared/readiness';
+import { taskReadiness, type Readiness, type TaskChats } from '../shared/readiness';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
 import { ChatPanel } from './ChatPanel';
@@ -34,7 +34,7 @@ type PlanViewDialogProps = {
   onOpenPrerequisite(taskId: string): void;
   previousTaskId?: string;
   onBack(): void;
-  /** The last run of the shown task, which decides whether Research is allowed. */
+  chats: TaskChats | undefined;
   run: Run | undefined;
   onClose(): void;
   /** Starts a research run that writes the plan of the shown task. */
@@ -79,7 +79,7 @@ function TaskContent({ task }: TaskContentProps): JSX.Element {
       {task.implementationPlan ? (
         <Markdown>{task.implementationPlan}</Markdown>
       ) : (
-        <p>No plan yet. Press Research to write one.</p>
+        <p>No plan yet.</p>
       )}
     </div>
   );
@@ -88,6 +88,7 @@ function TaskContent({ task }: TaskContentProps): JSX.Element {
 type ApprovalBarProps = {
   task: Task;
   run: Run | undefined;
+  chats: TaskChats | undefined;
   /** True while an approval change is being saved. */
   saving: boolean;
   error: string | null;
@@ -97,21 +98,21 @@ type ApprovalBarProps = {
 };
 
 type ResearchBarProps = {
-  task: Task;
+  readiness: Readiness;
   run: Run | undefined;
   onResearch(): void;
 };
 
 // The footer of a task without a plan: a Research button that writes one, disabled while readiness refuses it.
-function ResearchBar({ task, run, onResearch }: ResearchBarProps): JSX.Element {
+function ResearchBar({ readiness, run, onResearch }: ResearchBarProps): JSX.Element {
   const researching = run?.state === 'running' && run.kind === 'research';
-  const refusal = taskReadiness(task, run).research;
+  const refusal = readiness.research;
 
-  let state = 'No plan to approve yet.';
+  let state = 'Use Research to create a plan for review.';
   if (researching) {
-    state = 'Researching: the plan shows here once written.';
+    state = 'Research is underway. The plan will appear here.';
   } else if (refusal !== null) {
-    state = refusal;
+    state = refusal.message;
   }
 
   return (
@@ -129,21 +130,21 @@ function ResearchBar({ task, run, onResearch }: ResearchBarProps): JSX.Element {
 function ApprovalBar({
   task,
   run,
+  chats,
   saving,
   error,
   onApprove,
   onDisapprove,
   onResearch,
 }: ApprovalBarProps): JSX.Element {
+  const readiness = taskReadiness(task, run, chats);
   if (!task.hasPlan) {
-    return <ResearchBar task={task} run={run} onResearch={onResearch} />;
+    return <ResearchBar readiness={readiness} run={run} onResearch={onResearch} />;
   }
 
-  let state = 'Not approved: Start stays disabled until you approve the plan.';
-  if (task.planApproved) {
-    state = 'Approved.';
-  } else if (task.planDisapproved) {
-    state = 'Disapproved: ask the chat for changes, then approve the new plan.';
+  let state = readiness.start?.message ?? 'Approved.';
+  if (task.planDisapproved && readiness.start?.reason === 'approval') {
+    state = 'Ask the chat for changes, then approve the revised plan before starting work.';
   }
 
   return (
@@ -179,6 +180,7 @@ export function PlanViewDialog({
   previousTaskId,
   onBack,
   run,
+  chats,
   onClose,
   onResearch,
   onShowHistory,
@@ -372,6 +374,7 @@ export function PlanViewDialog({
               <ApprovalBar
                 task={task}
                 run={run}
+                chats={chats}
                 saving={saving}
                 error={approvalError}
                 onApprove={() => void approve(task)}

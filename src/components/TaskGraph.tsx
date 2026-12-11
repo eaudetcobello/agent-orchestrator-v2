@@ -17,6 +17,7 @@ import type {
   Sequence,
   TaskModels,
 } from '../shared/types';
+import type { TaskChats } from '../shared/readiness';
 import { dependentsMap, dependentsOf, hiddenTasks } from '../hide';
 import { layoutTasks } from '../layout';
 import { milestoneColors, milestonesOf } from '../milestones';
@@ -68,6 +69,7 @@ type TaskGraphProps = {
   /** How the arrows are drawn, from the settings. */
   graphLayout: GraphLayout;
   runs: Record<string, Run>;
+  taskChats: Record<string, TaskChats>;
   models: Record<string, TaskModels>;
   /** The last sequence of the project, null without one. */
   sequence: Sequence | null;
@@ -99,6 +101,7 @@ export function TaskGraph({
   tasks,
   graphLayout,
   runs,
+  taskChats,
   models,
   sequence,
   onSequence,
@@ -266,6 +269,7 @@ export function TaskGraph({
         data: {
           ...node.data,
           run: runs[node.id],
+          chats: taskChats[node.id],
           models: models[node.id],
           hasDependents: (dependents.get(node.id)?.length ?? 0) > 0,
           hiddenCount: collapsed.has(node.id) ? dependentsOf(dependents, node.id).size : 0,
@@ -279,6 +283,7 @@ export function TaskGraph({
   }, [
     layout,
     runs,
+    taskChats,
     models,
     dependents,
     collapsed,
@@ -452,7 +457,7 @@ export function TaskGraph({
   }
 
   const barActions = shownMilestone
-    ? milestoneActions(tasks, runs, shownMilestone, sequence, {
+    ? milestoneActions(tasks, runs, taskChats, shownMilestone, sequence, {
         onSequence,
         onReviewAll,
         onChat: chatAboutMilestone,

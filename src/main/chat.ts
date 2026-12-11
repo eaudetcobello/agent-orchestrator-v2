@@ -1,6 +1,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, SDKAssistantMessage, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path';
+import type { TaskChats } from '../shared/readiness';
 import { askSummary } from '../shared/asks';
 import type {
   Ask,
@@ -129,7 +130,26 @@ export function getConversation(projectId: string, subject: ChatSubject): Conver
   return copyConversation(chatEntry(projectId, subject).conversation);
 }
 
-export function isAnswering(projectId: string, subject: ChatSubject): boolean {
+export function taskChats(projectId: string, taskId: string): TaskChats {
+  return {
+    plan: isAnswering(projectId, { kind: 'plan', id: taskId }),
+    changes: isAnswering(projectId, { kind: 'changes', id: taskId }),
+  };
+}
+
+/** A snapshot for the graph, including chats that still have an open dialog. */
+export function listTaskChats(projectId: string): Record<string, TaskChats> {
+  const active: Record<string, TaskChats> = {};
+  for (const { conversation } of chatsByProject.get(projectId)?.values() ?? []) {
+    const { subject, answering } = conversation;
+    if (answering && (subject.kind === 'plan' || subject.kind === 'changes')) {
+      active[subject.id] = taskChats(projectId, subject.id);
+    }
+  }
+  return active;
+}
+
+function isAnswering(projectId: string, subject: ChatSubject): boolean {
   return chatsByProject.get(projectId)?.get(subjectKey(subject))?.conversation.answering ?? false;
 }
 

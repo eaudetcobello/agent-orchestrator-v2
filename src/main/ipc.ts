@@ -42,6 +42,7 @@ import {
   clearChat,
   forgetChats,
   getConversation,
+  listTaskChats,
   onChatEvent,
   sendChatMessage,
   sendMilestonePrMessage,
@@ -553,6 +554,7 @@ const handlers: Handlers = {
   listModels: (_event, projectId) => listModels(getProject(projectId).id),
   setModel: handleLoggedSetModel,
 
+  listTaskChats: (_event, projectId) => listTaskChats(getProject(projectId).id),
   getChat: (_event, projectId, subject) =>
     getConversation(getProject(projectId).id, checkSubject(projectId, subject)),
   sendChatMessage: handleSendChat,

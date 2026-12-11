@@ -7,8 +7,8 @@ import {
 } from 'lucide-react';
 import { isDone } from '../shared/types';
 import type { BacklogTask, Milestone, Run, RunKind, Sequence } from '../shared/types';
-import { taskReadiness } from '../shared/readiness';
-import type { TaskAction } from '../shared/readiness';
+import { pendingBranch, taskReadiness } from '../shared/readiness';
+import type { TaskChats } from '../shared/readiness';
 import { inDependencyOrder } from '../order';
 import type { BarAction } from './ActionBar';
 import type { ProgressStatus } from './ProgressCard';
@@ -34,15 +34,22 @@ function list(ids: string[]): string {
 /** Why the tasks refuse an action, each refusal after the tasks that give it, or null when every task allows it. */
 function refusals(
   ids: string[],
-  action: TaskAction,
+  action: 'research' | 'start',
   tasks: Map<string, BacklogTask>,
   runs: Record<string, Run>,
+  chats: Record<string, TaskChats>,
 ): string | null {
   const byReason = new Map<string, string[]>();
   for (const id of ids) {
     const task = tasks.get(id);
-    const reason = task ? taskReadiness(task, runs[id])[action] : null;
-    if (reason !== null) {
+    if (!task) {
+      continue;
+    }
+    // A sequence merges pending work without starting another run.
+    const step = action === 'start' && pendingBranch(runs[id]) !== null ? 'merge' : action;
+    const refusal = taskReadiness(task, runs[id], chats[id])[step];
+    if (refusal !== null) {
+      const reason = refusal.message;
       byReason.set(reason, [...(byReason.get(reason) ?? []), id]);
     }
   }
@@ -61,6 +68,7 @@ function refusals(
 export function milestoneActions(
   tasks: BacklogTask[],
   runs: Record<string, Run>,
+  chats: Record<string, TaskChats>,
   milestone: Milestone,
   sequence: Sequence | null,
   handlers: BarHandlers,
@@ -73,7 +81,7 @@ export function milestoneActions(
   const busy = sequence?.state === 'running';
   const merged = tasks.some((task) => task.milestone?.id === milestone.id && isDone(task.status));
 
-  const researchRefusal = refusals(unplanned, 'research', byId, runs);
+  const researchRefusal = refusals(unplanned, 'research', byId, runs, chats);
   let researchTitle = `Plans ${list(unplanned)} one after another`;
   if (busy) {
     researchTitle = BUSY;
@@ -83,7 +91,7 @@ export function milestoneActions(
     researchTitle = researchRefusal;
   }
 
-  const workRefusal = refusals(ids, 'start', byId, runs);
+  const workRefusal = refusals(ids, 'start', byId, runs, chats);
   let workTitle = `Works on ${list(ids)} one after another and merges each one`;
   if (busy) {
     workTitle = BUSY;

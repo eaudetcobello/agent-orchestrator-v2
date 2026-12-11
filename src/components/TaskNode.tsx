@@ -1,5 +1,5 @@
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
-import { type CSSProperties, type JSX, type MouseEvent, useContext } from 'react';
+import { type CSSProperties, type JSX, type MouseEvent, useContext, type ReactNode } from 'react';
 import {
   ArchiveIcon,
   CheckCheckIcon,
@@ -34,8 +34,9 @@ import {
 import { milestoneBranch } from '../shared/branches';
 import { askTitle, FolderAnswerButtons, folderName } from './Ask';
 import { askSummary } from '../shared/asks';
-import { taskReadiness } from '../shared/readiness';
+import { pendingBranch, taskReadiness, type Refusal, type TaskChats } from '../shared/readiness';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';
 import { Card } from '@/components/ui/card';
 import {
   Select,
@@ -68,6 +69,7 @@ import { TaskActionsContext } from '@/TaskActionsContext';
 export type TaskNodeData = {
   task: BacklogTask;
   run?: Run;
+  chats?: TaskChats;
   models?: TaskModels;
   /** True when another task depends on this one. */
   hasDependents?: boolean;
@@ -127,13 +129,67 @@ function startTitle(task: BacklogTask, unmerged: boolean): string | undefined {
   return undefined;
 }
 
+type TaskButtonProps = {
+  label: string;
+  refusal: Refusal | null;
+  className: string;
+  title?: string;
+  children: ReactNode;
+  onClick(event: MouseEvent): void;
+};
+
+function TaskButton({
+  label,
+  refusal,
+  className,
+  title,
+  children,
+  onClick,
+}: TaskButtonProps): JSX.Element {
+  const button = (
+    <Button
+      variant="outline"
+      size="xs"
+      className={className}
+      disabled={refusal !== null}
+      title={refusal ? undefined : title}
+      onClick={onClick}
+    >
+      {children}
+      {label}
+    </Button>
+  );
+
+  if (!refusal) {
+    return button;
+  }
+
+  // Disabled buttons receive neither pointer events nor keyboard focus.
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          role="group"
+          aria-label={label}
+          tabIndex={0}
+          className="inline-flex rounded-md focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {button}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent sideOffset={6}>{refusal.message}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 type RunStatusProps = {
   task: BacklogTask;
   run: Run;
+  showChangesOnly: boolean;
 };
 
 // The status line of a node: what a running agent asks, its last step, or how the last run ended.
-function RunStatus({ task, run }: RunStatusProps): JSX.Element {
+function RunStatus({ task, run, showChangesOnly }: RunStatusProps): JSX.Element {
   const actions = useContext(TaskActionsContext);
   const name = RUN_NAMES[run.kind];
 
@@ -153,7 +209,7 @@ function RunStatus({ task, run }: RunStatusProps): JSX.Element {
     );
   }
 
-  if (run.state === 'running' && run.ask?.kind === 'questions') {
+  if (run.state === 'running' && run.ask && run.ask.kind !== 'folder') {
     const asked = run.ask;
     return (
       <>
@@ -219,23 +275,31 @@ function RunStatus({ task, run }: RunStatusProps): JSX.Element {
     );
   }
 
-  const canMerge = taskReadiness(task, run).merge === null;
+  const branch = pendingBranch(run);
   return (
     <>
       <CheckCheckIcon className="size-3 shrink-0 text-success" />
       <span className="min-w-0 flex-1 truncate text-success">{name} done</span>
-      {canMerge && (
+      {branch !== null && (
         <Button
           variant="outline"
           className="nodrag nopan h-4 shrink-0 gap-1 rounded-sm px-1.5 text-[10px]"
-          title={`Review the changes of ${run.branch}, then merge it into ${mergeTargetName(task)}`}
+          title={
+            showChangesOnly
+              ? `Review the changes of ${branch}`
+              : `Review the changes of ${branch}, then merge it into ${mergeTargetName(task)}`
+          }
           onClick={(event) => {
             event.stopPropagation();
             actions.showChanges(task.id);
           }}
         >
-          <GitMergeIcon className="size-2.5" />
-          Merge
+          {showChangesOnly ? (
+            <GitCompareIcon className="size-2.5" />
+          ) : (
+            <GitMergeIcon className="size-2.5" />
+          )}
+          {showChangesOnly ? 'View changes' : 'Merge'}
         </Button>
       )}
     </>
@@ -313,9 +377,9 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
   } = data;
   const models = data.models ?? { research: null, work: null };
   const done = isDone(task.status);
-  const readiness = taskReadiness(task, run);
+  const readiness = taskReadiness(task, run, data.chats);
   // The work step looks done once a work run waits for Merge or the task is Done.
-  const unmerged = readiness.merge === null;
+  const unmerged = pendingBranch(run) !== null;
   const worked = unmerged || done;
   const folded = hiddenCount > 0;
 
@@ -403,61 +467,58 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
             >
               {task.title}
             </button>
-            <div
-              className="flex h-4 min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground"
-              role="status"
-            >
-              {run && <RunStatus task={task} run={run} />}
-            </div>
+            {run && (
+              <div
+                className="flex h-4 min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground"
+                role="status"
+              >
+                <RunStatus task={task} run={run} showChangesOnly={readiness.merge !== null} />
+              </div>
+            )}
             {/* Disabled buttons pass clicks through to this row. Keep them off the card. */}
             <div
               className="nodrag nopan mt-auto flex cursor-default gap-1"
               onClick={stopPropagation}
             >
-              {/* With a plan the step looks done but stays clickable, to research again. */}
-              <Button
-                variant="outline"
-                size="xs"
-                className={cn(
-                  'h-6 px-2 text-[11px]',
-                  task.hasPlan && 'gap-1 text-muted-foreground',
-                )}
-                disabled={readiness.research !== null}
-                title={
-                  readiness.research ??
-                  (task.hasPlan ? 'The task has a plan. Click to research it again.' : undefined)
-                }
-                onClick={handleResearch}
-              >
-                {task.hasPlan && <CheckIcon className="size-3 text-success" />}
-                Research
-              </Button>
-              <Button
-                variant="outline"
-                size="xs"
-                className={cn(
-                  'h-6 px-2 text-[11px]',
-                  (task.planApproved || task.planDisapproved) && 'gap-1 text-muted-foreground',
-                )}
-                disabled={readiness.review !== null}
-                title={readiness.review ?? reviewTitle(task)}
-                onClick={handleReview}
-              >
-                {task.planApproved && <CheckIcon className="size-3 text-success" />}
-                {task.planDisapproved && <XIcon className="size-3 text-destructive" />}
-                Review
-              </Button>
-              <Button
-                variant="outline"
-                size="xs"
-                className={cn('h-6 px-2 text-[11px]', worked && 'gap-1 text-muted-foreground')}
-                disabled={readiness.start !== null}
-                title={readiness.start ?? startTitle(task, unmerged)}
-                onClick={handleStart}
-              >
-                {worked && <CheckIcon className="size-3 text-success" />}
-                Start
-              </Button>
+              <TooltipProvider delayDuration={200}>
+                {/* With a plan the step looks done but stays clickable, to research again. */}
+                <TaskButton
+                  label="Research"
+                  refusal={readiness.research}
+                  className={cn(
+                    'h-6 px-2 text-[11px]',
+                    task.hasPlan && 'gap-1 text-muted-foreground',
+                  )}
+                  title={
+                    task.hasPlan ? 'The task has a plan. Click to research it again.' : undefined
+                  }
+                  onClick={handleResearch}
+                >
+                  {task.hasPlan && <CheckIcon className="size-3 text-success" />}
+                </TaskButton>
+                <TaskButton
+                  label="Review"
+                  refusal={readiness.review}
+                  className={cn(
+                    'h-6 px-2 text-[11px]',
+                    (task.planApproved || task.planDisapproved) && 'gap-1 text-muted-foreground',
+                  )}
+                  title={reviewTitle(task)}
+                  onClick={handleReview}
+                >
+                  {task.planApproved && <CheckIcon className="size-3 text-success" />}
+                  {task.planDisapproved && <XIcon className="size-3 text-destructive" />}
+                </TaskButton>
+                <TaskButton
+                  label="Start"
+                  refusal={readiness.start}
+                  className={cn('h-6 px-2 text-[11px]', worked && 'gap-1 text-muted-foreground')}
+                  title={startTitle(task, unmerged)}
+                  onClick={handleStart}
+                >
+                  {worked && <CheckIcon className="size-3 text-success" />}
+                </TaskButton>
+              </TooltipProvider>
               <ModelMenu taskId={task.id} models={models} />
             </div>
           </Card>
@@ -488,7 +549,7 @@ export function TaskNode({ data }: NodeProps<TaskNodeType>): JSX.Element {
           <ContextMenuGroup>
             {/* A Done task may have a recorded merge. The view says so when it has none. */}
             <ContextMenuItem
-              disabled={!isDone(task.status) && readiness.merge !== null}
+              disabled={!done && !unmerged}
               onClick={(event) => {
                 event.stopPropagation();
                 actions.showChanges(task.id);

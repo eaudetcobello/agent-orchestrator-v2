@@ -49,6 +49,7 @@ type ChangesViewDialogProps = {
   title: string | null;
   /** The recorded merge to show. Null shows the changes Merge would bring, or the task's last merge. */
   mergeCommit: string | null;
+  mergeRefusal: string | null;
   onClose(): void;
 };
 
@@ -349,6 +350,7 @@ export function ChangesViewDialog({
   taskId,
   title,
   mergeCommit,
+  mergeRefusal,
   onClose,
 }: ChangesViewDialogProps): JSX.Element {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -600,10 +602,13 @@ export function ChangesViewDialog({
               <div className="flex shrink-0 items-center gap-2 border-t pt-3">
                 <span
                   className={
-                    mergeError ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'
+                    mergeError && !mergeRefusal
+                      ? 'text-sm text-destructive'
+                      : 'text-sm text-muted-foreground'
                   }
                 >
-                  {mergeError ??
+                  {mergeRefusal ??
+                    mergeError ??
                     `Merge brings these changes into ${changes.target}, then removes the worktree.`}
                 </span>
                 <TooltipProvider delayDuration={200}>
@@ -612,7 +617,7 @@ export function ChangesViewDialog({
                       <Button
                         size="sm"
                         className="ml-auto"
-                        disabled={merging}
+                        disabled={merging || mergeRefusal !== null}
                         onClick={() => void merge()}
                       >
                         <GitMergeIcon />

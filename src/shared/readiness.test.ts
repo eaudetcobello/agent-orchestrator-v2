@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { taskReadiness, unfinishedPrerequisites } from './readiness';
+import { pendingBranch, taskReadiness, unfinishedPrerequisites } from './readiness';
 import type { BacklogTask, Run } from './types';
 
 function task(fields: Partial<BacklogTask> = {}): BacklogTask {
@@ -63,7 +63,7 @@ describe('taskReadiness', () => {
       research: null,
       review: null,
       start: null,
-      merge: 'The task has no done work run to merge.',
+      merge: { taskId: 'TASK-1', reason: 'noBranch', message: expect.any(String) },
     });
   });
 
@@ -71,23 +71,21 @@ describe('taskReadiness', () => {
     const readiness = taskReadiness(task({ hasPlan: false, planApproved: false }), null);
 
     expect(readiness.research).toBeNull();
-    expect(readiness.review).toBe('The task has no plan. Research it first.');
-    expect(readiness.start).toBe('The task has no plan. Research it first.');
+    expect(readiness.review?.reason).toBe('noPlan');
+    expect(readiness.start?.reason).toBe('noPlan');
   });
 
   it('refuses start of a plan that is not approved, edited since its approval included', () => {
     const readiness = taskReadiness(task({ planApproved: false }), undefined);
 
     expect(readiness.review).toBeNull();
-    expect(readiness.start).toBe('The plan is not approved. Review it first.');
+    expect(readiness.start?.reason).toBe('approval');
   });
 
   it('refuses start of a disapproved plan', () => {
     const disapproved = task({ planApproved: false, planDisapproved: true });
 
-    expect(taskReadiness(disapproved, undefined).start).toBe(
-      'The plan is not approved. Review it first.',
-    );
+    expect(taskReadiness(disapproved, undefined).start?.reason).toBe('approval');
   });
 
   it('ignores unfinished dependencies', () => {
@@ -99,9 +97,9 @@ describe('taskReadiness', () => {
   it('refuses every run action while an agent runs on the task', () => {
     const readiness = taskReadiness(task(), run({ kind: 'research', state: 'running' }));
 
-    expect(readiness.research).toBe('An agent is running on the task.');
-    expect(readiness.review).toBe('An agent is running on the task.');
-    expect(readiness.start).toBe('An agent is running on the task.');
+    expect(readiness.research?.reason).toBe('running');
+    expect(readiness.review?.reason).toBe('running');
+    expect(readiness.start?.reason).toBe('running');
     expect(readiness.merge).not.toBeNull();
   });
 
@@ -109,7 +107,7 @@ describe('taskReadiness', () => {
     const readiness = taskReadiness(task(), run({ branch: 'TASK-1-a-task' }));
 
     expect(readiness.merge).toBeNull();
-    expect(readiness.research).toBe('Merge TASK-1-a-task before researching again.');
+    expect(readiness.research?.reason).toBe('unmerged');
     expect(readiness.start).toBeNull();
   });
 
@@ -120,5 +118,37 @@ describe('taskReadiness', () => {
     expect(taskReadiness(task(), failed).merge).not.toBeNull();
     expect(taskReadiness(task(), merged).merge).not.toBeNull();
     expect(taskReadiness(task(), failed).research).toBeNull();
+  });
+
+  it('clears plan chat restrictions without waiting for sequence prerequisites', () => {
+    const current = task({ dependencies: ['TASK-2'], isReady: false });
+    const tasks = [current, task({ id: 'TASK-2', title: 'Choose account' })];
+    const active = taskReadiness(current, null, { plan: true });
+
+    expect(active.start).toMatchObject({ taskId: current.id, reason: 'planChat' });
+    expect(active.research).toEqual(active.start);
+    expect(active.review).toBeNull();
+    expect(taskReadiness(current, null, { plan: false }).start).toBeNull();
+    expect(unfinishedPrerequisites(tasks, current.id)[0].title).toBe('Choose account');
+  });
+
+  it('keeps the branch visible while changes chat prevents Start and Merge', () => {
+    const done = run({ branch: 'inbox' });
+    const active = taskReadiness(task(), done, { changes: true });
+
+    expect(active.merge?.reason).toBe('changesChat');
+    expect(active.start).toEqual(active.merge);
+    expect(active.review).toBeNull();
+    expect(active.research?.reason).toBe('unmerged');
+    expect(pendingBranch(done)).toBe('inbox');
+    expect(taskReadiness(task(), done, { changes: false }).merge).toBeNull();
+  });
+
+  it('only applies chat restrictions to actions that share the session or worktree', () => {
+    expect(taskReadiness(task(), null, { changes: true }).research).toBeNull();
+    expect(taskReadiness(task(), run({ branch: 'inbox' }), { plan: true }).merge).toBeNull();
+    const unapproved = task({ planApproved: false });
+    expect(taskReadiness(unapproved, null, { plan: true }).start?.reason).toBe('planChat');
+    expect(taskReadiness(unapproved, null).start?.reason).toBe('approval');
   });
 });
